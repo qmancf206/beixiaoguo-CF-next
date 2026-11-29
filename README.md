@@ -1,47 +1,64 @@
-# 贝小果 Next：客户端直连实验版
+# 贝小果 Next：客户端直连重构线
 
-这是独立于现有 `beixiaoguo-CF` 的下一代实验仓库。目标不是继续扩大 CF 的视频代理和预缓存，而是把尽可能多的工作交给用户自己的浏览器：
+这是独立于现有 beixiaoguo-CF 的下一代客户端直连实验仓库。目标是把视频链路尽可能从 Cloudflare 中转转移到用户自己的浏览器，而不是继续扩大 CF 视频代理和预缓存。
 
-- CF 主要负责静态页面、JavaScript 与 WASM 组件分发。
-- 浏览器本机运行 openhongguo SDK，维护匿名设备档案与播放记录。
-- 视频源允许跨域读取时，直接从视频 CDN 请求 Range 数据，并在本机完成 CENC 解密和播放。
-- 本机缓存写入浏览器磁盘存储，RAM 保持有界。
-- 仅在浏览器跨域策略或上游能力确实不允许直连的地方，考虑保留最小化服务端回退。
+> **真实状态：目前只完成阶段 0 可行性探测页和 Node 静态测试，还没有实现或验证真实客户端直连播放。** 自动化测试通过不代表上游 CORS 通过。
 
-## 当前阶段
+## 两条开发线如何分工
 
-**阶段 0：直连可行性验证。** 当前页面只用于对已知上游执行只读 Fetch/CORS 探测，以及由开发者粘贴一个视频 URL 来测试 Range 读取；它不会注册匿名设备、不会自动请求真实播放地址，也不会持久化用户粘贴的播放 URL。
+| 代码库 | 作用 | 默认策略 |
+|---|---|---|
+| [现有贝小果 CF](https://github.com/xiaobei206/beixiaoguo-CF) | 生产维护线；现有部署由 Pages 前端、Workers 接口等组件构成 | 保持稳定，修复生产问题；未经用户明确要求不在此仓库重构 Next |
+| 本仓库 | Next 客户端直连重构线 | 当前主要开发目标：先证明浏览器访问能力，再逐阶段实现 SDK、CENC、播放与本地缓存 |
 
-浏览器限制导致请求失败时，页面会显示“Fetch 失败/可能为跨域或网络限制”，不会武断地将所有失败归因于 CORS。需在真实浏览器中验证，Node 测试不能代替浏览器实测。
+Pages 与 Workers 是部署组件，不是两条独立的产品开发线。Next 先作为独立静态 HTTPS 网站测试；在证据表明确有必要之前，不额外引入 Worker。详见 [项目边界和路线图](docs/PROJECT-BOUNDARIES-CN.md)。
+
+## 新对话无缝接手
+
+只需告诉新对话 GPT：
+
+> 接手 https://github.com/xiaobei206/beixiaoguo-CF-next 开发。
+
+接手者必须先阅读 [START-HERE-CN.md](START-HERE-CN.md)，并按该文档核对 GitHub 当前代码、CI 和进度。项目目标、禁止事项、验证标准和交接格式均写在仓库，不依赖聊天记忆。
+
+## 当前阶段：阶段 0 — 可行性诊断
+
+- 页面由用户手动点击后，向两个已知 API 路径发起只读 Fetch 探测，使用故意无效的签名占位值。它验证浏览器的网络/预检通道，不代表业务接口成功。
+- 开发者可手动粘贴当前有效的 HTTPS 媒体 URL，探测 Range: bytes=0-1023；若源站忽略 Range 并返回 200，会取消读取响应体以避免下载整集。
+- 页面不自动注册或重置匿名设备，不持久化用户输入的完整媒体 URL，也不把完整 URL 写进日志。
+- 浏览器 Fetch 失败时，原因可能是 CORS、DNS、TLS、连接或重定向；不能凭单个 TypeError 判定是 CORS。
 
 ## 关键源项目
 
-- [开心果 Android](https://github.com/xiaobei206/kaixinguo-android)：原生客户端参考，匿名 SDK、播放器、按 Range 解密和本地播放缓存。
-- [openhongguo](https://github.com/xiaobei206/openhongguo)：匿名红果 SDK；Go 核心可编译为 WASM，支持注入网络 transport 和 profile store。
-- [现有贝小果 CF](https://github.com/xiaobei206/beixiaoguo-CF)：参考其 UI、SDK WASM 构建和 CENC WASM 实现；本仓库不修改或替代现有生产版。
+- [开心果 Android](https://github.com/xiaobei206/kaixinguo-android)：匿名 SDK、播放器、Range 解密和本地播放的原生客户端参考。
+- [openhongguo](https://github.com/xiaobei206/openhongguo)：匿名红果 SDK；Go 核心有 WASM 构建和可注入 JS transport/profile store。
+- [现有贝小果 CF](https://github.com/xiaobei206/beixiaoguo-CF)：可参考 UI、SDK/CENC WASM 相关实现；仍是独立生产线。
 
 ## 阅读顺序
 
-1. [架构方案](docs/architecture.md)
-2. [直连验证方案与结果记录](docs/direct-connect-validation.md)
-3. [HANDOFF-CN.md](HANDOFF-CN.md)：当前可证实状态与下一步
-4. [AGENTS.md](AGENTS.md) 和 [PROTOCOL.md](PROTOCOL.md)：开发与交接规则
+1. [START-HERE-CN.md](START-HERE-CN.md)：新 GPT 唯一接手入口。
+2. [AGENTS.md](AGENTS.md)：开发规则与安全边界。
+3. [PROTOCOL.md](PROTOCOL.md)：技术实施和验收协议。
+4. [HANDOFF-CN.md](HANDOFF-CN.md)：最新状态、证据、下一步。
+5. [DEVELOPMENT-LOG-CN.md](DEVELOPMENT-LOG-CN.md)：迭代历史。
+6. [项目边界和路线图](docs/PROJECT-BOUNDARIES-CN.md)。
+7. [架构说明](docs/architecture.md)。
+8. [浏览器直连验证表](docs/direct-connect-validation.md)。
+9. [测试与部署说明](docs/TEST-AND-DEPLOY-CN.md)。
 
-## 本地运行
+## 本地运行与测试
 
-当前是纯静态页面，无构建依赖：
+需要 Node.js 20+，CI 固定使用 Node 22。当前纯静态页面没有 npm 构建步骤。
 
-```sh
-python -m http.server 8080
-```
+    npm test
+    python -m http.server 8080
 
-打开 `http://localhost:8080`。注意：一些浏览器安全行为可能因 localhost、HTTPS 部署来源、移动端浏览器而不同；最终结论应在目标部署域名和实际设备上验证。
+打开 http://localhost:8080。localhost 的安全行为不一定等同独立 HTTPS 测试域名；最终 CORS 结论应在实际部署来源和目标浏览器中测得。
 
-## 状态声明
+## 重要约束
 
-- 已知：安卓客户端能直接运行 SDK 并在本机执行 CENC 解密。
-- 已知：openhongguo 的 Node/WASM 接口可注入自定义 transport 与 profile store。
-- 未知：红果片库 API、匿名注册接口和视频 CDN 是否允许目标浏览器来源直接读取，特别是带签名请求头的 Fetch 与视频 Range。
-- 未知：真实上游链路端到端成功前，尚不能宣称客户端直连方案已完成或一定比 CF 中转更快。
-
-本项目主要用于个人技术研究与兼容性验证。遵守上游项目免责声明和相关服务规则；不要进行大规模请求或无必要的匿名设备注册。
+- 不使用 mode: no-cors 伪装绕过 CORS。
+- 不把完整媒体 URL/query、Cookie、匿名设备 token、匿名设备档案或内容密钥存进 Git、日志或 issue。
+- 不进行自动匿名注册/重置、批量请求或整集下载。
+- 每次代码/测试/配置更改都要在同一逻辑提交中更新 HANDOFF-CN.md 与 DEVELOPMENT-LOG-CN.md。
+- 未经用户明确要求，禁止修改生产仓库和生产部署。

@@ -1,31 +1,57 @@
-# 贝小果 Next 交接文档
+# 贝小果 Next 当前交接状态
 
-## 当前状态
-- 仓库：`xiaobei206/beixiaoguo-CF-next`
-- 分支：`main`
-- 阶段：阶段 0 — 浏览器直连可行性验证。
-- 当前版本：实验脚手架；不是现有贝小果 CF 的生产版本。
-- 已确认：安卓客户端使用 openhongguo SDK 直接处理匿名请求；SDK 的 Go 核心也有 WASM 构建和可注入的 JS transport/profile store。
-- 尚未确认：浏览器是否能对真实红果 API 完成签名请求的 CORS preflight；视频 CDN 是否允许浏览器读取 Range 响应。
-- 尚未完成：浏览器 SDK 运行时、IndexedDB 设备档案、客户端 CENC、磁盘缓存和播放器集成。
-- 不得把当前探测页面说成已经直连播放成功。
+> 本文件是下一轮 GPT 的当前工作快照。历史记录见 DEVELOPMENT-LOG-CN.md；启动流程与硬性规则见 START-HERE-CN.md、AGENTS.md。新对话必须重新核对当前 GitHub HEAD 和 CI。
 
-## 初始仓库内容
-- `index.html`、`assets/probe.js`、`assets/style.css`：手动触发的 API Fetch/CORS 和媒体 Range 探测页面。
-- `docs/architecture.md`：分阶段架构。
-- `docs/direct-connect-validation.md`：实测步骤和结果记录。
-- `AGENTS.md`、`PROTOCOL.md`：开发规则。
+## 当前任务与项目定位
 
-## 本轮改动与验收
-- 首次初始化项目，并添加阶段 0 探测页与 Node 静态测试。
-- 自动探测不注册或重置匿名设备；媒体 URL 不写日志/存储。
-- GitHub Actions CI：实现提交 `efedcddf5c393eee38026b287e8de18ca8c67d26` 的 `npm test` 已通过（[Run #1](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46271167897)）。该测试是 Node 静态安全边界测试，不是浏览器网络测试。
-- 真实浏览器：待在实际 HTTPS 域名、桌面 Chrome、Android Chrome 和 iOS Safari 上测试。
-- 生产部署：未进行；没有修改现有生产仓库或域名。
+- 仓库：https://github.com/xiaobei206/beixiaoguo-CF-next
+- 主分支：main
+- 项目角色：客户端直连实验/下一代重构线，不是生产版本。
+- 生产维护线：https://github.com/xiaobei206/beixiaoguo-CF
+- 用户核心目标：尽可能让浏览器直接与红果上游交换数据，在本地完成 SDK/CENC/播放与缓存，减少视频经过 CF 中转；若浏览器权限不允许，要评估最小服务端回退，而不是默认全量代理。
+- 当前实际阶段：阶段 0 探测页。尚未实现真正的客户端直连播放。
 
-## 下一步第一动作
-1. 将此仓库静态部署到独立的临时测试域名，不能覆盖现有 `p.hiu.us.kg` 生产站。
-2. 在目标手机/电脑上打开该域名，点击“测试匿名 API 的浏览器 Fetch”，记录每个域名结果。
-3. 从开发者工具或可信的本地测试流程中取得一条当前有效的上游媒体 URL，粘贴进 Range 探测器；仅验证 1 KiB 范围，禁止将完整 URL 放进交接文档。
-4. 把实测结果（浏览器/系统、测试时间、状态、是否读取到正文、失败提示）回填至 `docs/direct-connect-validation.md`。
-5. 根据结果决定：优先开发浏览器端 openhongguo WASM，还是先采用“CF 只解析播放地址 + 浏览器直连视频”的混合路径。
+## 本轮文档更新前可核实的基线
+
+- 更新前 main HEAD：63b30e6ae324863bb7c7ededdb6eca0fa318e7b3。本次提交后 SHA 变化，以当前 main HEAD 为准。
+- 最近一次已核对 CI：Run #3 对更新前 HEAD 结论 success：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46271219428。
+- CI 在 Node 22 下运行 npm test。它只证明自动化测试通过，不验证浏览器 CORS。
+- 当前实现文件：index.html、assets/probe.js、assets/style.css、tests/direct-probe.test.mjs。
+- 测试约 5 项，接手时重新运行 npm test 确认确切数量。
+- 当前页面只在用户明确点击后发起 API 探测或媒体 Range 探测。媒体 Range 为 bytes=0-1023；源站忽略 Range 返回 200 时应取消正文。
+- 不自动注册/重置匿名设备；输入 URL 不持久化，完整 URL/query 不输出日志。
+
+## 已有的架构依据
+
+- Android 客户端有 openhongguo SDK 直接请求上游的参考实现，且有本地 CENC/Range 播放参考。
+- openhongguo Go 核心存在 WASM 构建和 JS bridge，可注入 transport 与 profile store；Node wrapper 依赖的 Node API 不能直接当成浏览器入口。
+- 关键 API 域名和探测步骤见 docs/direct-connect-validation.md；媒体 CDN 来自动态播放模型，不可硬编码假设。
+- 旧版 BXG_MEDIA_SECRET 属于 CF 旧媒体会话 token 封装相关实现，不是红果 SDK 主密钥。
+- 浏览器 CORS 是真实门槛，API 与媒体 Range 必须分别测试；no-cors 不能让 JS 读取响应正文。
+
+## 尚未获得的证据
+
+- 未在独立 HTTPS 测试域名完成真实主 API OPTIONS/preflight + Fetch。
+- 未在独立 HTTPS 测试域名完成备用播放 API 真实验证。
+- 未用当前有效真实媒体 URL 证实视频 CDN Range 可跨域读取。
+- 未验证匿名注册 API 能否完成浏览器完整协议；当前探测页故意不访问注册。
+- 没有浏览器版 SDK adapter、IndexedDB profile store、客户端 CENC、正式播放器、媒体缓存或端到端播放。
+- 没有 Android Chrome / iOS Safari 实机端到端结果。
+- 当前 CI 不包含真实上游网络测试或实际播放测试。
+
+## 文件索引
+
+- START-HERE-CN.md：新对话唯一接手入口与首轮检查清单。
+- AGENTS.md：开发纪律、安全规则与生产边界。
+- PROTOCOL.md：技术实施步骤和每阶段验收。
+- docs/PROJECT-BOUNDARIES-CN.md：两条开发线分工、架构决策树。
+- docs/architecture.md：系统架构。
+- docs/direct-connect-validation.md：网络探测操作和实测结果表。
+- docs/TEST-AND-DEPLOY-CN.md：测试、独立部署、实测与提交前检查。
+- DEVELOPMENT-LOG-CN.md：追加式开发历史。
+
+## 下一步唯一优先事项
+
+在独立 HTTPS 测试站取得真实浏览器证据，补全阶段 0。先用桌面 Chrome 核对主 API 和备用 API 的 Fetch/preflight，再使用开发者本机取得的一条当前有效媒体 URL 做 1 KiB Range 探测。不要将完整 URL 发到 GitHub 或聊天日志，不要部署到生产。
+
+操作详情见 docs/TEST-AND-DEPLOY-CN.md 与 docs/direct-connect-validation.md。若本轮无法代用户操作浏览器，仍须先完成本地可自动化准备，最后准确说明需要用户提供哪些脱敏结果，不要重复询问项目背景。
