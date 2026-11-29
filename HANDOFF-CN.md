@@ -32,7 +32,7 @@
 ## CI 与验证纪律
 
 - 仓库 CI 执行静态构建、前端 JavaScript 语法检查和自动测试。CI 通过不验证真实上游 CORS、CENC、视频解码或端到端播放。
-- 之前已知成功的 CI Run #10 对应提交 `260e9b537cd17e32ce443957b4066b916638f90d`：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46275924047。之后追加实测记录的文档提交会触发新的 CI；必须检查最新提交的实际 Run 后再报告状态。
+- 本轮文档更新先触发 CI Run #12/#13 失败，原因是自动测试约定验证文档必须包含精确短语“真实媒体 URL”；没有业务代码失败。已在提交 `40c0ce30778e2d89fc7859994a0f7da0e6fdd64f` 恢复该短语，最新已核验 CI Run #14 成功：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46277483451。
 - 早前 Cloudflare 日志曾检出旧提交 `1d102dbe31a616bfb5bf03c959459bab2e6bf84c`，其 `package.json` 缺少 `build` 脚本，所以 `npm run build` 必然失败。当前 `main` 已包含该脚本。若仍见此错误，检查 Pages 所连接的仓库、生产分支和实际部署 SHA，确认部署最新 `main`，不要把构建命令改成 `exit 0` 绕过安全构建。
 
 ## 当前首要任务
