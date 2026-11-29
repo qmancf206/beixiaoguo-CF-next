@@ -27,6 +27,7 @@
    - docs/architecture.md：目标结构和技术限制
    - docs/direct-connect-validation.md：网络实测方法和结果
    - docs/TEST-AND-DEPLOY-CN.md：测试、部署和证据标准
+   - docs/WORKERS-AND-PAGES-SETUP-CN.md：Cloudflare Pages / Worker 创建、GitHub 部署和安全配置教程
 3. 读当前实际源码与测试：index.html、assets/probe.js、assets/style.css、tests/direct-probe.test.mjs、package.json、.github/workflows/ci.yml。若目录发生变化，以当前仓库为准。
 4. 核对交接文档、开发日志和代码是否一致。冲突时先看源码，再修正文档；不猜。
 5. 判断用户或上轮对话是否已提供浏览器实测结果。没有就继续做当前能完成的开发和自动化准备；如果唯一剩余阻塞确实需要用户设备手动操作，先完成其他可做工作，再精确说明需要用户提供什么脱敏结果。

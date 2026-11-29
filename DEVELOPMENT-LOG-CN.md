@@ -1,5 +1,10 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-29 — 完成交接入口中的部署教程索引
+
+- 补充 START-HERE-CN.md 的必读列表，确保新对话能够发现 docs/WORKERS-AND-PAGES-SETUP-CN.md；README 和 HANDOFF 也已指向该教程。
+- 前一功能提交 6b34dafcc3596f90451e2069c80ab5c1acd0b36b 的 Run #8 已成功。当前文档索引提交会触发新的 CI，需以最新 main 的 Run 为准。
+
 ## 2026-11-29 — 补齐 Pages / Workers 部署教程与安全构建目录
 
 - 新增 docs/WORKERS-AND-PAGES-SETUP-CN.md，基于 Cloudflare 官方文档整理 Dashboard 创建流程、GitHub 集成、Pages 构建设置、Worker 独立部署、Pages Functions 替代方案、验证与回滚方式。
