@@ -9,6 +9,8 @@
 - 扩展静态构建白名单、CI 语法检查与单元测试；同步更新实测表、README、协议、交接文档和本日志。
 - 测试和 CI 结果在本轮代码提交后核对；真实非零偏移、其他剧集和线上部署仍待用户设备实测。
 
+- 首次 CI Run [#46285730433](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46285730433) 中，构建和语法检查通过，15/16 测试通过；唯一失败是验证文档未包含测试要求的连续短语“真实媒体 URL”。已在后续文档提交 `fbdf47ccb514f8e2412598e512b6aad664b99409` 补回。对应 CI Run [#46285872321](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46285872321) 全部通过：build、4 项 JS 语法检查和 16/16 测试成功。
+
 - GitHub Actions Run [#46285730433](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46285730433) 对提交 `3372bd2165486e4e98689c048497a56d12beb317` 的结果：静态构建、build script/probe/report/media-range 的 Node 语法检查全部通过；16 项测试中 15 项通过。唯一失败是文档契约断言 `validation.includes("真实媒体 URL")`，新文档写成“真实的 HTTPS 媒体 URL”导致固定短语不连续，不是运行时代码失败。已在验证说明补回原样短语，修正文档后会重新触发 CI。
 
 
