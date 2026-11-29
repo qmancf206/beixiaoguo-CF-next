@@ -70,7 +70,7 @@
 | 待测 | iOS Safari | API + Range + 浏览器能力 | 尚未提供结果 | 未知 |
 | 待测 | 目标设备 | SDK/CENC/播放端到端 | 功能尚未实现 | 未知/未开始 |
 
-**本次结果的限制：**用户粘贴的页面输出没有包含浏览器版本、操作系统、测试站 Origin 或 DevTools Network 细节。API 失败暂时只能记为 Fetch TypeError；不能据此认定 CORS 已证实。此次输出中媒体 Range 仍显示“等待手动测试”，所以视频字节能否直连仍然完全未知。
+**本次结果的限制：**用户粘贴的页面输出没有包含浏览器版本、操作系统、测试站 Origin 或 DevTools Network 细节。API 失败暂时只能记为 Fetch TypeError；不能据此认定 CORS 已证实。此次输出中媒体 Range 仍显示“等待手动测试”，尚未提供真实媒体 URL 的 Range 结果，所以视频字节能否直连仍然完全未知。
 
 ## 6. 如何解释结果
 
