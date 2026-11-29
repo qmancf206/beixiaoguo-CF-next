@@ -11,43 +11,35 @@
 - 核心目标：尽可能由浏览器直接访问红果媒体 CDN，在本地解密与播放，减少视频经 CF 中转；如果 API CORS 不可用，评估最小控制面回退。
 - 当前阶段：阶段 0，增强后的浏览器诊断器；尚未实现客户端直连播放。
 
-## 本轮实际改动
+## 已有诊断功能
 
-- 增加浏览器能力检测：MSE、MMS、示例 HEVC hvc1/hev1 codec 声明、渐进式 video 的 canPlayType、MediaCapabilities 示例解码信息、WebCrypto AES-CTR、OPFS、Service Worker。
-- 媒体 Range 结果新增 Content-Range、Content-Length、Accept-Ranges 和 Content-Type 的 JavaScript 可读性展示。
-- 增加本地生成的脱敏 JSON 导出功能，采用白名单字段，不导出完整媒体 URL、query、响应正文、Cookie、token 或密钥。
-- 修正探测请求的超时生命周期：body 读取也受超时信号约束，不仅仅是等待响应头。
-- 明确 API 探测使用 GET + 无效自定义头，不等于真实 SDK POST/gzip 请求；真实方法与请求头仍需按当前 SDK 源码核对。
-- 扩展自动化测试，覆盖新按钮、Range 响应头、安全报告白名单与能力检测不访问网络。
+- 手动探测主 API 与备用播放 API：只读 GET + 故意无效的自定义签名头；不访问匿名设备注册接口，不自动注册或重置设备。
+- 手动测试当前有效 HTTPS 媒体 URL 的 1 KiB Range，显示状态、读取字节数，以及 JavaScript 可读的 Content-Range、Content-Length、Accept-Ranges、Content-Type。对意外返回 200 的响应取消响应体。
+- 检测 MSE、MMS、示例 HEVC codec、video.canPlayType、MediaCapabilities、WebCrypto AES-CTR、OPFS、Service Worker。
+- 本地生成脱敏 JSON 报告，使用字段白名单；不导出完整媒体 URL、query、响应正文、Cookie、token 或密钥。
+- `npm run build` 将白名单静态文件复制到 `dist/`，避免把开发文档、测试和交接规则公开部署。
+- Pages / Workers 创建说明见 `docs/WORKERS-AND-PAGES-SETUP-CN.md`。没有声称已实际操作 Cloudflare 控制台或创建了部署资源。
 
-## CI 调试记录
+## 初步真实浏览器结果（2026-11-29，来自用户粘贴结果）
 
-- 第一次运行 Run #6（提交 40da2a2761803286ea4d5033ff77d8bd49343905）失败，原因是脱敏测试把对象直接传给要求字符串的断言；7/8 项通过，失败项属于测试断言写法错误，不代表真实浏览器功能已测试或失败。已修正为对白名单输出对象检查键是否存在。
-- 本轮同步给 CI 增加 node --check assets/probe.js 与 node --check assets/report.js，防止前端模块语法错误漏过仅仅读文件的静态测试。
-- 修正后的提交 CI 必须重新核验，未通过前不宣告完成。
+- 主匿名 API：GET + 无效自定义头，Fetch 报 `TypeError`，约 98 ms。
+- 备用播放 API：GET + 无效自定义头，Fetch 报 `TypeError`，约 120 ms。
+- 这只证明浏览器未向 JavaScript 暴露本次探测响应。因为缺少 DevTools Network 的 OPTIONS/GET 状态及响应头，不能下结论说已证实 CORS；DNS、TLS、连接失败或跨域重定向等仍未排除。
+- 能力快照：安全上下文为是；MSE 可用、MMS 不可用；示例 hvc1/hev1 的 MSE 支持声明为真；原生 video HEVC 返回 `probably`；WebCrypto AES-CTR 调用成功；OPFS 与 Service Worker API 存在；MediaCapabilities 示例的 supported/smooth/powerEfficient 均为 true。
+- 用户提供的输出没有包含浏览器版本、操作系统、部署 Origin 或 Network 详情。能力快照不能证明真实红果片源可解密或播放。
+- **媒体 Range 结果仍未提供。** 这是当前最重要的技术未知项；不要先开发完整播放器或 SDK adapter。记录详情见 `docs/direct-connect-validation.md`。
 
-## 验证状态
+## CI 与验证纪律
 
-- 最新功能提交：6b34dafcc3596f90451e2069c80ab5c1acd0b36b；请每次接手实时核对当前 main HEAD。
-- 本轮最新功能提交的 GitHub CI Run #8 已成功：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46275778593。该提交执行 npm run build、前端 JS 语法检查和 npm test；它不验证真实上游 CORS 或媒体播放。
-- 真实 HTTPS 浏览器上游结果仍未知：主 API、备用 API、多个动态媒体 CDN 的 Range CORS 尚未实测。
-- MSE/MMS、HEVC 与 WebCrypto 的能力探测仅报告浏览器 API/示例 codec 支持，不能证明真实媒体播放成功。
-- 尚无浏览器 SDK adapter、客户端 CENC 处理管线、播放器或本地媒体缓存。
-
-## 当前代码与测试入口
-
-- 新增安全静态构建：npm run build，将白名单网页文件复制到 dist/；dist/ 已加入 .gitignore。
-- 创建 Pages / Worker 的逐步教程：docs/WORKERS-AND-PAGES-SETUP-CN.md。
-
-## Cloudflare 部署说明
-
-- 已新增 docs/WORKERS-AND-PAGES-SETUP-CN.md，逐步说明独立 Pages 测试项目创建、GitHub 授权、构建参数、验证、回滚，以及未来 Worker / Pages Functions 的选择。
-- 新增 npm run build，生成白名单 dist/，仅包含 index.html 和 assets 下三个浏览器文件，避免公开发布仓库中的开发文档、交接记录和测试。
-- CI 已增加静态构建步骤；最新功能提交 Run #8 已成功。本次后续纯文档同步提交也会触发 CI，新 GPT 仍需检查最新 Run。
-- 当前建议只创建独立 Pages 测试站。尚未要求创建 Worker，也没有声称已在 Cloudflare 实际创建/部署资源。
+- 仓库 CI 执行静态构建、前端 JavaScript 语法检查和自动测试。CI 通过不验证真实上游 CORS、CENC、视频解码或端到端播放。
+- 之前已知成功的 CI Run #10 对应提交 `260e9b537cd17e32ce443957b4066b916638f90d`：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46275924047。之后追加实测记录的文档提交会触发新的 CI；必须检查最新提交的实际 Run 后再报告状态。
+- 早前 Cloudflare 日志曾检出旧提交 `1d102dbe31a616bfb5bf03c959459bab2e6bf84c`，其 `package.json` 缺少 `build` 脚本，所以 `npm run build` 必然失败。当前 `main` 已包含该脚本。若仍见此错误，检查 Pages 所连接的仓库、生产分支和实际部署 SHA，确认部署最新 `main`，不要把构建命令改成 `exit 0` 绕过安全构建。
 
 ## 当前首要任务
 
-先让本次 CI 通过，再将诊断器部署到独立 HTTPS 测试站（不得覆盖生产 p.hiu.us.kg 或修改生产 Worker 路由）。使用桌面 Chrome 先测 API GET + 自定义头和 3～5 条不同媒体来源的 Range；随后用 Android Chrome、iOS Safari 补充结果。不要在真实网络证据到位之前实现完整播放器或浏览器 SDK adapter。
+1. 优先用诊断器输入一条当前有效的 HTTPS 媒体 URL，点击“测试 1 KiB Range”；核对是否 206、JS 是否读到正文，以及 Content-Range / Content-Length / Accept-Ranges 是否可读。
+2. 对 3～5 条不同剧集、清晰度或动态 CDN host 重复测试。完整媒体 URL 只留在用户本机页面中，不要发进聊天、GitHub issue、日志或 HAR。
+3. API 方面在 Chrome DevTools → Network 勾选 Preserve log 后重新手动探测，确认 OPTIONS 是否出现、OPTIONS/GET 状态和 Access-Control-Allow-* 头。分享时只提供脱敏状态与必要响应头，不要提供完整媒体 URL。
+4. 基于 API + Range 的真实结果再判断全直连或“最小 API 回退 + 媒体直连”的混合架构。随后才补充 Android Chrome、iOS Safari 和目标设备验证。
 
-具体操作与判读规则见 docs/direct-connect-validation.md 和 docs/TEST-AND-DEPLOY-CN.md。
+具体步骤见 `docs/direct-connect-validation.md` 和 `docs/TEST-AND-DEPLOY-CN.md`。
