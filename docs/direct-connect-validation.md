@@ -2,73 +2,86 @@
 
 ## 1. 目标和边界
 
-本测试只回答浏览器能否在当前 HTTPS 来源读取红果 API 响应和媒体 Range 响应。它不证明匿名 SDK 协议已完成，也不证明播放/解密已完成。
+本测试只回答浏览器能否在当前 HTTPS 来源读取红果 API 响应和媒体 Range 响应，并查看目标浏览器暴露了哪些媒体/存储 API。它不证明匿名 SDK 协议、CENC 解密或播放链路已经完成。
 
-阶段 0 必须优先完成，避免在真正的浏览器权限未知时盲目开发整条链路。
+阶段 0 必须先完成，避免在真实浏览器能力未知时盲目开发完整 SDK、播放器或缓存系统。
 
-## 2. 源码中已识别的 API 域名
+## 2. 当前诊断器的功能与限制
+
+### API 探测
+
+- 页面打开时不自动访问上游；必须用户点击。
+- 页面探测主 API 和备用播放 API，使用只读 GET 以及故意无效的自定义签名头，观察浏览器 Fetch 能否读取响应。
+- 这不是 openhongguo 真实签名请求的完整复刻：真实 SDK 部分路径可能用 POST、gzip 请求体和更多请求头。因此这个探测只能作为低副作用的第一步，不能代替真实 SDK 请求 CORS 结果。
+- 即使 Fetch 能读取 4xx，也只表示这次探测响应可读，不表示业务签名成功。
+- 页面不访问匿名设备注册路径，不自动注册或重置设备。
+- JavaScript 不能读取未通过 CORS 暴露的响应头；实际 Access-Control-Allow-Origin / Allow-Headers 等必须在浏览器 DevTools Network 中检查。
+
+### 媒体 Range 探测
+
+- 开发者手动输入一条当前有效的 HTTPS 媒体 URL 后，由用户点击触发 Range: bytes=0-1023 请求。
+- 显示状态、读取字节数，以及 JavaScript 实际可读的 Content-Range、Content-Length、Accept-Ranges、Content-Type。
+- 对 Content-Range / Accept-Ranges 显示“未暴露/无此头”，意味着 JavaScript 无法读取；需要借助 DevTools 确认服务端是否真的没有返回该头。
+- 若服务器忽略 Range 并返回 200，前端会在接收响应头后取消响应体，不主动读取整集。
+- Fetch TypeError 可能来自 CORS、DNS、TLS、连接或重定向，不能单独归因为 CORS。
+
+### 浏览器能力探测
+
+- 手动检测当前浏览器公开的 MediaSource、ManagedMediaSource、示例 hvc1/hev1 codec 支持声明、video.canPlayType、MediaCapabilities.decodingInfo、WebCrypto AES-CTR、OPFS 与 Service Worker API。
+- HEVC codec string 是一个示例，不一定与真实剧集的 profile/level 一致。能力 API 报告的 supported/smooth/powerEfficient 不能取代真实片源播放验证。
+- 检测只读取当前浏览器本地能力，不访问上游。
+
+### 脱敏报告导出
+
+- 导出按钮在用户点击后本地生成文件，不会自动上传。
+- 报告仅包含源站 host（不含 URL path/query）、HTTP 状态、耗时、读取字节数、选定响应头、浏览器能力结果、页面 Origin 和 User-Agent。
+- 不包含完整媒体 URL、query、响应正文、Cookie、签名、匿名设备档案或内容密钥。
+- 报告有明确字段白名单；新增字段时必须同步测试。分享之前仍建议用户检查导出的 JSON。
+
+## 3. 源码中已识别的 API 域名
 
 - 主 API：api5-normal-sinfonlinea.fqnovel.com
 - 备用播放 video_tab API：api5-normal-sinfonlineb.fqnovel.com
 - 匿名设备注册域名：log5-applog-lq.fqnovel.com
 
-这些域名来源于此前对 xiaobei206/openhongguo 的源码检查。再次开发 SDK 时必须实时核对仓库当前源码。探测页面刻意不请求注册域名。媒体 CDN 地址由播放模型动态返回，不应假设所有媒体都来自同一主机。
+这些域名来源于此前对 xiaobei206/openhongguo 的源码检查；接手 SDK 改造时必须重新核对当前 fork 源码。探测页面刻意不请求注册域名。媒体 CDN 地址由播放模型动态返回，不能假设所有媒体均来自同一个主机。
 
-## 3. 当前诊断页面做什么
+## 4. 实测步骤
 
-- 页面加载后不自动访问上游。
-- 用户点击 API 探测后，页面对主 API 和备用播放 API 发起只读 Fetch；使用故意无效的签名占位值，以便观察浏览器真实 preflight。它不会访问注册接口。
-- 即使 Fetch 能读到 4xx 响应，也只表示这次探测请求可读，不表示 SDK 的真实签名或业务请求成功。
-- 用户手动粘贴当前有效 HTTPS 媒体 URL 后，可以发起 Range: bytes=0-1023。
-- 若媒体服务忽略 Range 并返回 200，前端应立即取消响应体，不能继续读整集。
-- 诊断日志只应记录 host、状态码、耗时、响应类型、Content-Range 可见性和读取字节数，不记录完整 URL/query。
-- Fetch TypeError 可能源于 CORS、DNS、TLS、网络、重定向等，不能单独定性为 CORS。
-
-## 4. 建议实测步骤
-
-1. 将页面部署到独立 HTTPS 测试站，不能覆盖生产 p.hiu.us.kg；也不要修改 w.hiu.us.kg 的生产 Worker 路由。
-2. 在桌面 Chrome 打开测试站，DevTools → Network，勾选 Preserve log，并过滤 fqnovel.com。
-3. 点击 API 探测按钮，分别观察两个 API 的 OPTIONS 和后续请求。
-4. 记录 OPTIONS 是否发出、HTTP 状态、Access-Control-Allow-Origin、Access-Control-Allow-Methods、Access-Control-Allow-Headers、GET 是否继续、JS 是否能够读取响应。
-5. 若请求失败，观察失败发生在 DNS/TLS、OPTIONS、实际 GET、重定向或正文读取阶段。只记必要结果，不要分享完整 HAR 或签名请求头。
-6. 用开发者本机流程取得当前有效的媒体 URL，粘贴后只做 1 KiB Range。检查状态、正文可读性、字节数量、Content-Range 是否可见。
-7. 测完清空输入框。完整视频 URL、签名 query、Cookie、设备 token 和内容密钥都不得写到聊天、截图公开附件、GitHub issue 或开发日志。
-8. 再分别在 Android Chrome 和 iOS Safari 重复关键路径。
+1. 将页面部署到独立 HTTPS 测试站，不能覆盖生产 p.hiu.us.kg，也不要修改 w.hiu.us.kg 的生产 Worker 路由。
+2. 在桌面 Chrome 打开测试站，DevTools → Network，勾选 Preserve log。
+3. 点击 API 探测，检查 OPTIONS 是否出现、OPTIONS/GET 状态、Access-Control-Allow-Origin、Access-Control-Allow-Methods、Access-Control-Allow-Headers、GET 是否继续以及浏览器是否能读响应正文。请记住当前探测是 GET + 自定义头，不能证明真实 SDK POST/gzip 一定可用。
+4. 如果需要更精确的 API 决策，按当前 fork 的源码确定真实方法、路径和必需请求头，再构造低副作用的独立 preflight 测试；不要在未核实接口副作用前随意发真实 POST 或注册请求。
+5. 从可信的本机流程取得一条当前有效媒体 URL，粘贴后手动测试 1 KiB Range。记录是否 206、正文是否可读、Content-Range / Content-Length / Accept-Ranges 是否可读。
+6. 对 3～5 条不同剧集/清晰度/动态 CDN host 的 URL 重复测试，减少单样本偏差。所有 URL 只能在用户本机临时使用，切勿粘贴进 GitHub issue、聊天记录或开发日志。
+7. 点击“检测浏览器能力”，保存脱敏诊断 JSON。分别在桌面 Chrome、Android Chrome、iOS Safari 测试，记录版本与设备。
+8. 如果分享 JSON，请在分享前检查文件；报告不会包含 URL query，但保留页面 Origin 和 User-Agent 用于解释浏览器环境。
+9. 测完清空媒体地址框。禁止导出含原始签名 URL 的 HAR / Network 请求详情。
 
 ## 5. 实测结果矩阵
 
-没有真实结果时必须保留“未知/待测”，不能根据源码或 CI 自行填成功/失败。
-
 | 日期 | 浏览器/系统 | 项目 | 实测观察 | 结论 |
 |---|---|---|---|---|
-| 待测 | 桌面 Chrome | 主 API OPTIONS + Fetch | 尚无真实浏览器结果 | 未知 |
-| 待测 | 桌面 Chrome | 备用播放 API OPTIONS + Fetch | 尚无真实浏览器结果 | 未知 |
-| 待测 | 桌面 Chrome | 视频 Range 正文与响应头 | 尚无真实媒体 URL 实测 | 未知 |
-| 待测 | Android Chrome | API + Range | 尚未进行设备测试 | 未知 |
-| 待测 | iOS Safari | API + Range | 尚未进行设备测试 | 未知 |
+| 待测 | 桌面 Chrome | 主 API GET + 自定义头 | 尚无真实浏览器结果 | 未知 |
+| 待测 | 桌面 Chrome | 备用 API GET + 自定义头 | 尚无真实浏览器结果 | 未知 |
+| 待测 | 桌面 Chrome | 3～5 条媒体 Range CORS | 尚无真实媒体 URL 实测 | 未知 |
+| 待测 | 桌面 Chrome | MSE/MMS、HEVC、WebCrypto、OPFS | 尚未取得实测 | 未知 |
+| 待测 | Android Chrome | API + Range + 浏览器能力 | 尚未进行设备测试 | 未知 |
+| 待测 | iOS Safari | API + Range + 浏览器能力 | 尚未进行设备测试 | 未知 |
 | 待测 | 目标设备 | SDK/CENC/播放端到端 | 功能尚未实现 | 未知/未开始 |
 
 ## 6. 如何解释结果
 
-- OPTIONS 成功但实际 Fetch 失败：继续查请求头许可、重定向、网络和实际响应的 CORS 头，不要只看 OPTIONS。
-- 真实 Fetch 能读到 4xx：说明当前探测响应可读，不说明有效签名/业务请求成功。
-- Fetch 直接抛 TypeError，且 DevTools 不足以区分原因：写“浏览器无法读取，根因待确认”，不要写“CORS 已证实”。
-- API 能读而媒体 Range 不可读：优先评估只对 API 做最小服务端回退，媒体继续直连。
-- 媒体返回 206 但 JS 读不到正文：不能记为 Range 直连成功。
-- 媒体返回 200 且忽略 Range：必须取消正文。可读不代表适用于按需解密和 seek。
-- 正文可读但 Content-Range 不可见：检查 Access-Control-Expose-Headers，不能默认播放器能获知所需偏移信息。
-- API 和媒体均可读：才进入 SDK/CENC 阶段；仍需单独验证真实签名请求、gzip、播放模型、解密和编码支持。
-- 注册接口尚未验证：不能宣称浏览器 SDK 可以完全独立初始化。
+- OPTIONS 成功但真实请求失败：检查实际请求头、重定向和响应 CORS 头，不能只看预检。
+- 探测 GET 能读到 4xx：只证明该次 GET 响应可读，不证明 SDK 正式请求成功。
+- Fetch TypeError 且 DevTools 证据不足：写“浏览器无法读取，根因待确认”，不要写“CORS 已证实”。
+- API 不可读但媒体 Range 可读：继续研究“最小 API 回退 + 浏览器直连视频”。
+- 媒体返回 206 但 JS 读不到正文：不能算 Range 直连成功。
+- 正文可读但 Content-Range 不可见：在 DevTools 检查源站是否实际返回该头，再评估是否存在其他稳定定位方案。
+- 浏览器报告 MSE/MMS/HEVC 支持：只说明该示例 codec 声明可能受支持，不能代替真实片源解密、播放、seek 验收。
+- 媒体 CDN 普遍不允许跨域读取正文：纯网页媒体直连存在硬障碍，先评估旧 CF 回退和原生客户端，不要提前开发完整播放器。
+- API 与媒体都可读：才进一步决定 SDK adapter 或混合架构；仍需单独验证签名、匿名设备、gzip、CENC 和实际视频格式。
 
 ## 7. 新结果记录模板
 
-新增实测记录只写：
-- 日期与当地时区；
-- 浏览器版本、操作系统和部署来源；
-- 探测类型（主 API、备用 API 或 Range）；
-- OPTIONS/实际请求状态，响应正文是否可读；
-- 允许 Origin/方法/头等必要的非敏感结果；
-- 失败阶段与证据；
-- 结论和仍未知的部分。
-
-不要写完整媒体 URL、任何签名 query、Cookie、设备 ID、匿名档案或密钥。
+新增实测记录只写日期与时区、浏览器版本、操作系统、部署 Origin、探测类型、状态码、正文可读性、必要的非敏感头、失败阶段与结论。不得写完整媒体 URL、query、Cookie、设备 ID、匿名档案或内容密钥。

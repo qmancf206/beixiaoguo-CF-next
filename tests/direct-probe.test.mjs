@@ -1,17 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { makeSanitizedReport } from "../assets/report.js";
 
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const js = await readFile(new URL("../assets/probe.js", import.meta.url), "utf8");
 const protocol = await readFile(new URL("../PROTOCOL.md", import.meta.url), "utf8");
+const validation = await readFile(new URL("../docs/direct-connect-validation.md", import.meta.url), "utf8");
 
-test("probe page has both explicit manual actions and no auto-probe on load", () => {
+test("probe page exposes manual API, media and browser-capability actions", () => {
   assert.match(html, /id="run-api"/);
   assert.match(html, /id="run-media"/);
   assert.match(html, /id="clear-media"/);
+  assert.match(html, /id="run-capabilities"/);
+  assert.match(html, /id="export-report"/);
   assert.match(js, /\$\("run-api"\)\.addEventListener\("click", runApiProbe\)/);
   assert.match(js, /\$\("run-media"\)\.addEventListener\("click", runMediaProbe\)/);
+  assert.match(js, /\$\("run-capabilities"\)\.addEventListener\("click", runCapabilityProbe\)/);
   assert.doesNotMatch(js, /addEventListener\(["'](?:load|DOMContentLoaded)["']/);
 });
 
@@ -27,15 +32,94 @@ test("media probe restricts to HTTPS and sends a 1 KiB Range request", () => {
   assert.match(js, /"Range": "bytes=0-1023"/);
   assert.match(js, /response\.status === 206/);
   assert.match(js, /probe does not download a whole video/);
+  assert.match(js, /safeContentHeader\(response, "content-range"\)/);
+  assert.match(js, /safeContentHeader\(response, "content-length"\)/);
+  assert.match(js, /safeContentHeader\(response, "accept-ranges"\)/);
 });
 
 test("probe does not persist or log complete media URL", () => {
   assert.doesNotMatch(js, /localStorage|sessionStorage|indexedDB|console\.(?:log|info|warn|error)/);
-  assert.match(js, /不保存|不会保存|never log/i);
+  assert.match(html, /不会包含完整媒体 URL/);
+  assert.match(js, /It is never sent to the export builder or logged/);
+});
+
+test("capability probe checks MSE, MMS, HEVC, WebCrypto AES-CTR and OPFS without network fetch", () => {
+  assert.match(js, /globalThis\.MediaSource/);
+  assert.match(js, /globalThis\.ManagedMediaSource/);
+  assert.match(js, /canPlayType\(HEVC_WITH_AUDIO\)/);
+  assert.match(js, /testWebCryptoAesCtr/);
+  assert.match(js, /navigator\.storage\?\.getDirectory/);
+  assert.match(js, /navigator\.mediaCapabilities\.decodingInfo/);
+  const capabilityFunction = js.slice(js.indexOf("async function runCapabilityProbe"), js.indexOf("function updateExportButton"));
+  assert.doesNotMatch(capabilityFunction, /fetch\(/);
+});
+
+test("sanitized report allowlists safe fields instead of serializing arbitrary probe objects", () => {
+  const report = makeSanitizedReport({
+    generatedAt: "2026-11-29T00:00:00.000Z",
+    pageOrigin: "https://probe.example.test",
+    userAgent: "ExampleBrowser/1",
+    apiResults: [{
+      id: "primary",
+      label: "主匿名 API",
+      host: "api.example.test",
+      status: 403,
+      elapsedMs: 321,
+      responseBytes: 12,
+      contentType: "application/json",
+      readable: true,
+      url: "https://api.example.test/?secret=DO_NOT_EXPORT",
+      token: "DO_NOT_EXPORT",
+    }],
+    mediaResult: {
+      host: "cdn.example.test",
+      status: 206,
+      elapsedMs: 100,
+      bytesRead: 1024,
+      contentRange: "bytes 0-1023/9999",
+      contentLength: "1024",
+      acceptRanges: "bytes",
+      contentType: "video/mp4",
+      bodyReadable: true,
+      outcome: "range-body-readable",
+      url: "https://cdn.example.test/video.mp4?token=DO_NOT_EXPORT",
+      body: "DO_NOT_EXPORT",
+    },
+    capabilities: {
+      secureContext: true,
+      mediaSource: true,
+      managedMediaSource: false,
+      mseHvc1: true,
+      mseHev1: false,
+      mmsHvc1: false,
+      progressiveHevc: "maybe",
+      webCryptoAesCtr: true,
+      opfs: true,
+      serviceWorker: true,
+      mediaCapabilities: { apiAvailable: true, supported: true, smooth: true, powerEfficient: false },
+      secret: "DO_NOT_EXPORT",
+    },
+  });
+  const json = JSON.stringify(report);
+  assert.match(json, /bytes 0-1023\/9999/);
+  assert.match(json, /api\.example\.test/);
+  assert.doesNotMatch(json, /DO_NOT_EXPORT|token=|\/video\.mp4\?/);
+  assert.doesNotMatch(report.apiResults[0], /url|token/);
+  assert.equal("url" in report.mediaResult, false);
+  assert.equal("body" in report.mediaResult, false);
+});
+
+test("export schema includes explicit diagnostic scope and excludes unknown input fields", () => {
+  const report = makeSanitizedReport({});
+  assert.equal(report.project, "beixiaoguo-CF-next");
+  assert.equal(report.schemaVersion, 1);
+  assert.match(report.interpretationNotes.join(" "), /not proof of end-to-end playback/);
+  assert.match(report.interpretationNotes.join(" "), /DevTools/);
 });
 
 test("project protocol documents CORS limitation and requires handoff updates", () => {
   assert.match(protocol, /no-cors/);
   assert.match(protocol, /HANDOFF-CN\.md/);
   assert.match(protocol, /DEVELOPMENT-LOG-CN\.md/);
+  assert.match(validation, /真实媒体 URL/);
 });

@@ -31,7 +31,7 @@
         <div>
           <p class="eyebrow">01 / API</p>
           <h2>匿名 API 的浏览器 Fetch</h2>
-          <p>对两个已知只读路由测试跨域 Fetch 与自定义请求头预检。请求签名是故意无效的；这里主要看浏览器能否读取响应。</p>
+          <p>用低副作用 GET 和故意无效的自定义签名头观察浏览器是否能读取响应。它不是 openhongguo 真实 POST/gzip 请求的完整复刻，也不会注册匿名设备。</p>
         </div>
         <button id="run-api" class="primary" type="button">开始 API 探测</button>
       </div>
@@ -45,10 +45,10 @@
         <div>
           <p class="eyebrow">02 / MEDIA RANGE</p>
           <h2>视频源 Range 读取</h2>
-          <p>粘贴一条当前有效的 HTTPS 上游媒体 URL。页面只请求 bytes 0–1023；如果上游忽略 Range 并返回完整 200 响应，会立即取消响应体。</p>
+          <p>粘贴一条当前有效的 HTTPS 上游媒体 URL。页面请求 bytes 0–1023，并显示浏览器能够读取的响应头；如果上游忽略 Range 并返回 200，会取消响应体。</p>
         </div>
       </div>
-      <label for="media-url">上游视频 URL <span>仅在本次操作中使用，不会保存或输出到日志</span></label>
+      <label for="media-url">上游视频 URL <span>仅在本次操作中使用；脱敏报告只包含主机名，不包含完整地址</span></label>
       <textarea id="media-url" rows="3" spellcheck="false" autocomplete="off" placeholder="https://……（不要把这条地址提交到 GitHub）"></textarea>
       <div class="actions">
         <button id="run-media" class="primary" type="button">测试 1 KiB Range</button>
@@ -60,13 +60,31 @@
     </section>
 
     <section class="panel">
-      <p class="eyebrow">03 / HOW TO READ</p>
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">03 / BROWSER CAPABILITIES</p>
+          <h2>播放与本地能力检测</h2>
+          <p>只检测当前浏览器公开提供的 API 与示例 HEVC codec 声明，不访问上游、不上传信息。能力探测不等于真实片源能够播放。</p>
+        </div>
+        <button id="run-capabilities" class="primary" type="button">检测浏览器能力</button>
+      </div>
+      <div id="capability-results" class="results" aria-live="polite">
+        <div class="empty">尚未检测。此项不会发起网络请求。</div>
+      </div>
+      <div class="actions">
+        <button id="export-report" class="secondary" type="button" disabled>导出脱敏诊断 JSON</button>
+      </div>
+      <p class="export-note">报告在本机生成并下载，不会自动上传。它只保留主机名、状态、时间、可读响应头与能力结果；不会包含完整媒体 URL、query、Cookie、响应正文或密钥。分享前仍请自行检查文件内容。</p>
+    </section>
+
+    <section class="panel">
+      <p class="eyebrow">04 / HOW TO READ</p>
       <h2>如何判断结果</h2>
       <div class="guide-grid">
-        <article><strong>Fetch 成功且响应可读</strong><p>证明当前路由允许这次浏览器请求。探测签名无效，所以 HTTP 4xx 仍可能意味着 CORS 已通过。</p></article>
-        <article><strong>浏览器 Fetch 失败</strong><p>可能是 CORS，也可能是 DNS、TLS、网络或重定向问题。要结合开发者工具 Network 的 OPTIONS 和响应头判断。</p></article>
-        <article><strong>API 可读，媒体不行</strong><p>仍可能采用混合方案：保留最小的播放解析接口，让视频字节直接进入浏览器。</p></article>
-        <article><strong>Range 返回 206</strong><p>若正文可读且大小接近 1 KiB，才初步说明浏览器可以直接读取分段媒体数据；完整播放器还需要端到端验证。</p></article>
+        <article><strong>Fetch 成功且响应可读</strong><p>证明当前路由允许这次探测请求。API 探测签名无效；即使 HTTP 4xx，也可能说明这次 CORS 检查通过，但不代表真实 SDK 请求成功。</p></article>
+        <article><strong>浏览器 Fetch 失败</strong><p>可能是 CORS、DNS、TLS、网络或重定向问题。请查看开发者工具 Network 的 OPTIONS 和响应头，不能只凭 TypeError 断定根因。</p></article>
+        <article><strong>API 可读，媒体不行</strong><p>仍可能采用混合方案：保留最小播放解析接口，让视频字节直接进入浏览器。</p></article>
+        <article><strong>Range 返回 206</strong><p>还要确认正文可读、实际字节数量和 Content-Range 是否可见；之后仍需端到端验证解密和播放。</p></article>
       </div>
     </section>
 

@@ -1,3 +1,5 @@
+import { makeSanitizedReport } from "./report.js";
+
 const API_TARGETS = [
   {
     id: "primary",
@@ -13,17 +15,17 @@ const API_TARGETS = [
   },
 ];
 
+const HEVC_CODEC = 'video/mp4; codecs="hvc1.1.6.L93.B0"';
+const HEV1_CODEC = 'video/mp4; codecs="hev1.1.6.L93.B0"';
+const HEVC_WITH_AUDIO = 'video/mp4; codecs="hvc1.1.6.L93.B0,mp4a.40.2"';
+const AAC_AUDIO = 'audio/mp4; codecs="mp4a.40.2"';
 const $ = (id) => document.getElementById(id);
 
-function safeHost(raw) {
-  try { return new URL(raw).hostname; } catch { return "地址无效"; }
-}
-
-function escapeText(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[char]);
-}
+const last = {
+  apiResults: [],
+  mediaResult: null,
+  capabilities: null,
+};
 
 function resultCard({ title, state, summary, details = [] }) {
   const article = document.createElement("article");
@@ -34,7 +36,7 @@ function resultCard({ title, state, summary, details = [] }) {
   heading.textContent = title;
   const badge = document.createElement("span");
   badge.className = "badge " + (state === "ok" ? "good" : state === "bad" ? "bad" : "neutral");
-  badge.textContent = state === "ok" ? "可读取" : state === "bad" ? "未通过/待排查" : "信息";
+  badge.textContent = state === "ok" ? "初步可用" : state === "bad" ? "未通过/待排查" : "检测信息";
   head.append(heading, badge);
   const text = document.createElement("p");
   text.textContent = summary;
@@ -61,10 +63,16 @@ function showPending(container, text) {
   container.append(item);
 }
 
-function timedFetch(url, options, milliseconds = 12000) {
+async function withTimedFetch(url, options, milliseconds, consumeResponse) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), milliseconds);
-  return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    // Keep the timer active while reading the response body, not only until headers arrive.
+    return await consumeResponse(response);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function readAtMost(response, maxBytes) {
@@ -92,6 +100,11 @@ function describeFetchFailure(error) {
   return "浏览器未能向 JavaScript 暴露响应。可能原因包括 CORS/preflight、DNS、TLS、连接失败或跨域重定向；请查看开发者工具 Network，不能仅凭此错误确定根因。";
 }
 
+function safeContentHeader(response, name) {
+  // Headers.get() only returns headers exposed to this browser context.
+  return response.headers.get(name) || null;
+}
+
 async function probeApi(target) {
   const url = new URL(target.path, target.origin);
   url.searchParams.set("count", "1");
@@ -112,40 +125,67 @@ async function probeApi(target) {
   };
   const started = performance.now();
   try {
-    // Intentional read-only GET with an invalid probe signature.
-    // Browser will perform real CORS preflight if required; no device is registered/reset.
-    const response = await timedFetch(url.href, {
+    return await withTimedFetch(url.href, {
       method: "GET",
       mode: "cors",
       credentials: "omit",
       cache: "no-store",
       redirect: "follow",
       headers,
+    }, 12000, async (response) => {
+      const readBytes = await readAtMost(response, 8192);
+      const elapsed = Math.round(performance.now() - started);
+      const report = {
+        id: target.id,
+        label: target.label,
+        host: new URL(target.origin).hostname,
+        status: response.status,
+        elapsedMs: elapsed,
+        responseBytes: readBytes,
+        contentType: safeContentHeader(response, "content-type"),
+        errorType: null,
+        readable: true,
+      };
+      return {
+        title: target.label,
+        state: "ok",
+        summary: "浏览器已读取到 HTTP 响应。探测使用 GET 和无效签名，不能代表真实 SDK 的 POST/gzip 请求成功；即使 HTTP 4xx，也可能说明这次 GET 的 CORS 检查通过。",
+        details: [
+          ["Host", report.host],
+          ["探测方法", "GET + 无效自定义头"],
+          ["HTTP 状态", String(response.status)],
+          ["耗时", elapsed + " ms"],
+          ["读取响应字节", String(readBytes) + "（最多 8 KiB）"],
+          ["Content-Type", report.contentType || "未暴露/无此头"],
+          ["真实 SDK POST/gzip", "未验证"],
+        ],
+        report,
+      };
     });
-    const readBytes = await readAtMost(response, 8192);
-    const elapsed = Math.round(performance.now() - started);
-    return {
-      title: target.label,
-      state: "ok",
-      summary: "浏览器已读取到 HTTP 响应。此探测使用无效签名，不代表真实 SDK 请求成功；即使 HTTP 状态为 4xx，也可能说明 CORS 阶段已经通过。",
-      details: [
-        ["Host", target.origin.replace(/^https:\/\//, "")],
-        ["HTTP 状态", String(response.status)],
-        ["耗时", elapsed + " ms"],
-        ["读取响应字节", String(readBytes) + "（最多 8 KiB）"],
-        ["Content-Type", response.headers.get("content-type") || "未暴露/无此头"],
-      ],
-    };
   } catch (error) {
+    const report = {
+      id: target.id,
+      label: target.label,
+      host: new URL(target.origin).hostname,
+      status: null,
+      elapsedMs: Math.round(performance.now() - started),
+      responseBytes: null,
+      contentType: null,
+      errorType: error?.name || "Error",
+      readable: false,
+    };
     return {
       title: target.label,
       state: "bad",
       summary: describeFetchFailure(error),
       details: [
-        ["Host", target.origin.replace(/^https:\/\//, "")],
-        ["耗时", Math.round(performance.now() - started) + " ms"],
-        ["错误类型", error?.name || "Error"],
+        ["Host", report.host],
+        ["探测方法", "GET + 无效自定义头"],
+        ["耗时", report.elapsedMs + " ms"],
+        ["错误类型", report.errorType],
+        ["真实 SDK POST/gzip", "未验证"],
       ],
+      report,
     };
   }
 }
@@ -155,9 +195,14 @@ async function runApiProbe() {
   const container = $("api-results");
   button.disabled = true;
   showPending(container, "正在逐个测试两个只读 API 路由……");
-  const outcomes = await Promise.all(API_TARGETS.map(probeApi));
-  container.replaceChildren(...outcomes.map(resultCard));
-  button.disabled = false;
+  try {
+    const outcomes = await Promise.all(API_TARGETS.map(probeApi));
+    last.apiResults = outcomes.map((item) => item.report);
+    container.replaceChildren(...outcomes.map(resultCard));
+    updateExportButton();
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function runMediaProbe() {
@@ -176,70 +221,248 @@ async function runMediaProbe() {
   }
 
   button.disabled = true;
-  showPending(container, "正在请求 bytes=0-1023；不会保存 URL……");
+  showPending(container, "正在请求 bytes=0-1023；不会保存完整 URL……");
   const started = performance.now();
-  let response;
   try {
-    response = await timedFetch(url.href, {
+    const outcome = await withTimedFetch(url.href, {
       method: "GET",
       mode: "cors",
       credentials: "omit",
       cache: "no-store",
       redirect: "follow",
       headers: { "Range": "bytes=0-1023" },
-    }, 12000);
+    }, 12000, async (response) => {
+      const elapsed = Math.round(performance.now() - started);
+      const headers = {
+        contentRange: safeContentHeader(response, "content-range"),
+        contentLength: safeContentHeader(response, "content-length"),
+        acceptRanges: safeContentHeader(response, "accept-ranges"),
+        contentType: safeContentHeader(response, "content-type"),
+      };
+      let bytesRead = 0;
+      let summary;
+      let state = "bad";
+      let outcomeKind = "unexpected-status";
 
-    const elapsed = Math.round(performance.now() - started);
-    const host = url.hostname;
-    const contentRange = response.headers.get("content-range");
-    const contentType = response.headers.get("content-type") || "未暴露/无此头";
-    let bytesRead = 0;
-    let summary;
-    let state = "bad";
+      if (response.status === 206) {
+        bytesRead = await readAtMost(response, 2048);
+        summary = bytesRead > 0
+          ? "浏览器可读取 206 Range 响应正文。请同时核对返回区间与头是否可见；这仍不代表 CENC 解密或播放器已经可用。"
+          : "取得 206 响应，但没有读取到正文；仍需排查媒体响应。";
+        state = bytesRead > 0 ? "ok" : "bad";
+        outcomeKind = bytesRead > 0 ? "range-body-readable" : "range-empty-body";
+      } else {
+        // Never read an unexpected full 200 response: cancel it after receiving headers.
+        await response.body?.cancel("probe does not download a whole video").catch(() => {});
+        summary = response.status === 200
+          ? "浏览器能读取响应头，但上游忽略 Range 并返回 200；已取消响应体，没有主动读取整集。需评估此源是否支持按范围播放。"
+          : "浏览器能读取 HTTP 响应，但状态并非 206。可能 URL 已过期、上游要求其他请求头，或该资源不支持 Range。";
+        outcomeKind = response.status === 200 ? "range-ignored-200-body-cancelled" : "unexpected-status";
+      }
 
-    if (response.status === 206) {
-      bytesRead = await readAtMost(response, 2048);
-      summary = bytesRead > 0
-        ? "浏览器可读取 206 Range 响应正文。还需核对正文长度/Content-Range，并用真实 CENC 播放链路验证。"
-        : "取得 206 响应，但没有读取到正文；仍需排查媒体响应。";
-      state = bytesRead > 0 ? "ok" : "bad";
-    } else {
-      // Never read an unexpected full 200 response: cancel it as soon as headers arrive.
-      await response.body?.cancel("probe does not download a whole video").catch(() => {});
-      summary = response.status === 200
-        ? "浏览器能读取响应头，但上游忽略了 Range 并返回 200；已取消响应体，没有下载整集。需要评估该源是否支持按范围播放。"
-        : "浏览器能读取 HTTP 响应，但状态并非 206。可能 URL 已过期、上游要求其他请求头，或该资源不支持 Range。";
-    }
-
-    const display = resultCard({
-      title: "媒体 Range 探测",
-      state,
-      summary,
-      details: [
-        ["Host", host],
-        ["HTTP 状态", String(response.status)],
-        ["耗时", elapsed + " ms"],
-        ["读取字节", String(bytesRead)],
-        ["Content-Range", contentRange || "未暴露/无此头"],
-        ["Content-Type", contentType],
-      ],
+      const report = {
+        host: url.hostname,
+        status: response.status,
+        elapsedMs: elapsed,
+        bytesRead,
+        contentRange: headers.contentRange,
+        contentLength: headers.contentLength,
+        acceptRanges: headers.acceptRanges,
+        contentType: headers.contentType,
+        bodyReadable: response.status === 206 && bytesRead > 0,
+        outcome: outcomeKind,
+        errorType: null,
+      };
+      return {
+        state,
+        summary,
+        report,
+        details: [
+          ["Host", report.host],
+          ["Range", "bytes=0-1023"],
+          ["HTTP 状态", String(response.status)],
+          ["耗时", elapsed + " ms"],
+          ["读取字节", String(bytesRead)],
+          ["Content-Range", headers.contentRange || "未暴露/无此头"],
+          ["Content-Length", headers.contentLength || "未暴露/无此头"],
+          ["Accept-Ranges", headers.acceptRanges || "未暴露/无此头"],
+          ["Content-Type", headers.contentType || "未暴露/无此头"],
+        ],
+      };
     });
-    container.replaceChildren(display);
+
+    last.mediaResult = outcome.report;
+    container.replaceChildren(resultCard({
+      title: "媒体 Range 探测",
+      state: outcome.state,
+      summary: outcome.summary,
+      details: outcome.details,
+    }));
+    updateExportButton();
   } catch (error) {
+    last.mediaResult = {
+      host: url.hostname,
+      status: null,
+      elapsedMs: Math.round(performance.now() - started),
+      bytesRead: null,
+      contentRange: null,
+      contentLength: null,
+      acceptRanges: null,
+      contentType: null,
+      bodyReadable: false,
+      outcome: "fetch-failed",
+      errorType: error?.name || "Error",
+    };
     container.replaceChildren(resultCard({
       title: "媒体 Range 探测",
       state: "bad",
       summary: describeFetchFailure(error),
       details: [
         ["Host", url.hostname],
-        ["耗时", Math.round(performance.now() - started) + " ms"],
-        ["错误类型", error?.name || "Error"],
+        ["Range", "bytes=0-1023"],
+        ["耗时", last.mediaResult.elapsedMs + " ms"],
+        ["错误类型", last.mediaResult.errorType],
       ],
     }));
+    updateExportButton();
   } finally {
     button.disabled = false;
-    // Keep the source URL only in the textarea until the user clears it; never log/persist it.
+    // The complete source URL stays only in the textarea until the user clears it.
+    // It is never sent to the export builder or logged.
   }
+}
+
+async function testWebCryptoAesCtr() {
+  if (!globalThis.crypto?.subtle) return false;
+  try {
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new Uint8Array(16),
+      { name: "AES-CTR" },
+      false,
+      ["encrypt"],
+    );
+    await crypto.subtle.encrypt(
+      { name: "AES-CTR", counter: new Uint8Array(16), length: 64 },
+      key,
+      new Uint8Array(16),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function testMediaCapabilities() {
+  if (!navigator.mediaCapabilities?.decodingInfo) {
+    return { apiAvailable: false, supported: null, smooth: null, powerEfficient: null, errorType: null };
+  }
+  try {
+    const info = await navigator.mediaCapabilities.decodingInfo({
+      type: "file",
+      video: {
+        contentType: HEVC_CODEC,
+        width: 1280,
+        height: 720,
+        bitrate: 2500000,
+        framerate: 30,
+      },
+      audio: {
+        contentType: AAC_AUDIO,
+        channels: "2",
+        bitrate: 128000,
+        samplerate: 48000,
+      },
+    });
+    return {
+      apiAvailable: true,
+      supported: Boolean(info.supported),
+      smooth: Boolean(info.smooth),
+      powerEfficient: Boolean(info.powerEfficient),
+      errorType: null,
+    };
+  } catch (error) {
+    return { apiAvailable: true, supported: null, smooth: null, powerEfficient: null, errorType: error?.name || "Error" };
+  }
+}
+
+async function runCapabilityProbe() {
+  const button = $("run-capabilities");
+  const container = $("capability-results");
+  button.disabled = true;
+  showPending(container, "正在检查当前浏览器 API 能力……");
+  try {
+    const video = document.createElement("video");
+    const mediaSource = globalThis.MediaSource;
+    const managedMediaSource = globalThis.ManagedMediaSource;
+    const webCryptoAesCtr = await testWebCryptoAesCtr();
+    const mediaCapabilities = await testMediaCapabilities();
+    const result = {
+      secureContext: Boolean(globalThis.isSecureContext),
+      mediaSource: typeof mediaSource !== "undefined",
+      managedMediaSource: typeof managedMediaSource !== "undefined",
+      mseHvc1: typeof mediaSource?.isTypeSupported === "function" ? mediaSource.isTypeSupported(HEVC_WITH_AUDIO) : false,
+      mseHev1: typeof mediaSource?.isTypeSupported === "function" ? mediaSource.isTypeSupported(HEV1_CODEC) : false,
+      mmsHvc1: typeof managedMediaSource?.isTypeSupported === "function" ? managedMediaSource.isTypeSupported(HEVC_WITH_AUDIO) : false,
+      progressiveHevc: video.canPlayType(HEVC_WITH_AUDIO) || "未报告支持",
+      webCryptoAesCtr,
+      opfs: typeof navigator.storage?.getDirectory === "function",
+      serviceWorker: "serviceWorker" in navigator,
+      mediaCapabilities,
+    };
+    last.capabilities = result;
+    const details = [
+      ["安全上下文 HTTPS/localhost", result.secureContext ? "是" : "否"],
+      ["MediaSource (MSE)", result.mediaSource ? "可用" : "不可用"],
+      ["ManagedMediaSource (MMS)", result.managedMediaSource ? "可用" : "不可用"],
+      ["MSE 示例 hvc1 + AAC", result.mseHvc1 ? "支持声明" : "未声明支持"],
+      ["MSE 示例 hev1", result.mseHev1 ? "支持声明" : "未声明支持"],
+      ["MMS 示例 hvc1 + AAC", result.mmsHvc1 ? "支持声明" : "未声明支持"],
+      ["原生 video 示例 HEVC", result.progressiveHevc],
+      ["WebCrypto AES-CTR 实际调用", result.webCryptoAesCtr ? "成功" : "不可用/失败"],
+      ["OPFS API", result.opfs ? "存在" : "不存在"],
+      ["Service Worker API", result.serviceWorker ? "存在" : "不存在"],
+      ["MediaCapabilities 示例 supported", result.mediaCapabilities.supported === null ? "未知" : String(result.mediaCapabilities.supported)],
+      ["MediaCapabilities 示例 smooth", result.mediaCapabilities.smooth === null ? "未知" : String(result.mediaCapabilities.smooth)],
+      ["MediaCapabilities 示例 powerEfficient", result.mediaCapabilities.powerEfficient === null ? "未知" : String(result.mediaCapabilities.powerEfficient)],
+    ];
+    container.replaceChildren(resultCard({
+      title: "当前浏览器能力快照",
+      state: "neutral",
+      summary: "结果仅针对当前浏览器、示例 HEVC/AAC codec 声明及公开 API；不能证明实际红果片源可解密、可转封装或可播放。",
+      details,
+    }));
+    updateExportButton();
+  } catch (error) {
+    last.capabilities = null;
+    showPending(container, "能力检测未能完成：" + (error?.name || "未知错误") + "。可重新尝试；实际片源兼容性仍需实测。");
+    updateExportButton();
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function updateExportButton() {
+  $("export-report").disabled = !last.apiResults.length && !last.mediaResult && !last.capabilities;
+}
+
+function exportSanitizedReport() {
+  const report = makeSanitizedReport({
+    generatedAt: new Date().toISOString(),
+    pageOrigin: location.origin,
+    userAgent: navigator.userAgent,
+    apiResults: last.apiResults,
+    mediaResult: last.mediaResult,
+    capabilities: last.capabilities,
+  });
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json;charset=utf-8" });
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  link.href = objectUrl;
+  link.download = "bxg-direct-diagnostic-" + stamp + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
 $("run-api").addEventListener("click", runApiProbe);
@@ -249,3 +472,5 @@ $("clear-media").addEventListener("click", () => {
   showPending($("media-result"), "已清空地址。");
   $("media-url").focus();
 });
+$("run-capabilities").addEventListener("click", runCapabilityProbe);
+$("export-report").addEventListener("click", exportSanitizedReport);

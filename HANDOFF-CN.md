@@ -1,6 +1,6 @@
 # 贝小果 Next 当前交接状态
 
-> 本文件是下一轮 GPT 的当前工作快照。历史记录见 DEVELOPMENT-LOG-CN.md；启动流程和硬性规则见 START-HERE-CN.md、AGENTS.md。新对话必须重新核对最新 GitHub HEAD 与 CI。
+> 本文件是下一轮 GPT 的工作快照。入口与强制规则见 START-HERE-CN.md、AGENTS.md。每轮接手都必须重新核对 GitHub 当前 HEAD 与 CI。
 
 ## 当前任务与定位
 
@@ -8,39 +8,28 @@
 - 分支：main
 - 角色：客户端直连实验/下一代重构线，不是生产版本。
 - 生产维护线：https://github.com/xiaobei206/beixiaoguo-CF
-- 用户目标：尽可能让浏览器直接和红果上游交换数据，本地完成 SDK/CENC/播放与缓存，减少视频经 CF 中转；若浏览器权限不允许，评估最小服务端回退，不默认全量代理。
-- 当前阶段：阶段 0 探测页。尚未实现真正的客户端直连播放。
+- 核心目标：尽可能由浏览器直接访问红果媒体 CDN，在本地解密与播放，减少视频经 CF 中转；如果 API CORS 不可用，评估最小控制面回退。
+- 当前阶段：阶段 0，增强后的浏览器诊断器；尚未实现客户端直连播放。
 
-## 本次文档迭代基线
+## 本轮实际改动
 
-- 本次文档统一工作开始前 main HEAD：3e3df6409ae247b7b8ea236e1eb992e9827dfd42。
-- 该提交上的 GitHub CI Run #4 已核对为 success：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46272367127。
-- 本次提交会更新架构和验证文件，因此 SHA 会变化，且会自动触发新的 CI。请新对话查询当前 main 并查看相应最新 Run，不要把 Run #4 当作新提交的 CI 结果。
-- CI 使用 Node 22 运行 npm test；它只证明自动测试通过，不验证真实浏览器 CORS。
-- 当前实现文件仍是 index.html、assets/probe.js、assets/style.css、tests/direct-probe.test.mjs；阶段 0 的静态测试约 5 项，下次运行 npm test 确认数量。
+- 增加浏览器能力检测：MSE、MMS、示例 HEVC hvc1/hev1 codec 声明、渐进式 video 的 canPlayType、MediaCapabilities 示例解码信息、WebCrypto AES-CTR、OPFS、Service Worker。
+- 媒体 Range 结果新增 Content-Range、Content-Length、Accept-Ranges 和 Content-Type 的 JavaScript 可读性展示。
+- 增加本地生成的脱敏 JSON 导出功能，采用白名单字段，不导出完整媒体 URL、query、响应正文、Cookie、token 或密钥。
+- 修正探测请求的超时生命周期：body 读取也受超时信号约束，不仅仅是等待响应头。
+- 明确 API 探测使用 GET + 无效自定义头，不等于真实 SDK POST/gzip 请求；真实方法与请求头仍需按当前 SDK 源码核对。
+- 扩展自动化测试，覆盖新按钮、Range 响应头、安全报告白名单与能力检测不访问网络。
 
-## 当前实现与证据边界
+## 验证状态
 
-- 页面只在用户明确点击后发起 API 探测，或在粘贴媒体 URL 后做 Range: bytes=0-1023 探测。
-- 探测不自动注册/重置匿名设备；媒体 URL 不持久化；日志不应输出完整 URL/query。
-- 真实主 API preflight/Fetch、备用播放 API、媒体 Range CORS 均未实测。
-- 未验证浏览器端 SDK adapter、IndexedDB profile store、客户端 CENC、播放器和媒体缓存。
-- 未取得 Android Chrome / iOS Safari 实机端到端结果。
-- 当前 CI 不包含真实上游网络请求，不代表播放可用。
+- 本次开始前 main HEAD：a7bbb1e39d349f2da51cc828d76fde95bdc770f0；新提交后 SHA 需以当前 main 为准。
+- 本轮已为新增模块编写 Node 自动化测试；需核验最新 GitHub CI 运行结果后再宣告通过。
+- 真实 HTTPS 浏览器上游结果仍未知：主 API、备用 API、多个动态媒体 CDN 的 Range CORS 尚未实测。
+- MSE/MMS、HEVC 与 WebCrypto 的能力探测仅报告浏览器 API/示例 codec 支持，不能证明真实媒体播放成功。
+- 尚无浏览器 SDK adapter、客户端 CENC 处理管线、播放器或本地媒体缓存。
 
-## 关键文档
+## 当前首要任务
 
-- START-HERE-CN.md：新对话唯一接手入口。
-- AGENTS.md：强制规则、生产边界、隐私与证据要求。
-- PROTOCOL.md：技术路线和阶段验收。
-- docs/PROJECT-BOUNDARIES-CN.md：生产线与 Next 的分工、结果决策树。
-- docs/architecture.md：目标架构与实现阶段。
-- docs/direct-connect-validation.md：具体探测方法、结果矩阵与解释规则。
-- docs/TEST-AND-DEPLOY-CN.md：测试等级、独立部署、实测和提交前清单。
-- DEVELOPMENT-LOG-CN.md：追加式历史。
+先让本次 CI 通过，再将诊断器部署到独立 HTTPS 测试站（不得覆盖生产 p.hiu.us.kg 或修改生产 Worker 路由）。使用桌面 Chrome 先测 API GET + 自定义头和 3～5 条不同媒体来源的 Range；随后用 Android Chrome、iOS Safari 补充结果。不要在真实网络证据到位之前实现完整播放器或浏览器 SDK adapter。
 
-## 下一步唯一优先事项
-
-在独立 HTTPS 测试站取得真实浏览器证据，补全阶段 0。先在桌面 Chrome 检查两个 API 的 OPTIONS/preflight 与 Fetch，再使用开发者本机取得的一条当前有效媒体 URL 做 1 KiB Range 探测。不要将完整 URL 发到 GitHub 或聊天日志，也不要部署到生产。
-
-按 docs/TEST-AND-DEPLOY-CN.md 和 docs/direct-connect-validation.md 操作。无法代用户操作浏览器时，先完成所有可自动化的准备工作，然后准确列出需要用户提供的脱敏结果；不要重复询问项目背景。
+具体操作与判读规则见 docs/direct-connect-validation.md 和 docs/TEST-AND-DEPLOY-CN.md。
