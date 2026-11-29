@@ -8,7 +8,7 @@
 - `npm run build` 在静态白名单构建后生成 `dist/assets/cenc.wasm` 和 `dist/assets/wasm_exec.js`；构建脚本对 Go 版本作最低版本检查，缺少 Go 的 Linux x64 构建会下载固定版本并验证 SHA-256。CI 新增 Go vet/test、WASM 编译及 API ping smoke test。
 - 页面新增用户手动触发的 CENC WASM runtime 自检。它只加载本站的 WASM/Go runtime 并调用 ping，不请求上游、不要求输入 key；它不能证明真实节目已解密。
 - 脱敏 JSON 升至 schema v4，新增 CENC runtime 自检结果的字段白名单；仍不导出 URL/query、媒体正文或内容密钥。更新交接、架构、协议、部署和验证文档。
-- API Fetch TypeError 仍待 DevTools Network 证据；远端 1 MiB Range、WASM 在目标浏览器实际加载以及真实内容解密/播放尚未验证。当前提交对应 CI 需在推送后核验，不能提前标记通过。
+- API Fetch TypeError 仍待 DevTools Network 证据；远端 1 MiB Range、WASM 在目标浏览器实际加载以及真实内容解密/播放尚未验证。功能提交 `08d01d953299cb14d16b06cc8e6dc581e9688338` 对应 CI Run [#46325814846](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46325814846) 已全部通过：Go vet/test、静态构建、Node 语法检查、WASM runtime smoke test 与 16/16 Node 测试。
 
 
 ## 2026-11-30 — Range 非零偏移验证工具与单请求样本记录

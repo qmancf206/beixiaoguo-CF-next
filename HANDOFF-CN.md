@@ -33,14 +33,14 @@
 
 ## 验证与 CI 纪律
 
-- 代码提交后必须核对该 SHA 自己触发的 CI；CI 通过不代表 Pages 已部署。
-- 需要先确认独立 Next 测试站页脚显示 v0.0.4。不能将生产地址替换为实验站。
+- 功能提交 `08d01d953299cb14d16b06cc8e6dc581e9688338` 对应 CI Run [#46325814846](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46325814846) 已全部通过：Go vet/test、静态构建、5 项 Node 语法检查、WASM bridge ping smoke test、16/16 Node 测试。CI 通过不代表 Pages 已部署。
+- 当前最新 HEAD 已更新交接文档；代码功能本身在提交 `08d01d953299cb14d16b06cc8e6dc581e9688338` 的 CI 运行中全部通过。仍需确认独立 Next 测试站页脚显示 v0.0.4，不能将生产地址替换为实验站。
 - CENC native Go tests 与 WASM ping smoke test证明实现/桥接可构建、可启动；未验证真实节目对应的 key、真实 moov 辅助信息、解密后数据或播放器。
 - 线上媒体 Range 最近 6/6 精确通过；远端 1 MiB 偏移待测。API 的 Fetch TypeError 仍需 DevTools Network 证据分类。
 
 ## 下一步可执行事项
 
-1. 核验本轮提交对应的 GitHub Actions：Go vet/test、静态构建、WASM runtime smoke test、Node tests 全部通过；修正文档与 CI 状态同步。
+1. 将 main 部署到独立 Next 测试站（不要改生产部署），确认页脚显示 v0.0.4；点击“加载并自检”检查本站 CENC WASM runtime ping。
 2. 独立 Next 测试站部署到 0.0.4 后，先点击“加载并自检”确认 CENC WASM ping 成功。
 3. 对样本 1～3 的当前有效媒体 URL 各手动测试一次 `bytes=1048576-1049599`；每次只有一个请求，不发完整 URL。记录是否 206、Content-Range、Content-Length 和实际读取字节数。
 4. API TypeError 仍需 DevTools Network 的 OPTIONS/GET 状态和 Access-Control-Allow-* 证据；在确立 SDK 的跨域/签名边界之前，不接入自动注册、真实设备档案或全量业务调用。
