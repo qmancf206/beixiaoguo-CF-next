@@ -34,6 +34,13 @@
 - MSE/MMS、HEVC 与 WebCrypto 的能力探测仅报告浏览器 API/示例 codec 支持，不能证明真实媒体播放成功。
 - 尚无浏览器 SDK adapter、客户端 CENC 处理管线、播放器或本地媒体缓存。
 
+## Cloudflare 部署说明
+
+- 已新增 docs/WORKERS-AND-PAGES-SETUP-CN.md，逐步说明独立 Pages 测试项目创建、GitHub 授权、构建参数、验证、回滚，以及未来 Worker / Pages Functions 的选择。
+- 新增 npm run build，生成白名单 dist/，仅包含 index.html 和 assets 下三个浏览器文件，避免公开发布仓库中的开发文档、交接记录和测试。
+- CI 已增加静态构建步骤；本次提交后的 CI 需要重新核验。
+- 当前建议只创建独立 Pages 测试站。尚未要求创建 Worker，也没有声称已在 Cloudflare 实际创建/部署资源。
+
 ## 当前首要任务
 
 先让本次 CI 通过，再将诊断器部署到独立 HTTPS 测试站（不得覆盖生产 p.hiu.us.kg 或修改生产 Worker 路由）。使用桌面 Chrome 先测 API GET + 自定义头和 3～5 条不同媒体来源的 Range；随后用 Android Chrome、iOS Safari 补充结果。不要在真实网络证据到位之前实现完整播放器或浏览器 SDK adapter。

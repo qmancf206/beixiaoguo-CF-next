@@ -1,5 +1,14 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-29 — 补齐 Pages / Workers 部署教程与安全构建目录
+
+- 新增 docs/WORKERS-AND-PAGES-SETUP-CN.md，基于 Cloudflare 官方文档整理 Dashboard 创建流程、GitHub 集成、Pages 构建设置、Worker 独立部署、Pages Functions 替代方案、验证与回滚方式。
+- 明确当前 Next 阶段仅需独立 Pages 测试站，不应为了“两个都建”而提前创建没有业务用途的 Worker。
+- 新增 scripts/build-static.mjs 与 npm run build，使用白名单将 index.html 与 assets 下三个浏览器文件复制到 dist/；不把仓库根目录下的测试、规则、交接文档公开部署。新增 .gitignore 忽略 dist/。
+- 更新 CI，先构建安全静态目录，再检查 JavaScript 语法并运行单元测试；新增构建白名单测试。
+- 教程仅说明资源创建流程；没有实际操作用户的 Cloudflare 控制台，也没有声称已经完成线上部署。
+- 本次提交后的 CI 状态需重新核验。
+
 > 采用追加式日志；最新条目写在最前面，不覆盖历史事实。明确区分自动化测试与真实浏览器实测。
 
 ## 2026-11-29 — 修正脱敏报告测试并加强 CI 语法检查

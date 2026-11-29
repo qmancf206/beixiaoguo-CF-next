@@ -71,7 +71,7 @@
 2. DEVELOPMENT-LOG-CN.md：顶部新增日期条目，保留旧历史；记录决策依据、改动和验证证据。
 3. 若改变架构/阶段/部署/网络实测结论，还要更新 docs/architecture.md、docs/PROJECT-BOUNDARIES-CN.md、docs/direct-connect-validation.md 或 docs/TEST-AND-DEPLOY-CN.md。
 
-纯文档微调也需在交接文档和日志留痕。
+部署与 Cloudflare 控制台流程以 docs/WORKERS-AND-PAGES-SETUP-CN.md 为准；当前阶段先创建独立 Pages 测试站，不要无理由创建 Worker。\n\n纯文档微调也需在交接文档和日志留痕。
 
 ## 8. 每轮完成定义
 

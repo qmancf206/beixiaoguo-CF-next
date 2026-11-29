@@ -5,6 +5,7 @@
   "type": "module",
   "description": "贝小果 Next：客户端直连实验版",
   "scripts": {
+    "build": "node scripts/build-static.mjs",
     "test": "node --test"
   },
   "engines": {

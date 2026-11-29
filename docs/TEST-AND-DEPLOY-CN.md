@@ -1,5 +1,7 @@
 # 测试与部署手册
 
+Cloudflare 控制台创建 Pages / Worker 的逐步流程见 [WORKERS-AND-PAGES-SETUP-CN.md](WORKERS-AND-PAGES-SETUP-CN.md)。
+
 ## 1. 测试级别与证明范围
 
 | 级别 | 示例 | 可以证明 | 不能证明 |
@@ -19,7 +21,7 @@
 环境：
 - Node.js 20+；CI 使用 Node 22。
 - 当前 package.json 无额外 npm 依赖。
-- 测试命令：npm test。
+- 测试命令：npm test。构建静态发布目录：npm run build（仅将 index.html 与 assets 白名单文件复制到 dist/）。
 
 本地运行：
 

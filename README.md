@@ -46,11 +46,13 @@ Pages 与 Workers 是部署组件，不是两条独立的产品开发线。Next 
 7. [架构说明](docs/architecture.md)。
 8. [浏览器直连验证表](docs/direct-connect-validation.md)。
 9. [测试与部署说明](docs/TEST-AND-DEPLOY-CN.md)。
+10. [Cloudflare Pages / Workers 创建与部署教程](docs/WORKERS-AND-PAGES-SETUP-CN.md)。
 
 ## 本地运行与测试
 
-需要 Node.js 20+，CI 固定使用 Node 22。当前纯静态页面没有 npm 构建步骤。
+需要 Node.js 20+，CI 固定使用 Node 22。npm run build 会生成只包含公开网页文件的 dist/，避免将仓库内部文档、测试与开发规则一起发布。
 
+    npm run build
     npm test
     python -m http.server 8080
 

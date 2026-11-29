@@ -61,7 +61,7 @@
 - Node.js 测试由 Node 22 执行，测试命令为 npm test。
 - CI 工作流在 push 到 main 和面向 main 的 PR 上运行 npm test。
 - 最近一次已核对 CI 为 Run #3，结论 success：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46271219428。
-- 当前已有诊断页、手动 API Fetch 探测、手动 1 KiB Range 探测和 5 项 Node 静态测试；接手后重新运行以确认测试数。
+- 当前已有诊断页、手动 API Fetch 探测、手动 1 KiB Range 探测、浏览器能力检测、脱敏报告导出，以及白名单 dist/ 构建脚本；接手后重新运行测试确认。
 - 尚无浏览器版 openhongguo SDK adapter、IndexedDB profile store、浏览器 CENC、完整播放器、媒体缓存或端到端播放验证。
 - 真实 API CORS、注册 API 可用性、签名请求、媒体 Range CORS 和移动设备播放仍未知。
 

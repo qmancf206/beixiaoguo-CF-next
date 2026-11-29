@@ -1,12 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, mkdtemp, mkdir, writeFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildStaticSite } from "../scripts/build-static.mjs";
 import { makeSanitizedReport } from "../assets/report.js";
 
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const js = await readFile(new URL("../assets/probe.js", import.meta.url), "utf8");
 const protocol = await readFile(new URL("../PROTOCOL.md", import.meta.url), "utf8");
 const validation = await readFile(new URL("../docs/direct-connect-validation.md", import.meta.url), "utf8");
+const deployGuide = await readFile(new URL("../docs/WORKERS-AND-PAGES-SETUP-CN.md", import.meta.url), "utf8");
 
 test("probe page exposes manual API, media and browser-capability actions", () => {
   assert.match(html, /id="run-api"/);
@@ -123,4 +127,39 @@ test("project protocol documents CORS limitation and requires handoff updates", 
   assert.match(protocol, /HANDOFF-CN\.md/);
   assert.match(protocol, /DEVELOPMENT-LOG-CN\.md/);
   assert.match(validation, /真实媒体 URL/);
+});
+
+
+test("static build publishes only allowlisted website files, not repository docs or tests", async () => {
+  const root = await mkdtemp(join(tmpdir(), "bxg-static-build-"));
+  try {
+    await mkdir(join(root, "assets"), { recursive: true });
+    await mkdir(join(root, "docs"), { recursive: true });
+    await mkdir(join(root, "tests"), { recursive: true });
+    await writeFile(join(root, "index.html"), "index");
+    await writeFile(join(root, "assets", "probe.js"), "probe");
+    await writeFile(join(root, "assets", "report.js"), "report");
+    await writeFile(join(root, "assets", "style.css"), "style");
+    await writeFile(join(root, "AGENTS.md"), "development instructions");
+    await writeFile(join(root, "docs", "HANDOFF-CN.md"), "handoff");
+    await writeFile(join(root, "tests", "example.test.js"), "test");
+
+    const output = await buildStaticSite({ rootDir: root });
+    assert.equal(output, join(root, "dist"));
+    assert.deepEqual((await readdir(output)).sort(), ["assets", "index.html"]);
+    assert.deepEqual((await readdir(join(output, "assets"))).sort(), ["probe.js", "report.js", "style.css"]);
+    assert.equal(await readFile(join(output, "index.html"), "utf8"), "index");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("deployment tutorial and CI are wired to the safe dist build", async () => {
+  const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  const ci = await readFile(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  assert.equal(packageJson.scripts.build, "node scripts/build-static.mjs");
+  assert.match(deployGuide, /Build output directory/);
+  assert.match(deployGuide, /暂时不要新建 Next Worker/);
+  assert.match(ci, /npm run build/);
+  assert.match(html, /github\.com\/xiaobei206\/beixiaoguo-CF-next\/blob\/main\/docs\/direct-connect-validation\.md/);
 });
