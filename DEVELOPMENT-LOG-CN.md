@@ -1,5 +1,12 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-29 — 探测器 0.0.2 校准修订 CI 通过
+
+- 功能/测试提交：`3c5b1482cc7ef60fe5f373e60061fe788d3648af`。
+- GitHub Actions Run [#46281938674](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46281938674) 成功，`npm run build`、`node --check`（build script / probe / report）和 `npm test` 均通过。
+- 修订内容：媒体 Range 使用旧版代理的 Accept 并设置 no-referrer；显示最终响应 Host/重定向状态；限制实际读取正文计数为 1 KiB；非 206 响应体全部取消；可读的 Content-Range 与请求区间不一致时不判成功；脱敏 JSON schema v2 仍只输出允许字段。
+- 这只是 Node 自动化测试和静态构建验证，未触碰 Cloudflare 控制台，也未确认测试站已经部署 0.0.2；上游真实 Range 仍需在更新部署后用新鲜 URL 实测。
+
 ## 2026-11-29 — 同步媒体 Range 测试契约与验证文档短语
 
 - Run [#46281672270](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46281672270) 中 9 项自动测试通过、2 项失败：
