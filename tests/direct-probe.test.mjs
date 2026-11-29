@@ -41,7 +41,7 @@ test("media probe restricts to HTTPS and sends a 1 KiB Range request", () => {
   assert.ok(js.includes('"upstream-forbidden-403"'));
   assert.ok(js.includes("readAtMost(response, 1024)"));
   assert.match(js, /response\.status === 206/);
-  assert.match(js, /probe does not download a whole video/);
+  assert.ok(js.includes("probe only needs status and exposed headers"));
   assert.match(js, /safeContentHeader\(response, "content-range"\)/);
   assert.match(js, /safeContentHeader\(response, "content-length"\)/);
   assert.match(js, /safeContentHeader\(response, "accept-ranges"\)/);

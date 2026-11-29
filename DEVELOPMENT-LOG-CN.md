@@ -1,5 +1,13 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-29 — 同步媒体 Range 测试契约与验证文档短语
+
+- Run [#46281672270](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46281672270) 中 9 项自动测试通过、2 项失败：
+  1. 媒体 Range 测试仍断言旧版注释短语 `probe does not download a whole video`；新实现为所有非 206 响应取消响应体，不仅针对 200，使用了新提示 `probe only needs status and exposed headers`。
+  2. 验证文档测试要求精确短语“真实媒体 URL”，上一版重写实测限制段时误删了这个契约短语。
+- 已将第一项改为检查新提示，将第二项在结果限制说明中明确补回“真实媒体 URL”。探测器业务逻辑没有进一步变化。
+- 针对这一修正的 CI 尚待核验；真实媒体 Range 仍未重新实测。
+
 ## 2026-11-29 — 修正媒体 Range 回归断言的正则解析错误
 
 - 探测器改动提交 `61792874d2654aed1e68765fa3591557baae4fd1` 对应 CI Run [#46281463269](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46281463269) 失败。日志明确显示 `npm run build` 和 JavaScript 语法检查均通过，失败仅发生在 `npm test` 加载 `tests/direct-probe.test.mjs` 时：Accept 头测试的正则表达式对斜杠做了错误的双重转义，造成 `SyntaxError: Invalid regular expression flags`，业务测试还没运行。
