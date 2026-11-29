@@ -16,12 +16,17 @@ function safeApiResult(item = {}) {
 }
 
 function safeMediaResult(item = {}) {
+  const rangeStart = numberOrNull(item.rangeStart);
+  const rangeEnd = numberOrNull(item.rangeEnd);
   return {
+    sampleIndex: numberOrNull(item.sampleIndex),
     host: stringOrNull(item.host),
     finalHost: stringOrNull(item.finalHost),
     redirected: typeof item.redirected === "boolean" ? item.redirected : null,
     requestProfile: stringOrNull(item.requestProfile),
-    requestedRange: "bytes=0-1023",
+    rangeStart,
+    rangeEnd,
+    requestedRange: rangeStart !== null && rangeEnd !== null ? "bytes=" + rangeStart + "-" + rangeEnd : null,
     status: numberOrNull(item.status),
     elapsedMs: numberOrNull(item.elapsedMs),
     bytesRead: numberOrNull(item.bytesRead),
@@ -30,6 +35,7 @@ function safeMediaResult(item = {}) {
     acceptRanges: stringOrNull(item.acceptRanges),
     contentType: stringOrNull(item.contentType),
     bodyReadable: typeof item.bodyReadable === "boolean" ? item.bodyReadable : null,
+    rangeVerified: typeof item.rangeVerified === "boolean" ? item.rangeVerified : null,
     outcome: stringOrNull(item.outcome),
     errorType: stringOrNull(item.errorType),
   };
@@ -64,20 +70,22 @@ export function makeSanitizedReport({
   pageOrigin = null,
   userAgent = null,
   apiResults = [],
-  mediaResult = null,
+  mediaResults = [],
   capabilities = null,
 } = {}) {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     project: "beixiaoguo-CF-next",
     generatedAt: stringOrNull(generatedAt),
     pageOrigin: stringOrNull(pageOrigin),
     userAgent: stringOrNull(userAgent),
     apiResults: Array.isArray(apiResults) ? apiResults.map(safeApiResult) : [],
-    mediaResult: mediaResult ? safeMediaResult(mediaResult) : null,
+    mediaResults: Array.isArray(mediaResults) ? mediaResults.map(safeMediaResult) : [],
     capabilities: capabilities ? safeCapabilitiesResult(capabilities) : null,
     interpretationNotes: [
       "This export is a client-side diagnostic snapshot, not proof of end-to-end playback.",
+      "Each media probe is one manually triggered request capped at 1 KiB; no automatic multi-URL batch is issued.",
+      "A readable 206 body without an exposed matching Content-Range does not independently verify the requested byte offset.",
       "Fetch errors alone do not distinguish CORS, DNS, TLS, redirects, or connection failures.",
       "CORS response headers not exposed to JavaScript must be inspected in browser DevTools.",
       "Media Range sends the existing server-side proxy Accept value and uses no-referrer; an HTTP 403 still does not identify its exact upstream cause.",

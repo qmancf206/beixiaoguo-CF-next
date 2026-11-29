@@ -62,9 +62,9 @@
 - Node.js 构建与测试由 Node 22 执行；部署构建命令为 npm run build，自动测试命令为 npm test。
 - CI 工作流在 push 到 main 和面向 main 的 PR 上先运行 npm run build，再检查 JS 语法并运行 npm test。
 - 最新功能提交 6b34dafcc3596f90451e2069c80ab5c1acd0b36b 对应 CI Run #8 已成功：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46275778593。每次接手仍必须实时核对最新 HEAD 与最新 Run。
-- 当前已有诊断页、手动 API Fetch 探测、手动 1 KiB Range 探测、浏览器能力检测、脱敏报告导出，以及白名单 dist/ 构建脚本；接手后重新运行测试确认。
+- 当前已有诊断页、手动 API Fetch 探测、可选开头/非零偏移的单次 1 KiB Range 探测、浏览器能力检测、脱敏报告导出，以及白名单 dist/ 构建脚本；每次点击只请求一个区间，并可累计脱敏样本结果；接手后重新运行测试确认。
 - 尚无浏览器版 openhongguo SDK adapter、IndexedDB profile store、浏览器 CENC、完整播放器、媒体缓存或端到端播放验证。
-- 真实 API CORS、注册 API 可用性、签名请求和移动设备播放仍未知。媒体 Range 已有首轮样本返回 HTTP 403（host `v3-reading-video.qznovelvod.com`），但该次未匹配旧版代理的 Accept/no-referrer 条件，根因与直连可行性仍未确定；详情以 HANDOFF 和验证文档为准。
+- 真实 API CORS、注册 API 可用性、签名请求和移动设备播放仍未知。媒体 Range 已有一个真实浏览器样本通过文件开头区间验证：HTTP 206、Content-Range 与 `bytes=0-1023` 一致，正文 1024 字节可读；此前首轮 403 保留为历史记录。非零偏移和其他剧集仍待验证；详情以 HANDOFF 和验证文档为准。
 
 ## 5. 推荐开发顺序
 

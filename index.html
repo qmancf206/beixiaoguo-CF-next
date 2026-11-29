@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#111319">
   <meta name="description" content="贝小果 Next 客户端直连可行性实验台">
   <title>贝小果 Next · 直连实验台</title>
-  <link rel="stylesheet" href="./assets/style.css?v=0.0.2">
-  <script type="module" src="./assets/probe.js?v=0.0.2"></script>
+  <link rel="stylesheet" href="./assets/style.css?v=0.0.3">
+  <script type="module" src="./assets/probe.js?v=0.0.3"></script>
 </head>
 <body>
   <main class="shell">
@@ -45,17 +45,37 @@
         <div>
           <p class="eyebrow">02 / MEDIA RANGE</p>
           <h2>视频源 Range 读取</h2>
-          <p>粘贴一条当前有效的 HTTPS 上游媒体 URL。页面请求 bytes 0–1023，使用旧版媒体代理的 Accept 并禁止发送 Referer；结果显示初始与最终响应主机名。若上游忽略 Range 并返回 200，会取消响应体。</p>
+          <p>每次手动点击只发起一个 1 KiB 请求。对同一 URL 分别测试文件开头与非零偏移，再换 URL 并更改样本编号，可累计比较最多 5 个样本；不会自动批量请求。</p>
         </div>
       </div>
-      <label for="media-url">上游视频 URL <span>仅在本次操作中使用；脱敏报告只包含主机名，不包含完整地址</span></label>
-      <textarea id="media-url" rows="3" spellcheck="false" autocomplete="off" placeholder="https://……（不要把这条地址提交到 GitHub）"></textarea>
+      <label for="media-url">上游视频 URL <span>仅在本次操作中使用；页面与脱敏报告只记录主机名，不记录完整地址或 query</span></label>
+      <textarea id="media-url" rows="3" spellcheck="false" autocomplete="off" placeholder="粘贴当前有效的 HTTPS 上游媒体 URL（不要提交到 GitHub）"></textarea>
+      <div class="media-options">
+        <div>
+          <label for="media-sample">样本编号 <span>同一媒体 URL 的两个区间使用相同编号；换剧集时改为下一个编号</span></label>
+          <select id="media-sample">
+            <option value="1">样本 1</option>
+            <option value="2">样本 2</option>
+            <option value="3">样本 3</option>
+            <option value="4">样本 4</option>
+            <option value="5">样本 5</option>
+          </select>
+        </div>
+        <div>
+          <label for="media-range">测试区间 <span>两个区间均为 1 KiB</span></label>
+          <select id="media-range">
+            <option value="start">文件开头 · bytes=0-1023</option>
+            <option value="offset">非零偏移 · bytes=1024-2047</option>
+          </select>
+        </div>
+      </div>
       <div class="actions">
-        <button id="run-media" class="primary" type="button">测试 1 KiB Range</button>
+        <button id="run-media" class="primary" type="button">测试所选 1 KiB 区间</button>
         <button id="clear-media" class="secondary" type="button">清空地址</button>
+        <button id="clear-media-results" class="secondary" type="button">清空探测记录</button>
       </div>
       <div id="media-result" class="results" aria-live="polite">
-        <div class="empty">等待手动测试。</div>
+        <div class="empty">等待手动测试。每次点击只向上游发送一个请求。</div>
       </div>
     </section>
 
@@ -89,7 +109,7 @@
     </section>
 
     <footer>
-      <span>贝小果 Next · 独立实验仓库 · 诊断器 v0.0.2</span>
+      <span>贝小果 Next · 独立实验仓库 · 诊断器 v0.0.3</span>
       <a href="https://github.com/xiaobei206/beixiaoguo-CF-next/blob/main/docs/direct-connect-validation.md">验证记录与操作步骤</a>
     </footer>
   </main>

@@ -1,4 +1,5 @@
-import { makeSanitizedReport } from "./report.js?v=0.0.2"
+import { makeSanitizedReport } from "./report.js?v=0.0.3"
+import { MEDIA_RANGE_BYTES, getMediaRange, formatMediaRange, validateRangeHeaders, classifyMediaRangeResponse } from "./media-range.js?v=0.0.3"
 
 const API_TARGETS = [
   {
@@ -23,7 +24,7 @@ const $ = (id) => document.getElementById(id);
 
 const last = {
   apiResults: [],
-  mediaResult: null,
+  mediaResults: [],
   capabilities: null,
 };
 
@@ -36,7 +37,7 @@ function resultCard({ title, state, summary, details = [] }) {
   heading.textContent = title;
   const badge = document.createElement("span");
   badge.className = "badge " + (state === "ok" ? "good" : state === "bad" ? "bad" : "neutral");
-  badge.textContent = state === "ok" ? "初步可用" : state === "bad" ? "未通过/待排查" : "检测信息";
+  badge.textContent = state === "ok" ? "初步可用" : state === "bad" ? "未通过/待排查" : state === "partial" ? "正文可读·区间待核" : "检测信息";
   head.append(heading, badge);
   const text = document.createElement("p");
   text.textContent = summary;
@@ -215,23 +216,87 @@ function describeMediaHttpStatus(status) {
   return "浏览器能读取 HTTP 响应（HTTP " + status + "），但不是 206 Partial Content；具体原因待进一步验证。";
 }
 
+function describeMediaOutcome(report) {
+  if (report.outcome === "range-verified") return "HTTP 206；Content-Range 与所选区间吻合，且浏览器读取到完整 1 KiB 正文。此结果仍不代表 CENC 解密或播放器已经可用。";
+  if (report.outcome === "range-body-readable-unverified") return "HTTP 206；浏览器读取到完整 1 KiB 正文，但 Content-Range 未暴露，无法独立确认上游实际返回的偏移。";
+  if (report.outcome === "range-content-range-mismatch" || report.outcome === "range-content-range-invalid") return "HTTP 206，但 Content-Range 与所选区间不吻合或格式异常；已取消响应体，不能判为 Range 成功。";
+  if (report.outcome === "range-content-length-mismatch") return "HTTP 206，但 Content-Length 与请求区间长度不符；已取消响应体，不能判为 Range 成功。";
+  if (report.outcome === "range-empty-body") return "取得 HTTP 206，但没有读取到响应正文。";
+  if (report.outcome === "range-short-body") return "取得 HTTP 206，但读取到的正文少于所请求的 1 KiB。";
+  if (report.outcome === "range-ignored-200-body-cancelled") return "上游忽略 Range 并返回 200；已取消响应体，没有主动读取整集。";
+  if (report.outcome === "fetch-failed") return describeFetchFailure({ name: report.errorType });
+  return report.status === null ? "浏览器未能读取响应。" : describeMediaHttpStatus(report.status);
+}
+
+function renderMediaHistory(container) {
+  if (!last.mediaResults.length) {
+    showPending(container, "等待手动测试。每次点击只发起一个 1 KiB Range 请求。");
+    return;
+  }
+  const verified = last.mediaResults.filter((item) => item.rangeVerified).length;
+  const readableUnverified = last.mediaResults.filter((item) => item.bodyReadable && !item.rangeVerified).length;
+  const failed = last.mediaResults.length - verified - readableUnverified;
+  const samples = new Set(last.mediaResults.map((item) => item.sampleIndex));
+  const overallState = failed === 0 && readableUnverified === 0 ? "ok"
+    : verified + readableUnverified > 0 ? "partial" : "bad";
+  const cards = [resultCard({
+    title: "媒体 Range 累计结果",
+    state: overallState,
+    summary: "已手动执行 " + last.mediaResults.length + " 次单区间探测，覆盖 " + samples.size + " 个样本编号。没有自动批量请求；每次点击只请求所选的 1 KiB。",
+    details: [
+      ["精确区间通过", String(verified)],
+      ["正文可读、区间待核", String(readableUnverified)],
+      ["未通过/无响应", String(failed)],
+      ["样本编号", [...samples].sort((a, b) => a - b).join("、") || "无"],
+    ],
+  })];
+  last.mediaResults.forEach((report, index) => {
+    const details = [
+      ["请求 Host", report.host],
+      ["最终响应 Host", report.finalHost || "未能读取"],
+      ["是否重定向", report.redirected ? "是" : "否"],
+      ["Range", report.requestedRange],
+      ["HTTP 状态", report.status === null ? "无可读响应" : String(report.status)],
+      ["耗时", report.elapsedMs === null ? "未知" : report.elapsedMs + " ms"],
+      ["读取字节", report.bytesRead === null ? "未知" : String(report.bytesRead)],
+      ["Content-Range", report.contentRange || "未暴露/无此头"],
+      ["Content-Length", report.contentLength || "未暴露/无此头"],
+      ["Accept-Ranges", report.acceptRanges || "未暴露/无此头"],
+      ["Content-Type", report.contentType || "未暴露/无此头"],
+    ];
+    cards.push(resultCard({
+      title: "第 " + (index + 1) + " 次 · 样本 " + report.sampleIndex + " · " + report.requestedRange,
+      state: report.rangeVerified ? "ok" : report.bodyReadable ? "partial" : "bad",
+      summary: describeMediaOutcome(report),
+      details,
+    }));
+  });
+  container.replaceChildren(...cards);
+}
+
 async function runMediaProbe() {
   const button = $("run-media");
   const container = $("media-result");
   const raw = $("media-url").value.trim();
+  const range = getMediaRange($("media-range").value);
+  const sampleIndex = Number($("media-sample").value);
   let url;
   try {
+    if (!raw) throw new Error("请先粘贴一条当前有效的媒体 URL。");
     url = new URL(raw);
     if (url.protocol !== "https:") throw new Error("只允许 HTTPS 地址");
     if (url.username || url.password) throw new Error("URL 不得包含用户名或密码");
     if (!url.hostname || ["localhost", "127.0.0.1", "::1"].includes(url.hostname)) throw new Error("不是可用的上游地址");
+    if (!range) throw new Error("请选择有效的 Range 区间。");
+    if (!Number.isInteger(sampleIndex) || sampleIndex < 1 || sampleIndex > 5) throw new Error("样本编号必须在 1～5 之间。");
+    if (last.mediaResults.length >= 20) throw new Error("当前已累计 20 次探测，请先导出报告或清空探测记录。");
   } catch (error) {
     showPending(container, error.message || "请输入有效的 HTTPS 上游视频 URL。");
     return;
   }
 
   button.disabled = true;
-  showPending(container, "正在请求 1 KiB Range；使用旧版代理的 Accept，且不发送 Referer……");
+  showPending(container, "正在测试样本 " + sampleIndex + " 的 " + formatMediaRange(range) + "；本次只发送一个 1 KiB Range 请求……");
   const started = performance.now();
   try {
     const outcome = await withTimedFetch(url.href, {
@@ -242,7 +307,7 @@ async function runMediaProbe() {
       redirect: "follow",
       referrerPolicy: "no-referrer",
       headers: {
-        "Range": "bytes=0-1023",
+        "Range": formatMediaRange(range),
         "Accept": "video/mp4,application/octet-stream;q=0.9,*/*;q=0.1",
       },
     }, 12000, async (response) => {
@@ -258,92 +323,74 @@ async function runMediaProbe() {
         contentType: safeContentHeader(response, "content-type"),
       };
       let bytesRead = 0;
-      let summary;
-      let state = "bad";
-      let outcomeKind = "unexpected-status";
-
+      let classification;
       if (response.status === 206) {
-        bytesRead = await readAtMost(response, 1024);
-        const rangeMismatch = Boolean(headers.contentRange) &&
-          !/^bytes\s+0-1023\/\d+$/i.test(headers.contentRange);
-        if (rangeMismatch) {
-          summary = "上游返回 206，但可读取的 Content-Range 与请求的 bytes=0-1023 不一致；不能将其判为有效的 1 KiB Range。";
-          state = "bad";
-          outcomeKind = "range-content-range-mismatch";
+        const headerCheck = validateRangeHeaders({ range, contentRange: headers.contentRange, contentLength: headers.contentLength });
+        if (!headerCheck.valid) {
+          await response.body?.cancel("range headers do not match the requested interval").catch(() => {});
+          classification = classifyMediaRangeResponse({
+            status: response.status, range, contentRange: headers.contentRange,
+            contentLength: headers.contentLength, bytesRead: 0,
+          });
         } else {
-          summary = bytesRead > 0
-            ? "浏览器可读取 206 Range 响应正文。若 Content-Range 未暴露，仍无法独立核验实际区间；这也不代表 CENC 解密或播放器已经可用。"
-            : "取得 206 响应，但没有读取到正文；仍需排查媒体响应。";
-          state = bytesRead > 0 ? "ok" : "bad";
-          outcomeKind = bytesRead > 0 ? "range-body-readable" : "range-empty-body";
+          bytesRead = await readAtMost(response, MEDIA_RANGE_BYTES);
+          classification = classifyMediaRangeResponse({
+            status: response.status, range, contentRange: headers.contentRange,
+            contentLength: headers.contentLength, bytesRead,
+          });
         }
       } else {
         // Never read a full 200 response or an error body; do not download media.
         await response.body?.cancel("probe only needs status and exposed headers").catch(() => {});
-        summary = response.status === 200
-          ? "浏览器能读取响应头，但上游忽略 Range 并返回 200；已取消响应体，没有主动读取整集。需评估此源是否支持按范围播放。"
-          : describeMediaHttpStatus(response.status);
-        outcomeKind = response.status === 200
-          ? "range-ignored-200-body-cancelled"
-          : response.status === 403 ? "upstream-forbidden-403"
-          : response.status === 401 ? "upstream-unauthorized-401"
-          : response.status === 404 ? "upstream-not-found-404"
-          : response.status === 416 ? "upstream-range-rejected-416"
-          : response.status === 429 ? "upstream-rate-limited-429"
-          : "unexpected-status";
+        classification = {
+          state: "bad",
+          bodyReadable: false,
+          rangeVerified: false,
+          outcome: response.status === 200
+            ? "range-ignored-200-body-cancelled"
+            : response.status === 403 ? "upstream-forbidden-403"
+            : response.status === 401 ? "upstream-unauthorized-401"
+            : response.status === 404 ? "upstream-not-found-404"
+            : response.status === 416 ? "upstream-range-rejected-416"
+            : response.status === 429 ? "upstream-rate-limited-429"
+            : "unexpected-status",
+        };
       }
-
-      const report = {
-        host: url.hostname,
-        finalHost,
-        redirected,
-        requestProfile: "range+edge-accept-no-referrer",
-        status: response.status,
-        elapsedMs: elapsed,
-        bytesRead,
-        contentRange: headers.contentRange,
-        contentLength: headers.contentLength,
-        acceptRanges: headers.acceptRanges,
-        contentType: headers.contentType,
-        bodyReadable: response.status === 206 && bytesRead > 0 && outcomeKind !== "range-content-range-mismatch",
-        outcome: outcomeKind,
-        errorType: null,
-      };
       return {
-        state,
-        summary,
-        report,
-        details: [
-          ["请求 Host", report.host],
-          ["最终响应 Host", report.finalHost || "未能读取"],
-          ["是否重定向", report.redirected ? "是" : "否"],
-          ["请求条件", "Range + 旧版代理 Accept；no-referrer"],
-          ["Range", "bytes=0-1023"],
-          ["HTTP 状态", String(response.status)],
-          ["耗时", elapsed + " ms"],
-          ["读取字节", String(bytesRead)],
-          ["Content-Range", headers.contentRange || "未暴露/无此头"],
-          ["Content-Length", headers.contentLength || "未暴露/无此头"],
-          ["Accept-Ranges", headers.acceptRanges || "未暴露/无此头"],
-          ["Content-Type", headers.contentType || "未暴露/无此头"],
-        ],
+        report: {
+          sampleIndex,
+          host: url.hostname,
+          finalHost,
+          redirected,
+          requestProfile: "range+edge-accept-no-referrer",
+          rangeStart: range.start,
+          rangeEnd: range.end,
+          requestedRange: formatMediaRange(range),
+          status: response.status,
+          elapsedMs: elapsed,
+          bytesRead,
+          contentRange: headers.contentRange,
+          contentLength: headers.contentLength,
+          acceptRanges: headers.acceptRanges,
+          contentType: headers.contentType,
+          bodyReadable: classification.bodyReadable,
+          rangeVerified: classification.rangeVerified,
+          outcome: classification.outcome,
+          errorType: null,
+        },
       };
     });
-
-    last.mediaResult = outcome.report;
-    container.replaceChildren(resultCard({
-      title: "媒体 Range 探测",
-      state: outcome.state,
-      summary: outcome.summary,
-      details: outcome.details,
-    }));
-    updateExportButton();
+    last.mediaResults.push(outcome.report);
   } catch (error) {
-    last.mediaResult = {
+    last.mediaResults.push({
+      sampleIndex,
       host: url.hostname,
       finalHost: null,
       redirected: false,
       requestProfile: "range+edge-accept-no-referrer",
+      rangeStart: range.start,
+      rangeEnd: range.end,
+      requestedRange: formatMediaRange(range),
       status: null,
       elapsedMs: Math.round(performance.now() - started),
       bytesRead: null,
@@ -352,24 +399,13 @@ async function runMediaProbe() {
       acceptRanges: null,
       contentType: null,
       bodyReadable: false,
+      rangeVerified: false,
       outcome: "fetch-failed",
       errorType: error?.name || "Error",
-    };
-    container.replaceChildren(resultCard({
-      title: "媒体 Range 探测",
-      state: "bad",
-      summary: describeFetchFailure(error),
-      details: [
-        ["请求 Host", url.hostname],
-        ["最终响应 Host", "没有可读响应"],
-        ["请求条件", "Range + 旧版代理 Accept；no-referrer"],
-        ["Range", "bytes=0-1023"],
-        ["耗时", last.mediaResult.elapsedMs + " ms"],
-        ["错误类型", last.mediaResult.errorType],
-      ],
-    }));
-    updateExportButton();
+    });
   } finally {
+    renderMediaHistory(container);
+    updateExportButton();
     button.disabled = false;
     // The complete source URL stays only in the textarea until the user clears it.
     // It is never sent to the export builder or logged.
@@ -487,7 +523,7 @@ async function runCapabilityProbe() {
 }
 
 function updateExportButton() {
-  $("export-report").disabled = !last.apiResults.length && !last.mediaResult && !last.capabilities;
+  $("export-report").disabled = !last.apiResults.length && !last.mediaResults.length && !last.capabilities;
 }
 
 function exportSanitizedReport() {
@@ -496,7 +532,7 @@ function exportSanitizedReport() {
     pageOrigin: location.origin,
     userAgent: navigator.userAgent,
     apiResults: last.apiResults,
-    mediaResult: last.mediaResult,
+    mediaResults: last.mediaResults,
     capabilities: last.capabilities,
   });
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json;charset=utf-8" });
@@ -513,8 +549,14 @@ $("run-api").addEventListener("click", runApiProbe);
 $("run-media").addEventListener("click", runMediaProbe);
 $("clear-media").addEventListener("click", () => {
   $("media-url").value = "";
-  showPending($("media-result"), "已清空地址。");
+  if (last.mediaResults.length) renderMediaHistory($("media-result"));
+  else showPending($("media-result"), "已清空地址。");
   $("media-url").focus();
+});
+$("clear-media-results").addEventListener("click", () => {
+  last.mediaResults = [];
+  showPending($("media-result"), "已清空累计探测记录。");
+  updateExportButton();
 });
 $("run-capabilities").addEventListener("click", runCapabilityProbe);
 $("export-report").addEventListener("click", exportSanitizedReport);

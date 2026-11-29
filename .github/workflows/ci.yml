@@ -21,4 +21,5 @@ jobs:
       - run: node --check scripts/build-static.mjs
       - run: node --check assets/probe.js
       - run: node --check assets/report.js
+      - run: node --check assets/media-range.js
       - run: npm test

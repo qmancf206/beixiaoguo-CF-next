@@ -11,6 +11,7 @@ const publicFiles = [
   "index.html",
   "assets/probe.js",
   "assets/report.js",
+  "assets/media-range.js",
   "assets/style.css",
 ];
 
