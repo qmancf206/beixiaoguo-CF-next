@@ -1,5 +1,10 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-29 — 修正媒体 Range 回归断言的正则解析错误
+
+- 探测器改动提交 `61792874d2654aed1e68765fa3591557baae4fd1` 对应 CI Run [#46281463269](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46281463269) 失败。日志明确显示 `npm run build` 和 JavaScript 语法检查均通过，失败仅发生在 `npm test` 加载 `tests/direct-probe.test.mjs` 时：Accept 头测试的正则表达式对斜杠做了错误的双重转义，造成 `SyntaxError: Invalid regular expression flags`，业务测试还没运行。
+- 已将该项及相关固定字符串条件改为 `String.includes` 断言，避免在测试用例里再次引入不必要的正则转义。此修正不改变浏览器探测逻辑。
+- 修正后的 CI 结果待新提交运行确认；真实媒体 Range 仍未重新实测。
 ## 2026-11-29 — 首轮媒体 Range 返回 HTTP 403：校准浏览器请求条件
 
 ### 用户提供的真实浏览器结果

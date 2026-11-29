@@ -5,7 +5,7 @@
 - 用户提供的首轮媒体 Range 输出：主机名 `v3-reading-video.qznovelvod.com`，HTTP 403，189 ms，媒体字节 0，Content-Type `video/mp4` 可读；Content-Range、Content-Length、Accept-Ranges 显示“未暴露/无此头”。
 - 这只证明浏览器读取到了一个可读的 403 HTTP 响应，**不证明 CDN 不支持 Range**。页面“未暴露/无此头”也不能证明源站确实没有返回相应头。
 - 对照旧版生产仓库的媒体 Range 读取代码，服务端上游请求使用 `Range` 与 `Accept: video/mp4,application/octet-stream;q=0.9,*/*;q=0.1`，且未显式发送 Referer。首轮 Next 探测只指定了 Range，因此请求条件有差异。
-- 本轮 Next 探测修订：匹配旧版代理的 Accept、设置 `referrerPolicy: "no-referrer"`，并显示请求 Host、最终响应 Host、是否重定向；报告只保留主机名、布尔值和固定请求配置标识，绝不包含完整 URL/query/正文。静态资源与可见诊断器版本更新到 0.0.2。
+- 本轮 Next 探测修订：匹配旧版代理的 Accept、设置 `referrerPolicy: "no-referrer"`，并显示请求 Host、最终响应 Host、是否重定向；报告只保留主机名、布尔值和固定请求配置标识，绝不包含完整 URL/query/正文。静态资源与可见诊断器版本更新到 0.0.2。首轮 CI Run [#46281463269](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46281463269) 中 `npm run build` 与 JS 语法检查通过，`npm test` 因新增测试的 Accept 正则转义错误在解析时失败；已改为固定字符串断言，修正后 CI 尚待核验。
 - **部署后的第一动作：**从贝小果正常播放流程重新复制一条新鲜的上游地址，立即在 Next 页面重测；只回报状态码、耗时、请求 Host/最终响应 Host、重定向标志、读取字节及可读头。不要把完整地址发入聊天、issue、日志或 HAR。
 - 若仍为 403，先对 3～5 条刚取得的新鲜 URL 抽样，再判断是否有普遍的浏览器直连障碍。仍需区分签名时效、上游访问策略、Origin/IP/User-Agent 差异与 CDN Range 行为。媒体 Range 尚未通过，原因也未证实。
 

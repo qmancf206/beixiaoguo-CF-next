@@ -35,11 +35,11 @@ test("only known read-only API hosts are probed; registration is not automatical
 test("media probe restricts to HTTPS and sends a 1 KiB Range request", () => {
   assert.match(js, /url\.protocol !== "https:"/);
   assert.match(js, /"Range": "bytes=0-1023"/);
-  assert.match(js, /"Accept": "video\\/mp4,application\\/octet-stream;q=0\\.9,\\*\\/\\*;q=0\\.1"/);
-  assert.match(js, /referrerPolicy: "no-referrer"/);
-  assert.match(js, /new URL\\(response\\.url\\)\\.hostname/);
-  assert.match(js, /upstream-forbidden-403/);
-  assert.match(js, /readAtMost\\(response, 1024\\)/);
+  assert.ok(js.includes('"Accept": "video/mp4,application/octet-stream;q=0.9,*/*;q=0.1"'));
+  assert.ok(js.includes('referrerPolicy: "no-referrer"'));
+  assert.ok(js.includes("new URL(response.url).hostname"));
+  assert.ok(js.includes('"upstream-forbidden-403"'));
+  assert.ok(js.includes("readAtMost(response, 1024)"));
   assert.match(js, /response\.status === 206/);
   assert.match(js, /probe does not download a whole video/);
   assert.match(js, /safeContentHeader\(response, "content-range"\)/);
