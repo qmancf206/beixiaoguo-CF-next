@@ -19,6 +19,7 @@
 
 ### 媒体 Range 探测
 
+- 本节实测必须使用当前有效的真实媒体 URL；完整地址只在本机输入框临时使用，不得复制到聊天、日志或仓库。
 - 开发者手动输入一条当前有效的 HTTPS 媒体 URL，选择 `bytes=0-1023` 或 `bytes=1024-2047`，每次点击只发起一个 1 KiB GET Range 请求。对同一 URL 分别选择两个区间，再更换 URL 并选择下一个样本编号；页面只累计脱敏结果，不自动循环或批量请求。请求条件匹配旧版 CF 媒体代理读取上游时使用的 Accept 值，并通过 Fetch 的 `referrerPolicy: "no-referrer"` 避免发送 Referer；这不能消除浏览器与服务端之间所有差异（例如 Origin、IP、User-Agent 或动态签名时效）。
 - 显示请求主机名、最终响应主机名、是否重定向、状态、读取字节数，以及 JavaScript 实际可读的 Content-Range、Content-Length、Accept-Ranges、Content-Type。报告只导出主机名，不导出 URL/query。
 - 对 Content-Range / Accept-Ranges 显示“未暴露/无此头”，意味着 JavaScript 无法读取；需要借助 DevTools 确认服务端是否真的没有返回该头。
