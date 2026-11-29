@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#111319">
+  <meta name="description" content="贝小果 Next 客户端直连可行性实验台">
+  <title>贝小果 Next · 直连实验台</title>
+  <link rel="stylesheet" href="./assets/style.css">
+  <script type="module" src="./assets/probe.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="hero">
+      <div class="fruit-mark" aria-hidden="true">贝</div>
+      <div>
+        <p class="eyebrow">CLIENT-DIRECT EXPERIMENT</p>
+        <h1>贝小果 <span>Next</span></h1>
+        <p class="subhead">先验证浏览器能否直连上游，再决定怎样迁移 SDK 与播放器。</p>
+      </div>
+      <span class="phase">阶段 0 · 网络可行性</span>
+    </header>
+
+    <section class="notice" role="note">
+      <strong>这是实验台，不是正式播放器。</strong>
+      页面不会自动注册匿名设备、不会自动加载片库，也不会保存你粘贴的播放 URL。当前所有探测都需要手动点击。
+    </section>
+
+    <section class="panel">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">01 / API</p>
+          <h2>匿名 API 的浏览器 Fetch</h2>
+          <p>对两个已知只读路由测试跨域 Fetch 与自定义请求头预检。请求签名是故意无效的；这里主要看浏览器能否读取响应。</p>
+        </div>
+        <button id="run-api" class="primary" type="button">开始 API 探测</button>
+      </div>
+      <div id="api-results" class="results" aria-live="polite">
+        <div class="empty">尚未运行。探测不会在页面启动时自动执行。</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">02 / MEDIA RANGE</p>
+          <h2>视频源 Range 读取</h2>
+          <p>粘贴一条当前有效的 HTTPS 上游媒体 URL。页面只请求 bytes 0–1023；如果上游忽略 Range 并返回完整 200 响应，会立即取消响应体。</p>
+        </div>
+      </div>
+      <label for="media-url">上游视频 URL <span>仅在本次操作中使用，不会保存或输出到日志</span></label>
+      <textarea id="media-url" rows="3" spellcheck="false" autocomplete="off" placeholder="https://……（不要把这条地址提交到 GitHub）"></textarea>
+      <div class="actions">
+        <button id="run-media" class="primary" type="button">测试 1 KiB Range</button>
+        <button id="clear-media" class="secondary" type="button">清空地址</button>
+      </div>
+      <div id="media-result" class="results" aria-live="polite">
+        <div class="empty">等待手动测试。</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <p class="eyebrow">03 / HOW TO READ</p>
+      <h2>如何判断结果</h2>
+      <div class="guide-grid">
+        <article><strong>Fetch 成功且响应可读</strong><p>证明当前路由允许这次浏览器请求。探测签名无效，所以 HTTP 4xx 仍可能意味着 CORS 已通过。</p></article>
+        <article><strong>浏览器 Fetch 失败</strong><p>可能是 CORS，也可能是 DNS、TLS、网络或重定向问题。要结合开发者工具 Network 的 OPTIONS 和响应头判断。</p></article>
+        <article><strong>API 可读，媒体不行</strong><p>仍可能采用混合方案：保留最小的播放解析接口，让视频字节直接进入浏览器。</p></article>
+        <article><strong>Range 返回 206</strong><p>若正文可读且大小接近 1 KiB，才初步说明浏览器可以直接读取分段媒体数据；完整播放器还需要端到端验证。</p></article>
+      </div>
+    </section>
+
+    <footer>
+      <span>贝小果 Next · 独立实验仓库</span>
+      <a href="./docs/direct-connect-validation.md">验证记录与操作步骤</a>
+    </footer>
+  </main>
+</body>
+</html>

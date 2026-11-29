@@ -1,0 +1,13 @@
+{
+  "name": "beixiaoguo-cf-next",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "贝小果 Next：客户端直连实验版",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
