@@ -1,5 +1,19 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-29 — 首轮媒体 Range 返回 HTTP 403：校准浏览器请求条件
+
+### 用户提供的真实浏览器结果
+- host `v3-reading-video.qznovelvod.com`，HTTP 403，约 189 ms，媒体字节 0；Content-Type `video/mp4` 可读，Content-Range/Content-Length/Accept-Ranges 显示“未暴露/无此头”。
+- 结论只记录为“浏览器收到可读的 403 拒绝响应，原因未知”。头部未暴露不能证明源站没返回，也不能据此认定 Range 不支持。
+### 校准
+- 对照旧版生产仓库媒体读取函数，服务端 fetch 使用 `Range` 与 `Accept: video/mp4,application/octet-stream;q=0.9,*/*;q=0.1`，并未显式发送 Referer。Next 原探测只指定 Range，因此存在请求条件差异。
+- Next 0.0.2 探测现匹配该 Accept，设置 `referrerPolicy: "no-referrer"`，并展示请求 Host、最终响应 Host、是否重定向，帮助区分动态 CDN 重定向。报告 whitelist 只包含主机名、布尔值、固定请求配置标识与选定的响应头，不含 URL/query/正文。
+- 可读 Content-Range 若与 `bytes 0-1023` 不一致，会把结果标记为不通过。正文计数上限为 1 KiB；非 206 响应体全部取消，不读取整集或错误正文。
+- 静态资源缓存参数、模块导入查询参数、页脚诊断器版本统一升至 0.0.2。
+### 验证与后续
+- 自动化测试/CI 需在提交后核验；CI 不代替真实上游网络验收。
+- 下一步：Next 更新部署完成后，从贝小果正常播放流程重新复制新鲜 URL，立即重测；若仍 403，再对 3～5 个新鲜 URL 抽样。完整签名 URL 只留在用户本机，不得发送聊天或提交 GitHub。
+
 ## 2026-11-29 — 修复验证文档契约断言并核验 CI
 
 - 文档测试在 `tests/direct-probe.test.mjs:129` 断言 `docs/direct-connect-validation.md` 必须包含精确短语“真实媒体 URL”。第一版实测记录改写了这几个字，导致自动测试失败；这不是浏览器探测或构建代码失败。

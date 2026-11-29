@@ -1,4 +1,4 @@
-import { makeSanitizedReport } from "./report.js";
+import { makeSanitizedReport } from "./report.js?v=0.0.2"
 
 const API_TARGETS = [
   {
@@ -83,7 +83,7 @@ async function readAtMost(response, maxBytes) {
     while (count < maxBytes) {
       const { done, value } = await reader.read();
       if (done) break;
-      count += value?.byteLength || 0;
+      count += Math.min(value?.byteLength || 0, Math.max(0, maxBytes - count));
       if (count >= maxBytes) {
         await reader.cancel("probe body limit reached").catch(() => {});
         break;
@@ -205,6 +205,16 @@ async function runApiProbe() {
   }
 }
 
+function describeMediaHttpStatus(status) {
+  if (status === 401) return "上游返回 HTTP 401，拒绝当前请求；可能涉及鉴权或签名，但单凭状态码无法确定原因。";
+  if (status === 403) return "上游返回 HTTP 403，拒绝当前请求。本次探测已匹配旧版 CF 媒体代理使用的 Accept，并设置 no-referrer；若仍被拒绝，仍可能是签名时效、CDN 访问策略或其他请求差异，不能直接判定该源不支持 Range。";
+  if (status === 404) return "上游返回 HTTP 404，资源或路径未找到/不可用；单凭状态码无法确定是否与签名时效有关。";
+  if (status === 416) return "上游返回 HTTP 416，服务器拒绝当前字节区间；需要进一步确认源站的 Range 行为。";
+  if (status === 429) return "上游返回 HTTP 429，请求频率可能受限；请避免短时间内反复探测。";
+  if (status >= 500) return "上游返回 HTTP " + status + " 服务端错误；暂时无法判断是短暂故障还是该源不可用。";
+  return "浏览器能读取 HTTP 响应（HTTP " + status + "），但不是 206 Partial Content；具体原因待进一步验证。";
+}
+
 async function runMediaProbe() {
   const button = $("run-media");
   const container = $("media-result");
@@ -221,7 +231,7 @@ async function runMediaProbe() {
   }
 
   button.disabled = true;
-  showPending(container, "正在请求 bytes=0-1023；不会保存完整 URL……");
+  showPending(container, "正在请求 1 KiB Range；使用旧版代理的 Accept，且不发送 Referer……");
   const started = performance.now();
   try {
     const outcome = await withTimedFetch(url.href, {
@@ -230,9 +240,17 @@ async function runMediaProbe() {
       credentials: "omit",
       cache: "no-store",
       redirect: "follow",
-      headers: { "Range": "bytes=0-1023" },
+      referrerPolicy: "no-referrer",
+      headers: {
+        "Range": "bytes=0-1023",
+        "Accept": "video/mp4,application/octet-stream;q=0.9,*/*;q=0.1",
+      },
     }, 12000, async (response) => {
       const elapsed = Math.round(performance.now() - started);
+      const finalHost = (() => {
+        try { return new URL(response.url).hostname; } catch { return null; }
+      })();
+      const redirected = Boolean(response.redirected);
       const headers = {
         contentRange: safeContentHeader(response, "content-range"),
         contentLength: safeContentHeader(response, "content-length"),
@@ -245,23 +263,41 @@ async function runMediaProbe() {
       let outcomeKind = "unexpected-status";
 
       if (response.status === 206) {
-        bytesRead = await readAtMost(response, 2048);
-        summary = bytesRead > 0
-          ? "浏览器可读取 206 Range 响应正文。请同时核对返回区间与头是否可见；这仍不代表 CENC 解密或播放器已经可用。"
-          : "取得 206 响应，但没有读取到正文；仍需排查媒体响应。";
-        state = bytesRead > 0 ? "ok" : "bad";
-        outcomeKind = bytesRead > 0 ? "range-body-readable" : "range-empty-body";
+        bytesRead = await readAtMost(response, 1024);
+        const rangeMismatch = Boolean(headers.contentRange) &&
+          !/^bytes\s+0-1023\/\d+$/i.test(headers.contentRange);
+        if (rangeMismatch) {
+          summary = "上游返回 206，但可读取的 Content-Range 与请求的 bytes=0-1023 不一致；不能将其判为有效的 1 KiB Range。";
+          state = "bad";
+          outcomeKind = "range-content-range-mismatch";
+        } else {
+          summary = bytesRead > 0
+            ? "浏览器可读取 206 Range 响应正文。若 Content-Range 未暴露，仍无法独立核验实际区间；这也不代表 CENC 解密或播放器已经可用。"
+            : "取得 206 响应，但没有读取到正文；仍需排查媒体响应。";
+          state = bytesRead > 0 ? "ok" : "bad";
+          outcomeKind = bytesRead > 0 ? "range-body-readable" : "range-empty-body";
+        }
       } else {
-        // Never read an unexpected full 200 response: cancel it after receiving headers.
-        await response.body?.cancel("probe does not download a whole video").catch(() => {});
+        // Never read a full 200 response or an error body; do not download media.
+        await response.body?.cancel("probe only needs status and exposed headers").catch(() => {});
         summary = response.status === 200
           ? "浏览器能读取响应头，但上游忽略 Range 并返回 200；已取消响应体，没有主动读取整集。需评估此源是否支持按范围播放。"
-          : "浏览器能读取 HTTP 响应，但状态并非 206。可能 URL 已过期、上游要求其他请求头，或该资源不支持 Range。";
-        outcomeKind = response.status === 200 ? "range-ignored-200-body-cancelled" : "unexpected-status";
+          : describeMediaHttpStatus(response.status);
+        outcomeKind = response.status === 200
+          ? "range-ignored-200-body-cancelled"
+          : response.status === 403 ? "upstream-forbidden-403"
+          : response.status === 401 ? "upstream-unauthorized-401"
+          : response.status === 404 ? "upstream-not-found-404"
+          : response.status === 416 ? "upstream-range-rejected-416"
+          : response.status === 429 ? "upstream-rate-limited-429"
+          : "unexpected-status";
       }
 
       const report = {
         host: url.hostname,
+        finalHost,
+        redirected,
+        requestProfile: "range+edge-accept-no-referrer",
         status: response.status,
         elapsedMs: elapsed,
         bytesRead,
@@ -269,7 +305,7 @@ async function runMediaProbe() {
         contentLength: headers.contentLength,
         acceptRanges: headers.acceptRanges,
         contentType: headers.contentType,
-        bodyReadable: response.status === 206 && bytesRead > 0,
+        bodyReadable: response.status === 206 && bytesRead > 0 && outcomeKind !== "range-content-range-mismatch",
         outcome: outcomeKind,
         errorType: null,
       };
@@ -278,7 +314,10 @@ async function runMediaProbe() {
         summary,
         report,
         details: [
-          ["Host", report.host],
+          ["请求 Host", report.host],
+          ["最终响应 Host", report.finalHost || "未能读取"],
+          ["是否重定向", report.redirected ? "是" : "否"],
+          ["请求条件", "Range + 旧版代理 Accept；no-referrer"],
           ["Range", "bytes=0-1023"],
           ["HTTP 状态", String(response.status)],
           ["耗时", elapsed + " ms"],
@@ -302,6 +341,9 @@ async function runMediaProbe() {
   } catch (error) {
     last.mediaResult = {
       host: url.hostname,
+      finalHost: null,
+      redirected: false,
+      requestProfile: "range+edge-accept-no-referrer",
       status: null,
       elapsedMs: Math.round(performance.now() - started),
       bytesRead: null,
@@ -318,7 +360,9 @@ async function runMediaProbe() {
       state: "bad",
       summary: describeFetchFailure(error),
       details: [
-        ["Host", url.hostname],
+        ["请求 Host", url.hostname],
+        ["最终响应 Host", "没有可读响应"],
+        ["请求条件", "Range + 旧版代理 Accept；no-referrer"],
         ["Range", "bytes=0-1023"],
         ["耗时", last.mediaResult.elapsedMs + " ms"],
         ["错误类型", last.mediaResult.errorType],

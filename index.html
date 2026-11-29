@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#111319">
   <meta name="description" content="贝小果 Next 客户端直连可行性实验台">
   <title>贝小果 Next · 直连实验台</title>
-  <link rel="stylesheet" href="./assets/style.css">
-  <script type="module" src="./assets/probe.js"></script>
+  <link rel="stylesheet" href="./assets/style.css?v=0.0.2">
+  <script type="module" src="./assets/probe.js?v=0.0.2"></script>
 </head>
 <body>
   <main class="shell">
@@ -45,7 +45,7 @@
         <div>
           <p class="eyebrow">02 / MEDIA RANGE</p>
           <h2>视频源 Range 读取</h2>
-          <p>粘贴一条当前有效的 HTTPS 上游媒体 URL。页面请求 bytes 0–1023，并显示浏览器能够读取的响应头；如果上游忽略 Range 并返回 200，会取消响应体。</p>
+          <p>粘贴一条当前有效的 HTTPS 上游媒体 URL。页面请求 bytes 0–1023，使用旧版媒体代理的 Accept 并禁止发送 Referer；结果显示初始与最终响应主机名。若上游忽略 Range 并返回 200，会取消响应体。</p>
         </div>
       </div>
       <label for="media-url">上游视频 URL <span>仅在本次操作中使用；脱敏报告只包含主机名，不包含完整地址</span></label>
@@ -89,7 +89,7 @@
     </section>
 
     <footer>
-      <span>贝小果 Next · 独立实验仓库</span>
+      <span>贝小果 Next · 独立实验仓库 · 诊断器 v0.0.2</span>
       <a href="https://github.com/xiaobei206/beixiaoguo-CF-next/blob/main/docs/direct-connect-validation.md">验证记录与操作步骤</a>
     </footer>
   </main>

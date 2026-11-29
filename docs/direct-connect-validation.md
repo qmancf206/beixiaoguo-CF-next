@@ -19,11 +19,11 @@
 
 ### 媒体 Range 探测
 
-- 开发者手动输入一条当前有效的 HTTPS 媒体 URL 后，由用户点击触发 Range: bytes=0-1023 请求。
-- 显示状态、读取字节数，以及 JavaScript 实际可读的 Content-Range、Content-Length、Accept-Ranges、Content-Type。
+- 开发者手动输入一条当前有效的 HTTPS 媒体 URL 后，由用户点击触发 Range: bytes=0-1023 请求。请求条件匹配旧版 CF 媒体代理读取上游时使用的 Accept 值，并通过 Fetch 的 `referrerPolicy: "no-referrer"` 避免发送 Referer；这不能消除浏览器与服务端之间所有差异（例如 Origin、IP、User-Agent 或动态签名时效）。
+- 显示请求主机名、最终响应主机名、是否重定向、状态、读取字节数，以及 JavaScript 实际可读的 Content-Range、Content-Length、Accept-Ranges、Content-Type。报告只导出主机名，不导出 URL/query。
 - 对 Content-Range / Accept-Ranges 显示“未暴露/无此头”，意味着 JavaScript 无法读取；需要借助 DevTools 确认服务端是否真的没有返回该头。
-- 若服务器忽略 Range 并返回 200，前端会在接收响应头后取消响应体，不主动读取整集。
-- Fetch TypeError 可能来自 CORS、DNS、TLS、连接或重定向，不能单独归因为 CORS。
+- 若服务器忽略 Range 并返回 200，前端会在接收响应头后取消响应体，不主动读取整集；所有非 206 响应体均取消，不作为诊断信息读取。
+- HTTP 403 表示该次请求被上游拒绝，但不能单独确定是签名过期、防盗链、请求策略、来源 IP/User-Agent 或其他原因，也不能直接证明不支持 Range。Fetch TypeError 仍可能来自 CORS、DNS、TLS、连接或重定向，不能单独归因为 CORS。
 
 ### 浏览器能力探测
 
@@ -64,13 +64,13 @@
 |---|---|---|---|---|
 | 2026-11-29（用户提供结果） | 未提供 | 主 API GET + 自定义头 | TypeError；约 98 ms；浏览器未向 JavaScript 暴露响应 | 失败现象已观察，根因未确认 |
 | 2026-11-29（用户提供结果） | 未提供 | 备用 API GET + 自定义头 | TypeError；约 120 ms；浏览器未向 JavaScript 暴露响应 | 失败现象已观察，根因未确认 |
-| 待测 | 待提供 | 3～5 条媒体 Range CORS | 尚未提供有效媒体 URL 的探测结果 | 未知，当前最高优先级 |
+| 2026-11-29（用户提供结果） | 未提供 | 媒体 Range 首次抽样 | Host `v3-reading-video.qznovelvod.com`；HTTP 403；189 ms；读取媒体字节 0；Content-Type `video/mp4` 可读；Content-Range、Content-Length、Accept-Ranges 显示“未暴露/无此头” | 已观察到可读的 403 响应；首轮探测只显式发送 Range，尚未匹配旧版代理的 Accept/no-referrer 条件；原因未确认，不能据此认定 Range 不支持。头部“未暴露”不等于源站未返回。 |
 | 2026-11-29（用户提供结果） | 未提供 | MSE/MMS、HEVC、WebCrypto、OPFS | 安全上下文是；MSE 可用、MMS 不可用；示例 hvc1/hev1 被 MSE 声明支持；原生 video HEVC 返回 probably；AES-CTR 调用成功；OPFS 与 Service Worker API 存在；MediaCapabilities 示例均为 true | 本浏览器能力快照，不代表真实片源可播放 |
 | 待测 | Android Chrome | API + Range + 浏览器能力 | 尚未提供结果 | 未知 |
 | 待测 | iOS Safari | API + Range + 浏览器能力 | 尚未提供结果 | 未知 |
 | 待测 | 目标设备 | SDK/CENC/播放端到端 | 功能尚未实现 | 未知/未开始 |
 
-**本次结果的限制：**用户粘贴的页面输出没有包含浏览器版本、操作系统、测试站 Origin 或 DevTools Network 细节。API 失败暂时只能记为 Fetch TypeError；不能据此认定 CORS 已证实。此次输出中媒体 Range 仍显示“等待手动测试”，尚未提供真实媒体 URL 的 Range 结果，所以视频字节能否直连仍然完全未知。
+**本次结果的限制：**用户粘贴的首轮媒体输出没有包含浏览器版本、操作系统、测试站 Origin 或 DevTools Network 细节。已观察到媒体 Range 的 HTTP 403，但首轮探测请求条件未与旧版代理对齐。新探测器已匹配 Accept 并设置 no-referrer；部署后需要重新从正常播放流程取得新鲜 URL 并立即测试。即使仍为 403，也只能记录“该浏览器请求被拒绝、原因待查”，不能凭单一样本断定 CORS 或 Range 根因。
 
 ## 6. 如何解释结果
 
@@ -78,6 +78,7 @@
 - 探测 GET 能读到 4xx：只证明该次 GET 响应可读，不证明 SDK 正式请求成功。
 - Fetch TypeError 且 DevTools 证据不足：写“浏览器无法读取，根因待确认”，不要写“CORS 已证实”。
 - API 不可读但媒体 Range 可读：继续研究“最小 API 回退 + 浏览器直连视频”。
+- 媒体返回 403：记录最终响应主机与是否重定向；重取新鲜 URL 后复测。如果仍 403，再对 3～5 条不同分集/动态 CDN 主机测试，并对照 `p.hiu.us.kg` 旧版代理同一分集是否可播放。不要分享完整 URL，也不要把签名地址存进 HAR。
 - 媒体返回 206 但 JS 读不到正文：不能算 Range 直连成功。
 - 正文可读但 Content-Range 不可见：在 DevTools 检查源站是否实际返回该头，再评估是否存在其他稳定定位方案。
 - 浏览器报告 MSE/MMS/HEVC 支持：只说明该示例 codec 声明可能受支持，不能代替真实片源解密、播放、seek 验收。

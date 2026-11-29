@@ -11,6 +11,7 @@ const js = await readFile(new URL("../assets/probe.js", import.meta.url), "utf8"
 const protocol = await readFile(new URL("../PROTOCOL.md", import.meta.url), "utf8");
 const validation = await readFile(new URL("../docs/direct-connect-validation.md", import.meta.url), "utf8");
 const deployGuide = await readFile(new URL("../docs/WORKERS-AND-PAGES-SETUP-CN.md", import.meta.url), "utf8");
+const packageInfo = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 
 test("probe page exposes manual API, media and browser-capability actions", () => {
   assert.match(html, /id="run-api"/);
@@ -34,6 +35,11 @@ test("only known read-only API hosts are probed; registration is not automatical
 test("media probe restricts to HTTPS and sends a 1 KiB Range request", () => {
   assert.match(js, /url\.protocol !== "https:"/);
   assert.match(js, /"Range": "bytes=0-1023"/);
+  assert.match(js, /"Accept": "video\\/mp4,application\\/octet-stream;q=0\\.9,\\*\\/\\*;q=0\\.1"/);
+  assert.match(js, /referrerPolicy: "no-referrer"/);
+  assert.match(js, /new URL\\(response\\.url\\)\\.hostname/);
+  assert.match(js, /upstream-forbidden-403/);
+  assert.match(js, /readAtMost\\(response, 1024\\)/);
   assert.match(js, /response\.status === 206/);
   assert.match(js, /probe does not download a whole video/);
   assert.match(js, /safeContentHeader\(response, "content-range"\)/);
@@ -77,6 +83,9 @@ test("sanitized report allowlists safe fields instead of serializing arbitrary p
     }],
     mediaResult: {
       host: "cdn.example.test",
+      finalHost: "cdn-final.example.test",
+      redirected: true,
+      requestProfile: "range+edge-accept-no-referrer",
       status: 206,
       elapsedMs: 100,
       bytesRead: 1024,
@@ -112,14 +121,24 @@ test("sanitized report allowlists safe fields instead of serializing arbitrary p
   assert.equal("token" in report.apiResults[0], false);
   assert.equal("url" in report.mediaResult, false);
   assert.equal("body" in report.mediaResult, false);
+  assert.equal(report.mediaResult.finalHost, "cdn-final.example.test");
+  assert.equal(report.mediaResult.redirected, true);
+  assert.equal(report.mediaResult.requestProfile, "range+edge-accept-no-referrer");
 });
 
 test("export schema includes explicit diagnostic scope and excludes unknown input fields", () => {
   const report = makeSanitizedReport({});
   assert.equal(report.project, "beixiaoguo-CF-next");
-  assert.equal(report.schemaVersion, 1);
+  assert.equal(report.schemaVersion, 2);
   assert.match(report.interpretationNotes.join(" "), /not proof of end-to-end playback/);
   assert.match(report.interpretationNotes.join(" "), /DevTools/);
+});
+
+test("browser asset cache keys and visible diagnostic version match package.json", () => {
+  assert.ok(html.includes("./assets/style.css?v=" + packageInfo.version));
+  assert.ok(html.includes("./assets/probe.js?v=" + packageInfo.version));
+  assert.ok(html.includes("诊断器 v" + packageInfo.version));
+  assert.ok(js.includes('./report.js?v=' + packageInfo.version));
 });
 
 test("project protocol documents CORS limitation and requires handoff updates", () => {

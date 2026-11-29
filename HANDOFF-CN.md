@@ -1,5 +1,15 @@
 # 贝小果 Next 当前交接状态
 
+## 最新媒体 Range 结果与本轮修订（2026-11-29）
+
+- 用户提供的首轮媒体 Range 输出：主机名 `v3-reading-video.qznovelvod.com`，HTTP 403，189 ms，媒体字节 0，Content-Type `video/mp4` 可读；Content-Range、Content-Length、Accept-Ranges 显示“未暴露/无此头”。
+- 这只证明浏览器读取到了一个可读的 403 HTTP 响应，**不证明 CDN 不支持 Range**。页面“未暴露/无此头”也不能证明源站确实没有返回相应头。
+- 对照旧版生产仓库的媒体 Range 读取代码，服务端上游请求使用 `Range` 与 `Accept: video/mp4,application/octet-stream;q=0.9,*/*;q=0.1`，且未显式发送 Referer。首轮 Next 探测只指定了 Range，因此请求条件有差异。
+- 本轮 Next 探测修订：匹配旧版代理的 Accept、设置 `referrerPolicy: "no-referrer"`，并显示请求 Host、最终响应 Host、是否重定向；报告只保留主机名、布尔值和固定请求配置标识，绝不包含完整 URL/query/正文。静态资源与可见诊断器版本更新到 0.0.2。
+- **部署后的第一动作：**从贝小果正常播放流程重新复制一条新鲜的上游地址，立即在 Next 页面重测；只回报状态码、耗时、请求 Host/最终响应 Host、重定向标志、读取字节及可读头。不要把完整地址发入聊天、issue、日志或 HAR。
+- 若仍为 403，先对 3～5 条刚取得的新鲜 URL 抽样，再判断是否有普遍的浏览器直连障碍。仍需区分签名时效、上游访问策略、Origin/IP/User-Agent 差异与 CDN Range 行为。媒体 Range 尚未通过，原因也未证实。
+
+
 > 本文件是下一轮 GPT 的工作快照。入口与强制规则见 START-HERE-CN.md、AGENTS.md。每轮接手都必须重新核对 GitHub 当前 HEAD 与 CI。
 
 ## 当前任务与定位
@@ -27,7 +37,7 @@
 - 这只证明浏览器未向 JavaScript 暴露本次探测响应。因为缺少 DevTools Network 的 OPTIONS/GET 状态及响应头，不能下结论说已证实 CORS；DNS、TLS、连接失败或跨域重定向等仍未排除。
 - 能力快照：安全上下文为是；MSE 可用、MMS 不可用；示例 hvc1/hev1 的 MSE 支持声明为真；原生 video HEVC 返回 `probably`；WebCrypto AES-CTR 调用成功；OPFS 与 Service Worker API 存在；MediaCapabilities 示例的 supported/smooth/powerEfficient 均为 true。
 - 用户提供的输出没有包含浏览器版本、操作系统、部署 Origin 或 Network 详情。能力快照不能证明真实红果片源可解密或播放。
-- **媒体 Range 结果仍未提供。** 这是当前最重要的技术未知项；不要先开发完整播放器或 SDK adapter。记录详情见 `docs/direct-connect-validation.md`。
+- **媒体 Range 首轮已观察到 HTTP 403，但根因未确定。** 不要先开发完整播放器或 SDK adapter；先部署探测器 0.0.2，再按上方步骤用新鲜 URL 重测。记录详情见 `docs/direct-connect-validation.md`。
 
 ## CI 与验证纪律
 

@@ -64,7 +64,7 @@
 - 最新功能提交 6b34dafcc3596f90451e2069c80ab5c1acd0b36b 对应 CI Run #8 已成功：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46275778593。每次接手仍必须实时核对最新 HEAD 与最新 Run。
 - 当前已有诊断页、手动 API Fetch 探测、手动 1 KiB Range 探测、浏览器能力检测、脱敏报告导出，以及白名单 dist/ 构建脚本；接手后重新运行测试确认。
 - 尚无浏览器版 openhongguo SDK adapter、IndexedDB profile store、浏览器 CENC、完整播放器、媒体缓存或端到端播放验证。
-- 真实 API CORS、注册 API 可用性、签名请求、媒体 Range CORS 和移动设备播放仍未知。
+- 真实 API CORS、注册 API 可用性、签名请求和移动设备播放仍未知。媒体 Range 已有首轮样本返回 HTTP 403（host `v3-reading-video.qznovelvod.com`），但该次未匹配旧版代理的 Accept/no-referrer 条件，根因与直连可行性仍未确定；详情以 HANDOFF 和验证文档为准。
 
 ## 5. 推荐开发顺序
 

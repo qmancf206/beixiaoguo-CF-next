@@ -18,6 +18,9 @@ function safeApiResult(item = {}) {
 function safeMediaResult(item = {}) {
   return {
     host: stringOrNull(item.host),
+    finalHost: stringOrNull(item.finalHost),
+    redirected: typeof item.redirected === "boolean" ? item.redirected : null,
+    requestProfile: stringOrNull(item.requestProfile),
     requestedRange: "bytes=0-1023",
     status: numberOrNull(item.status),
     elapsedMs: numberOrNull(item.elapsedMs),
@@ -65,7 +68,7 @@ export function makeSanitizedReport({
   capabilities = null,
 } = {}) {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     project: "beixiaoguo-CF-next",
     generatedAt: stringOrNull(generatedAt),
     pageOrigin: stringOrNull(pageOrigin),
@@ -77,6 +80,7 @@ export function makeSanitizedReport({
       "This export is a client-side diagnostic snapshot, not proof of end-to-end playback.",
       "Fetch errors alone do not distinguish CORS, DNS, TLS, redirects, or connection failures.",
       "CORS response headers not exposed to JavaScript must be inspected in browser DevTools.",
+      "Media Range sends the existing server-side proxy Accept value and uses no-referrer; an HTTP 403 still does not identify its exact upstream cause.",
       "No full media URL, URL query, request/response body, Cookie, token, or content key is included by the exporter.",
     ],
   };
