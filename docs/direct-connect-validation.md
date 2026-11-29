@@ -62,13 +62,15 @@
 
 | 日期 | 浏览器/系统 | 项目 | 实测观察 | 结论 |
 |---|---|---|---|---|
-| 待测 | 桌面 Chrome | 主 API GET + 自定义头 | 尚无真实浏览器结果 | 未知 |
-| 待测 | 桌面 Chrome | 备用 API GET + 自定义头 | 尚无真实浏览器结果 | 未知 |
-| 待测 | 桌面 Chrome | 3～5 条媒体 Range CORS | 尚无真实媒体 URL 实测 | 未知 |
-| 待测 | 桌面 Chrome | MSE/MMS、HEVC、WebCrypto、OPFS | 尚未取得实测 | 未知 |
-| 待测 | Android Chrome | API + Range + 浏览器能力 | 尚未进行设备测试 | 未知 |
-| 待测 | iOS Safari | API + Range + 浏览器能力 | 尚未进行设备测试 | 未知 |
+| 2026-11-29（用户提供结果） | 未提供 | 主 API GET + 自定义头 | TypeError；约 98 ms；浏览器未向 JavaScript 暴露响应 | 失败现象已观察，根因未确认 |
+| 2026-11-29（用户提供结果） | 未提供 | 备用 API GET + 自定义头 | TypeError；约 120 ms；浏览器未向 JavaScript 暴露响应 | 失败现象已观察，根因未确认 |
+| 待测 | 待提供 | 3～5 条媒体 Range CORS | 尚未提供有效媒体 URL 的探测结果 | 未知，当前最高优先级 |
+| 2026-11-29（用户提供结果） | 未提供 | MSE/MMS、HEVC、WebCrypto、OPFS | 安全上下文是；MSE 可用、MMS 不可用；示例 hvc1/hev1 被 MSE 声明支持；原生 video HEVC 返回 probably；AES-CTR 调用成功；OPFS 与 Service Worker API 存在；MediaCapabilities 示例均为 true | 本浏览器能力快照，不代表真实片源可播放 |
+| 待测 | Android Chrome | API + Range + 浏览器能力 | 尚未提供结果 | 未知 |
+| 待测 | iOS Safari | API + Range + 浏览器能力 | 尚未提供结果 | 未知 |
 | 待测 | 目标设备 | SDK/CENC/播放端到端 | 功能尚未实现 | 未知/未开始 |
+
+**本次结果的限制：**用户粘贴的页面输出没有包含浏览器版本、操作系统、测试站 Origin 或 DevTools Network 细节。API 失败暂时只能记为 Fetch TypeError；不能据此认定 CORS 已证实。此次输出中媒体 Range 仍显示“等待手动测试”，所以视频字节能否直连仍然完全未知。
 
 ## 6. 如何解释结果
 
