@@ -1,11 +1,11 @@
 {
   "name": "beixiaoguo-cf-next",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "private": true,
   "type": "module",
   "description": "贝小果 Next：客户端直连实验版",
   "scripts": {
-    "build": "node scripts/build-static.mjs",
+    "build": "node scripts/build-static.mjs && node scripts/build-cenc-wasm.mjs",
     "test": "node --test"
   },
   "engines": {

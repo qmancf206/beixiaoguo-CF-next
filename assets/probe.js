@@ -1,5 +1,6 @@
-import { makeSanitizedReport } from "./report.js?v=0.0.3"
-import { MEDIA_RANGE_BYTES, getMediaRange, formatMediaRange, validateRangeHeaders, classifyMediaRangeResponse } from "./media-range.js?v=0.0.3"
+import { makeSanitizedReport } from "./report.js?v=0.0.4"
+import { MEDIA_RANGE_BYTES, getMediaRange, formatMediaRange, validateRangeHeaders, classifyMediaRangeResponse } from "./media-range.js?v=0.0.4"
+import { selfTestCencRuntime } from "./cenc-runtime.js?v=0.0.4"
 
 const API_TARGETS = [
   {
@@ -26,6 +27,7 @@ const last = {
   apiResults: [],
   mediaResults: [],
   capabilities: null,
+  cencRuntimeResult: null,
 };
 
 function resultCard({ title, state, summary, details = [] }) {
@@ -522,8 +524,59 @@ async function runCapabilityProbe() {
   }
 }
 
+async function runCencRuntimeProbe() {
+  const button = $("run-cenc-runtime");
+  const container = $("cenc-runtime-results");
+  button.disabled = true;
+  showPending(container, "正在加载本站的 CENC WASM 与 Go 运行时；不会请求上游媒体……");
+  try {
+    const result = await selfTestCencRuntime();
+    last.cencRuntimeResult = {
+      testedAt: new Date().toISOString(),
+      runtimeLoaded: Boolean(result.runtimeLoaded),
+      apiReady: Boolean(result.apiReady),
+      pingPassed: Boolean(result.pingPassed),
+      wasmBytes: Number.isFinite(result.wasmBytes) ? result.wasmBytes : null,
+      errorType: null,
+    };
+    container.replaceChildren(resultCard({
+      title: "CENC WASM 运行时自检",
+      state: result.pingPassed ? "ok" : "bad",
+      summary: "本站 CENC WebAssembly 已加载且 API ping " + (result.pingPassed ? "成功" : "失败") + "。本次没有请求媒体 CDN、没有使用内容密钥；这不代表真实 MP4 已解密或可播放。",
+      details: [
+        ["运行时加载", result.runtimeLoaded ? "成功" : "失败"],
+        ["CENC API 就绪", result.apiReady ? "是" : "否"],
+        ["Ping", result.pingPassed ? "成功" : "失败"],
+        ["WASM 体积", Number(result.wasmBytes || 0).toLocaleString() + " 字节"],
+      ],
+    }));
+  } catch (error) {
+    last.cencRuntimeResult = {
+      testedAt: new Date().toISOString(),
+      runtimeLoaded: false,
+      apiReady: false,
+      pingPassed: false,
+      wasmBytes: null,
+      errorType: error?.name || "Error",
+    };
+    container.replaceChildren(resultCard({
+      title: "CENC WASM 运行时自检",
+      state: "bad",
+      summary: "自检未完成。请确认当前部署包含与页脚版本一致的 cenc.wasm 和 wasm_exec.js，再查看浏览器 Network；此次错误不是上游媒体 Range 结果。",
+      details: [
+        ["错误类型", last.cencRuntimeResult.errorType],
+        ["媒体请求", "未发起"],
+        ["内容密钥", "未读取或导出"],
+      ],
+    }));
+  } finally {
+    button.disabled = false;
+    updateExportButton();
+  }
+}
+
 function updateExportButton() {
-  $("export-report").disabled = !last.apiResults.length && !last.mediaResults.length && !last.capabilities;
+  $("export-report").disabled = !last.apiResults.length && !last.mediaResults.length && !last.capabilities && !last.cencRuntimeResult;
 }
 
 function exportSanitizedReport() {
@@ -534,6 +587,7 @@ function exportSanitizedReport() {
     apiResults: last.apiResults,
     mediaResults: last.mediaResults,
     capabilities: last.capabilities,
+    cencRuntimeResult: last.cencRuntimeResult,
   });
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json;charset=utf-8" });
   const objectUrl = URL.createObjectURL(blob);
@@ -559,4 +613,5 @@ $("clear-media-results").addEventListener("click", () => {
   updateExportButton();
 });
 $("run-capabilities").addEventListener("click", runCapabilityProbe);
+$("run-cenc-runtime").addEventListener("click", runCencRuntimeProbe);
 $("export-report").addEventListener("click", exportSanitizedReport);

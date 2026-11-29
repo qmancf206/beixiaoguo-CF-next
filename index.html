@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#111319">
   <meta name="description" content="贝小果 Next 客户端直连可行性实验台">
   <title>贝小果 Next · 直连实验台</title>
-  <link rel="stylesheet" href="./assets/style.css?v=0.0.3">
-  <script type="module" src="./assets/probe.js?v=0.0.3"></script>
+  <link rel="stylesheet" href="./assets/style.css?v=0.0.4">
+  <script type="module" src="./assets/probe.js?v=0.0.4"></script>
 </head>
 <body>
   <main class="shell">
@@ -45,14 +45,14 @@
         <div>
           <p class="eyebrow">02 / MEDIA RANGE</p>
           <h2>视频源 Range 读取</h2>
-          <p>每次手动点击只发起一个 1 KiB 请求。对同一 URL 分别测试文件开头与非零偏移，再换 URL 并更改样本编号，可累计比较最多 5 个样本；不会自动批量请求。</p>
+          <p>每次手动点击只发起一个 1 KiB 请求。对同一 URL 分别测试文件开头、近端偏移与 1 MiB 远端偏移，再换 URL 并更改样本编号，可累计比较最多 5 个样本；不会自动批量请求。</p>
         </div>
       </div>
       <label for="media-url">上游视频 URL <span>仅在本次操作中使用；页面与脱敏报告只记录主机名，不记录完整地址或 query</span></label>
       <textarea id="media-url" rows="3" spellcheck="false" autocomplete="off" placeholder="粘贴当前有效的 HTTPS 上游媒体 URL（不要提交到 GitHub）"></textarea>
       <div class="media-options">
         <div>
-          <label for="media-sample">样本编号 <span>同一媒体 URL 的两个区间使用相同编号；换剧集时改为下一个编号</span></label>
+          <label for="media-sample">样本编号 <span>同一媒体 URL 的各区间使用相同编号；换剧集时改为下一个编号</span></label>
           <select id="media-sample">
             <option value="1">样本 1</option>
             <option value="2">样本 2</option>
@@ -62,10 +62,11 @@
           </select>
         </div>
         <div>
-          <label for="media-range">测试区间 <span>两个区间均为 1 KiB</span></label>
+          <label for="media-range">测试区间 <span>三个区间均为 1 KiB</span></label>
           <select id="media-range">
             <option value="start">文件开头 · bytes=0-1023</option>
-            <option value="offset">非零偏移 · bytes=1024-2047</option>
+            <option value="offset">近端偏移 · bytes=1024-2047</option>
+            <option value="deep">远端偏移 · bytes=1048576-1049599（1 MiB）</option>
           </select>
         </div>
       </div>
@@ -91,6 +92,16 @@
       <div id="capability-results" class="results" aria-live="polite">
         <div class="empty">尚未检测。此项不会发起网络请求。</div>
       </div>
+      <div class="runtime-check">
+        <div>
+          <strong>CENC WebAssembly 运行时自检</strong>
+          <p>手动加载本站的 CENC WASM 与 Go 运行时并调用 ping；不会访问媒体 CDN，不需要输入内容密钥。</p>
+        </div>
+        <button id="run-cenc-runtime" class="secondary" type="button">加载并自检</button>
+      </div>
+      <div id="cenc-runtime-results" class="results" aria-live="polite">
+        <div class="empty">尚未运行。点击后才会加载本站 CENC WASM。</div>
+      </div>
       <div class="actions">
         <button id="export-report" class="secondary" type="button" disabled>导出脱敏诊断 JSON</button>
       </div>
@@ -109,7 +120,7 @@
     </section>
 
     <footer>
-      <span>贝小果 Next · 独立实验仓库 · 诊断器 v0.0.3</span>
+      <span>贝小果 Next · 独立实验仓库 · 诊断器 v0.0.4</span>
       <a href="https://github.com/xiaobei206/beixiaoguo-CF-next/blob/main/docs/direct-connect-validation.md">验证记录与操作步骤</a>
     </footer>
   </main>

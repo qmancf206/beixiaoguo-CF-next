@@ -2,7 +2,8 @@ export const MEDIA_RANGE_BYTES = 1024;
 
 export const MEDIA_RANGES = Object.freeze({
   start: Object.freeze({ id: "start", label: "文件开头", start: 0, end: 1023 }),
-  offset: Object.freeze({ id: "offset", label: "非零偏移", start: 1024, end: 2047 }),
+  offset: Object.freeze({ id: "offset", label: "近端非零偏移", start: 1024, end: 2047 }),
+  deep: Object.freeze({ id: "deep", label: "远端偏移 1 MiB", start: 1048576, end: 1049599 }),
 });
 
 export function getMediaRange(id) {

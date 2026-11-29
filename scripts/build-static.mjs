@@ -10,6 +10,7 @@ const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const publicFiles = [
   "index.html",
   "assets/probe.js",
+  "assets/cenc-runtime.js",
   "assets/report.js",
   "assets/media-range.js",
   "assets/style.css",

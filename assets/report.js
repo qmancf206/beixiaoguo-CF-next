@@ -41,6 +41,17 @@ function safeMediaResult(item = {}) {
   };
 }
 
+function safeCencRuntimeResult(item = {}) {
+  return {
+    testedAt: stringOrNull(item.testedAt),
+    runtimeLoaded: typeof item.runtimeLoaded === "boolean" ? item.runtimeLoaded : null,
+    apiReady: typeof item.apiReady === "boolean" ? item.apiReady : null,
+    pingPassed: typeof item.pingPassed === "boolean" ? item.pingPassed : null,
+    wasmBytes: numberOrNull(item.wasmBytes),
+    errorType: stringOrNull(item.errorType),
+  };
+}
+
 function safeCapabilitiesResult(item = {}) {
   return {
     secureContext: typeof item.secureContext === "boolean" ? item.secureContext : null,
@@ -72,9 +83,10 @@ export function makeSanitizedReport({
   apiResults = [],
   mediaResults = [],
   capabilities = null,
+  cencRuntimeResult = null,
 } = {}) {
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     project: "beixiaoguo-CF-next",
     generatedAt: stringOrNull(generatedAt),
     pageOrigin: stringOrNull(pageOrigin),
@@ -82,6 +94,7 @@ export function makeSanitizedReport({
     apiResults: Array.isArray(apiResults) ? apiResults.map(safeApiResult) : [],
     mediaResults: Array.isArray(mediaResults) ? mediaResults.map(safeMediaResult) : [],
     capabilities: capabilities ? safeCapabilitiesResult(capabilities) : null,
+    cencRuntimeResult: cencRuntimeResult ? safeCencRuntimeResult(cencRuntimeResult) : null,
     interpretationNotes: [
       "This export is a client-side diagnostic snapshot, not proof of end-to-end playback.",
       "Each media probe is one manually triggered request capped at 1 KiB; no automatic multi-URL batch is issued.",
@@ -89,6 +102,7 @@ export function makeSanitizedReport({
       "Fetch errors alone do not distinguish CORS, DNS, TLS, redirects, or connection failures.",
       "CORS response headers not exposed to JavaScript must be inspected in browser DevTools.",
       "Media Range sends the existing server-side proxy Accept value and uses no-referrer; an HTTP 403 still does not identify its exact upstream cause.",
+      "The CENC WASM self-test loads only same-origin build assets and invokes a ping method; it does not verify real-media decryption or playback.",
       "No full media URL, URL query, request/response body, Cookie, token, or content key is included by the exporter.",
     ],
   };

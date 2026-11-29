@@ -2,7 +2,7 @@
 
 这是独立于现有 beixiaoguo-CF 的下一代客户端直连实验仓库。目标是把视频链路尽可能从 Cloudflare 中转转移到用户自己的浏览器，而不是继续扩大 CF 视频代理和预缓存。
 
-> **真实状态：目前仍处于阶段 0。** 用户已提供一个真实媒体 URL 的开头 Range 成功样本（206、Content-Range 匹配、正文 1024 字节可读）；非零偏移与其他剧集尚待验证。客户端 SDK、CENC 解密和播放尚未实现，自动化测试不代表线上播放成功。
+> **真实状态：端到端播放尚未实现。** 用户已在 3 条媒体 URL 上手动验证开头和近端偏移 Range，6/6 次精确通过。Next 现新增 CENC Go/WASM parser/bridge 原型与运行时自检，但尚未连接真实播放模型、内容密钥或播放器；API Fetch TypeError 仍待 DevTools 证据分类。
 
 ## 两条开发线如何分工
 
@@ -24,10 +24,11 @@ Pages 与 Workers 是部署组件，不是两条独立的产品开发线。Next 
 ## 当前阶段：阶段 0 — 可行性诊断
 
 - 页面由用户手动点击后，向两个已知 API 路径发起只读 Fetch 探测，使用故意无效的签名占位值。它验证浏览器的网络/预检通道，不代表业务接口成功。
-- 开发者可手动粘贴当前有效的 HTTPS 媒体 URL，选择 `bytes=0-1023` 或 `bytes=1024-2047`；每次点击只发起一个 1 KiB Range 请求。可逐个更换剧集 URL、按样本编号累计脱敏结果；若源站忽略 Range 并返回 200，会取消读取响应体以避免下载整集。
+- 开发者可手动粘贴当前有效的 HTTPS 媒体 URL，选择 `bytes=0-1023`、`bytes=1024-2047` 或 `bytes=1048576-1049599`；每次点击只发起一个 1 KiB Range 请求。可逐个更换剧集 URL、按样本编号累计脱敏结果；若源站忽略 Range 并返回 200，会取消读取响应体以避免下载整集。
 - 页面不自动注册或重置匿名设备，不持久化用户输入的完整媒体 URL，也不把完整 URL 写进日志。
 - 浏览器 Fetch 失败时，原因可能是 CORS、DNS、TLS、连接或重定向；不能凭单个 TypeError 判定是 CORS。
-- 额外提供本机浏览器能力探测（MSE/MMS、示例 HEVC codec、WebCrypto AES-CTR、OPFS、Service Worker）和脱敏 JSON 导出；这只检测浏览器 API/示例 codec，不证明真实片源可以播放。
+- 额外提供本机浏览器能力探测（MSE/MMS、示例 HEVC codec、WebCrypto AES-CTR、OPFS、Service Worker）、脱敏 JSON 导出，以及点击后才运行的 CENC WASM `ping` 自检。该自检只证明本站 WASM runtime/桥接 API 能初始化，不证明真实片源可以解密或播放。
+- `npm run build` 需要 Go 1.22+，会将已有的 progressive MP4 CENC parser 编译为 `dist/assets/cenc.wasm`，并将 Go `wasm_exec.js` 复制到公开静态资源目录；若 Linux x64 缺少可用 Go，会下载固定版本并校验 SHA-256。
 
 ## 关键源项目
 
@@ -50,7 +51,7 @@ Pages 与 Workers 是部署组件，不是两条独立的产品开发线。Next 
 
 ## 本地运行与测试
 
-需要 Node.js 20+，CI 固定使用 Node 22。npm run build 会生成只包含公开网页文件的 dist/，避免将仓库内部文档、测试与开发规则一起发布。
+需要 Node.js 20+ 与 Go 1.22+，CI 使用 Node 22 和固定 Go 工具链。npm run build 会生成只包含公开网页文件及 CENC WASM 运行时的 dist/，避免将仓库内部文档、测试与开发规则一起发布。
 
     npm run build
     npm test

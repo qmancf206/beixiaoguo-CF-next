@@ -1,5 +1,16 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — 三样本 Range 全通过，加入远端偏移与 CENC WASM 原型
+
+- 用户提供 6 次真实浏览器结果，覆盖 3 个不同样本编号。全部 HTTP 206、无重定向、最终 Host 为 `v3-reading-video.qznovelvod.com`、每次正文 1024 字节、Content-Length 1024、Content-Range 与请求区间完全一致；文件总长度分别为 24,371,281 / 9,462,706 / 13,610,636 字节；6 次耗时为 29、24、354、30、320、24 ms。结论限定在三个当前有效 URL 的开头与近端非零偏移。
+- Range 诊断器添加远端偏移 `bytes=1048576-1049599`，供用户手动测试每部剧集约 1 MiB 处的字节定位。仍是每次点击一个 1 KiB 请求，未增加自动批量。
+- Next 新增 `internal/cenc/layout.go` 与从同一项目现有 CENC parser 复制的确定性 Go tests；保留 progressive MP4 / CENC AES-CTR 原有实现的支持边界。新增 `cmd/cenc-wasm`、`scripts/build-cenc-wasm.mjs`、`scripts/smoke-cenc-wasm.mjs` 与 `assets/cenc-runtime.js`。
+- `npm run build` 在静态白名单构建后生成 `dist/assets/cenc.wasm` 和 `dist/assets/wasm_exec.js`；构建脚本对 Go 版本作最低版本检查，缺少 Go 的 Linux x64 构建会下载固定版本并验证 SHA-256。CI 新增 Go vet/test、WASM 编译及 API ping smoke test。
+- 页面新增用户手动触发的 CENC WASM runtime 自检。它只加载本站的 WASM/Go runtime 并调用 ping，不请求上游、不要求输入 key；它不能证明真实节目已解密。
+- 脱敏 JSON 升至 schema v4，新增 CENC runtime 自检结果的字段白名单；仍不导出 URL/query、媒体正文或内容密钥。更新交接、架构、协议、部署和验证文档。
+- API Fetch TypeError 仍待 DevTools Network 证据；远端 1 MiB Range、WASM 在目标浏览器实际加载以及真实内容解密/播放尚未验证。当前提交对应 CI 需在推送后核验，不能提前标记通过。
+
+
 ## 2026-11-30 — Range 非零偏移验证工具与单请求样本记录
 
 - 用户提供真实浏览器结果：`v3-reading-video.qznovelvod.com` 的 `bytes=0-1023` 返回 HTTP 206，Content-Range `bytes 0-1023/5601779`，Content-Length 1024，JavaScript 读到完整 1024 字节，耗时 136 ms，无重定向。记录为“单个 URL 的开头区间精确通过”，不推广到其他 URL 或非零偏移。

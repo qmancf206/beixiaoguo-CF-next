@@ -20,7 +20,7 @@ Pages 与 Workers 是部署/执行组件，不是两条额外产品线。Next �
              ↓ 需要上游 CORS 允许 JS 读取
     红果 API / 播放 CDN / 视频媒体 CDN
 
-该图是目标设计，不代表当前代码已实现整条链路。当前页面只用于阶段 0 网络探测。
+该图是目标设计，不代表当前代码已实现整条链路。当前仍处于直连可行性验证；已有 CENC Go parser 的浏览器 WASM bridge 原型和手动 runtime ping 自检，但没有真实播放模型、内容密钥、解密后片段或播放器的端到端集成。
 
 ## 3. 为什么值得验证
 
@@ -34,6 +34,7 @@ Pages 与 Workers 是部署/执行组件，不是两条额外产品线。Next �
 - openhongguo：匿名协议、签名、Go 核心、WASM bridge 和播放模型。历史源码检查表明，桥接层可由 JS 注入 transport 与 profile store；但完整浏览器兼容性仍需按当前版本实测。
 - beixiaoguo-CF：旧版 UI、SDK/CENC WASM 构建、媒体处理和部署方式参考。旧版服务端媒体会话结构不应未经分析就复制到客户端路径。
 - beixiaoguo-CF-next：客户端实现和自动化测试唯一归属，除非用户明确要求改旧仓库。
+- 当前 Next 的 `internal/cenc`、`cmd/cenc-wasm` 与 `assets/cenc-runtime.js` 是 CENC 核心和桥接原型；WASM ping 不能替代对真实片源密钥、布局、解密输出与播放的验证。
 
 引用源码前重新核对当前分支、版本和实现，不把历史结论当成永久事实。
 

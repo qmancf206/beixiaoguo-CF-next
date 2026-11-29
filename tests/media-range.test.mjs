@@ -10,9 +10,11 @@ import {
 
 test("defines initial and non-zero 1 KiB byte ranges", () => {
   assert.deepEqual(MEDIA_RANGES.start, { id: "start", label: "文件开头", start: 0, end: 1023 });
-  assert.deepEqual(MEDIA_RANGES.offset, { id: "offset", label: "非零偏移", start: 1024, end: 2047 });
+  assert.deepEqual(MEDIA_RANGES.offset, { id: "offset", label: "近端非零偏移", start: 1024, end: 2047 });
   assert.equal(formatMediaRange(getMediaRange("start")), "bytes=0-1023");
   assert.equal(formatMediaRange(getMediaRange("offset")), "bytes=1024-2047");
+  assert.deepEqual(MEDIA_RANGES.deep, { id: "deep", label: "远端偏移 1 MiB", start: 1048576, end: 1049599 });
+  assert.equal(formatMediaRange(getMediaRange("deep")), "bytes=1048576-1049599");
   assert.equal(getMediaRange("unknown"), null);
 });
 
@@ -25,6 +27,11 @@ test("validates matching Content-Range and Content-Length at both offsets", () =
   assert.equal(validateRangeHeaders({
     range: MEDIA_RANGES.offset,
     contentRange: "bytes 1024-2047/5601779",
+    contentLength: "1024",
+  }).valid, true);
+  assert.equal(validateRangeHeaders({
+    range: MEDIA_RANGES.deep,
+    contentRange: "bytes 1048576-1049599/5601779",
     contentLength: "1024",
   }).valid, true);
 });

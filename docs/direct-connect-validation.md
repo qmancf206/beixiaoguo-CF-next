@@ -20,7 +20,7 @@
 ### 媒体 Range 探测
 
 - 本节实测必须使用当前有效的真实媒体 URL；完整地址只在本机输入框临时使用，不得复制到聊天、日志或仓库。
-- 开发者手动输入一条当前有效的 HTTPS 媒体 URL，选择 `bytes=0-1023` 或 `bytes=1024-2047`，每次点击只发起一个 1 KiB GET Range 请求。对同一 URL 分别选择两个区间，再更换 URL 并选择下一个样本编号；页面只累计脱敏结果，不自动循环或批量请求。请求条件匹配旧版 CF 媒体代理读取上游时使用的 Accept 值，并通过 Fetch 的 `referrerPolicy: "no-referrer"` 避免发送 Referer；这不能消除浏览器与服务端之间所有差异（例如 Origin、IP、User-Agent 或动态签名时效）。
+- 开发者手动输入一条当前有效的 HTTPS 媒体 URL，选择 `bytes=0-1023`、`bytes=1024-2047` 或 `bytes=1048576-1049599`（远端 1 MiB 偏移），每次点击只发起一个 1 KiB GET Range 请求。对同一 URL 手动选择三个区间，再更换 URL 并选择下一个样本编号；页面只累计脱敏结果，不自动循环或批量请求。请求条件匹配旧版 CF 媒体代理读取上游时使用的 Accept 值，并通过 Fetch 的 `referrerPolicy: "no-referrer"` 避免发送 Referer；这不能消除浏览器与服务端之间所有差异（例如 Origin、IP、User-Agent 或动态签名时效）。
 - 显示请求主机名、最终响应主机名、是否重定向、状态、读取字节数，以及 JavaScript 实际可读的 Content-Range、Content-Length、Accept-Ranges、Content-Type。报告只导出主机名，不导出 URL/query。
 - 对 Content-Range / Accept-Ranges 显示“未暴露/无此头”，意味着 JavaScript 无法读取；需要借助 DevTools 确认服务端是否真的没有返回该头。
 - 若服务器忽略 Range 并返回 200，前端会在接收响应头后取消响应体，不主动读取整集；所有非 206 响应体均取消，不作为诊断信息读取。对于 206，只有 Content-Range 与所选区间吻合、Content-Length（若暴露）符合 1024 字节、且正文实际读满 1024 字节时才记为精确通过；正文可读但 Content-Range 不可见时标记为“部分验证”。
@@ -53,8 +53,8 @@
 2. 在桌面 Chrome 打开测试站，DevTools → Network，勾选 Preserve log。
 3. 点击 API 探测，检查 OPTIONS 是否出现、OPTIONS/GET 状态、Access-Control-Allow-Origin、Access-Control-Allow-Methods、Access-Control-Allow-Headers、GET 是否继续以及浏览器是否能读响应正文。请记住当前探测是 GET + 自定义头，不能证明真实 SDK POST/gzip 一定可用。
 4. 如果需要更精确的 API 决策，按当前 fork 的源码确定真实方法、路径和必需请求头，再构造低副作用的独立 preflight 测试；不要在未核实接口副作用前随意发真实 POST 或注册请求。
-5. 从可信的本机流程取得一条当前有效媒体 URL，粘贴后分别选择 `bytes=0-1023` 与 `bytes=1024-2047` 测试。每次点击只请求一个区间；同一 URL 两个区间使用同一编号。记录是否 206、正文是否读满 1024 字节，以及 Content-Range / Content-Length / Accept-Ranges 是否可读。
-6. 对 3～5 条不同剧集/清晰度/动态 CDN host 的 URL 手动重复上述步骤。每次更换 URL 后改用新的样本编号；页面累计保存的只是主机名、区间和结果，不保存完整 URL。所有 URL 只能在用户本机临时使用，切勿粘贴进 GitHub issue、聊天记录或开发日志。
+5. 从可信的本机流程取得一条当前有效媒体 URL，粘贴后分别选择 `bytes=0-1023`、`bytes=1024-2047` 和 `bytes=1048576-1049599` 测试。每次点击只请求一个区间；同一 URL 的各区间使用同一编号。记录是否 206、正文是否读满 1024 字节，以及 Content-Range / Content-Length / Accept-Ranges 是否可读。
+6. 对 3～5 条不同剧集/清晰度/动态 CDN host 的 URL 手动重复上述步骤。每次更换 URL 后改用新的样本编号；页面累计保存的只是主机名、区间和结果，不保存完整 URL。当前 3 个样本的前两个区间已由用户实测 6/6 通过；1 MiB 区间待测。所有 URL 只能在用户本机临时使用，切勿粘贴进 GitHub issue、聊天记录或开发日志。
 7. 点击“检测浏览器能力”，保存脱敏诊断 JSON。分别在桌面 Chrome、Android Chrome、iOS Safari 测试，记录版本与设备。
 8. 如果分享 JSON，请在分享前检查文件；报告不会包含 URL query，但保留页面 Origin 和 User-Agent 用于解释浏览器环境。
 9. 测完清空媒体地址框。禁止导出含原始签名 URL 的 HAR / Network 请求详情。
@@ -67,12 +67,13 @@
 | 2026-11-29（用户提供结果） | 未提供 | 备用 API GET + 自定义头 | TypeError；约 120 ms；浏览器未向 JavaScript 暴露响应 | 失败现象已观察，根因未确认 |
 | 2026-11-29（用户提供结果） | 未提供 | 媒体 Range 首次抽样 | Host `v3-reading-video.qznovelvod.com`；HTTP 403；189 ms；读取媒体字节 0；Content-Type `video/mp4` 可读；Content-Range、Content-Length、Accept-Ranges 显示“未暴露/无此头” | 已观察到可读的 403 响应；首轮探测只显式发送 Range，尚未匹配旧版代理的 Accept/no-referrer 条件；原因未确认，不能据此认定 Range 不支持。头部“未暴露”不等于源站未返回。 |
 | 2026-11-30（用户提供结果） | 未提供 | 媒体 Range 开头区间复测 | Host 与最终 Host 均为 `v3-reading-video.qznovelvod.com`；无重定向；HTTP 206；136 ms；`bytes=0-1023`；Content-Range `bytes 0-1023/5601779`；Content-Length 1024；浏览器读取 1024 字节；Accept-Ranges 未暴露/无此头 | **单个 URL 的开头区间已精确通过**：状态、Content-Range、Content-Length、实际正文长度一致。Accept-Ranges 未暴露不影响这次结果；非零偏移和其他剧集仍待测，尚不能推断 CENC/播放器可用。 |
+| 2026-11-30（用户提供结果） | 未提供 | 3 个样本的开头+近端偏移（6 次） | 三个样本均为 `v3-reading-video.qznovelvod.com`、无重定向、HTTP 206；所有请求都读到 1024 字节，Content-Length 1024，Content-Range 与区间精确吻合；文件总长度依次为 24371281、9462706、13610636 字节；耗时依次为 29/24、354/30、320/24 ms；Accept-Ranges 未暴露/无此头 | **6/6 精确通过**：每条样本的 `bytes=0-1023` 与 `bytes=1024-2047` 均成功。只证明这三条当前有效 URL 的近端 Range，尚未验证 1 MiB 偏移、CENC 解密、seek 或播放。 |
 | 2026-11-29（用户提供结果） | 未提供 | MSE/MMS、HEVC、WebCrypto、OPFS | 安全上下文是；MSE 可用、MMS 不可用；示例 hvc1/hev1 被 MSE 声明支持；原生 video HEVC 返回 probably；AES-CTR 调用成功；OPFS 与 Service Worker API 存在；MediaCapabilities 示例均为 true | 本浏览器能力快照，不代表真实片源可播放 |
 | 待测 | Android Chrome | API + Range + 浏览器能力 | 尚未提供结果 | 未知 |
 | 待测 | iOS Safari | API + Range + 浏览器能力 | 尚未提供结果 | 未知 |
 | 待测 | 目标设备 | SDK/CENC/播放端到端 | 功能尚未实现 | 未知/未开始 |
 
-**本次结果的限制：**首轮媒体 Range 曾返回 HTTP 403；后续同一主机的一次开头区间复测已返回 206，Content-Range、Content-Length 与实际正文 1024 字节吻合。该结果只覆盖一个 URL 的文件开头，非零偏移和其他剧集尚未验证。
+**本次结果的限制：**首轮媒体 Range 曾返回 HTTP 403；后续用户对 3 条不同样本手动完成 6 次请求，`bytes=0-1023` 与 `bytes=1024-2047` 全部精确通过。下一步增加 `bytes=1048576-1049599` 验证远端偏移，之后仍需用确定性 fixture 验证 CENC 分段解密。
 
 ## 6. 如何解释结果
 
@@ -81,7 +82,7 @@
 - Fetch TypeError 且 DevTools 证据不足：写“浏览器无法读取，根因待确认”，不要写“CORS 已证实”。
 - API 不可读但媒体 Range 可读：继续研究“最小 API 回退 + 浏览器直连视频”。
 - 媒体返回 403：记录最终响应主机与是否重定向；重取新鲜 URL 后复测。如果仍 403，再对 3～5 条不同分集/动态 CDN 主机测试，并对照 `p.hiu.us.kg` 旧版代理同一分集是否可播放。不要分享完整 URL，也不要把签名地址存进 HAR。
-- 媒体返回 206 但 JS 读不到完整 1024 字节正文：不能算该区间 Range 直连成功。正文读满但 Content-Range 未暴露时，只能记为正文可读，实际偏移仍未独立核验。
+- 媒体返回 206 但 JS 读不到完整 1024 字节正文：不能算该区间 Range 直连成功。远端偏移应另外抽样，因为前两个近端区间成功不证明大偏移/seek 一定成功。正文读满但 Content-Range 未暴露时，只能记为正文可读，实际偏移仍未独立核验。
 - 正文可读但 Content-Range 不可见：在 DevTools 检查源站是否实际返回该头，再评估是否存在其他稳定定位方案。
 - 浏览器报告 MSE/MMS/HEVC 支持：只说明该示例 codec 声明可能受支持，不能代替真实片源解密、播放、seek 验收。
 - 媒体 CDN 普遍不允许跨域读取正文：纯网页媒体直连存在硬障碍，先评估旧 CF 回退和原生客户端，不要提前开发完整播放器。

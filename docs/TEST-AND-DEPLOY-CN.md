@@ -20,8 +20,8 @@ Cloudflare 控制台创建 Pages / Worker 的逐步流程见 [WORKERS-AND-PAGES-
 
 环境：
 - Node.js 20+；CI 使用 Node 22。
-- 当前 package.json 无额外 npm 依赖。
-- 测试命令：npm test。构建静态发布目录：npm run build（仅将 index.html 与 assets 白名单文件复制到 dist/）。
+- Go 1.22+；CI 固定使用 Go 1.27.4。Linux x64 本机若未安装兼容 Go，`npm run build` 会下载固定版本并校验 SHA-256；其它平台需提前安装 Go。
+- 测试命令：`npm test`。构建命令：`npm run build`，先生成静态白名单 `dist/`，再编译 `internal/cenc` 的浏览器 WASM 适配层，输出 `dist/assets/cenc.wasm` 和 Go 的 `wasm_exec.js`。这不包含上游凭据或内容密钥。
 
 本地运行：
 
@@ -55,12 +55,16 @@ Cloudflare 控制台创建 Pages / Worker 的逐步流程见 [WORKERS-AND-PAGES-
 ## 5. 阶段 0：媒体 Range CORS
 
 1. 从开发者本机可信流程获取一条当前有效的上游媒体 URL。签名 URL 可能短时有效，禁止写入 Git、日志、截图公开附件或 GitHub issue。
-2. 粘贴到页面媒体探测框，手动发起 Range: bytes=0-1023。
-3. 记录 HTTP 状态、读取字节数、Content-Range 是否可读、响应体是否短/空。
+2. 粘贴到页面媒体探测框，按样本编号手动分别测试 `bytes=0-1023`、`bytes=1024-2047` 和 `bytes=1048576-1049599`（1 MiB 偏移）；每次点击仅发送一个 1 KiB 请求，不自动批量探测。
+3. 记录 HTTP 状态、读取字节数、Content-Range 是否可读、响应体是否短/空。精确通过需 206、Content-Range 与区间吻合、Content-Length（若暴露）为 1024、且正文实际读满 1024 字节。
 4. 只有 JS 能读取正文，才算跨域正文读取成功；仅看到 206 不够。
 5. 如果 Range 返回 200，页面必须取消响应体，不能读取整集。
 6. 单独核对 Content-Range 等响应头是否经 Access-Control-Expose-Headers 暴露给 JS。
 7. 测试后清空输入框。不要导出含签名 URL 的 Network/Console 记录。
+
+### CENC WASM runtime 手动自检
+
+部署测试站必须构建 Go/WASM 资产。在诊断页面点击“加载并自检”后才加载本站 `cenc.wasm` 和 `wasm_exec.js`，然后调用 API ping；此操作不请求媒体 CDN、不读取内容密钥。成功只代表 WASM runtime 和 API bridge 已启动，不代表真实 MP4 解密或播放通过。
 
 ## 6. 目标浏览器矩阵
 
@@ -77,7 +81,7 @@ Cloudflare 控制台创建 Pages / Worker 的逐步流程见 [WORKERS-AND-PAGES-
 WASM 初始化、transport method/headers/body/status、取消和超时、断网、4xx/5xx、空响应、非法 JSON、gzip 只解压一次、IndexedDB load/save/reset、坏档案恢复；不得自动注册或输出 token。
 
 ### CENC 与 Range
-用不含真实用户秘密的确定性 byte fixture。测首尾字节、块边界、非对齐范围、短响应、源站忽略 Range、206 局部响应；验证明文但不打印真实内容密钥。模拟中断、重试和取消，确保缓冲有上限。
+Next 已加入 progressive MP4 / CENC AES-CTR Go parser、WASM bridge 与手动 runtime ping 自检。CI 的 Go tests/ WASM smoke 只能证明确定性 fixture 与桥接初始化通过，不能证明真实分集已解密。下一步用不含真实用户秘密的 byte fixture 验证 WASM bridge 的 open/decrypt/close 与分段一致性，再测首尾字节、块边界、非对齐范围、短响应、源站忽略 Range、206 局部响应；验证明文但不打印真实内容密钥。模拟中断、重试和取消，确保缓冲有上限。
 
 ### 播放器与缓存
 播放/暂停/继续/seek/切集/换源、首帧超时、断网恢复、页面后台和前台切换、连续播放、低内存、换剧取消旧任务、磁盘不足和数据损坏。测普通手机默认设置下 CPU、RAM、网络与闪存写入量；Android Chrome 和 iOS Safari 分开实测。

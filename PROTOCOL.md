@@ -56,8 +56,9 @@
 - 页面加载时不自动请求上游。
 - API 探测由用户明确点击触发，只针对两个已知只读 API 路径；不访问注册路径，不使用真实签名凭据。
 - 探测使用故意无效的签名占位值以触发真实 preflight。即使响应是 4xx，只要 JS 可读，也可能说明 CORS 已通过，但不代表业务成功。
-- 媒体探测由开发者手动触发，可选 `bytes=0-1023` 或 `bytes=1024-2047`。每次点击只发起一个 1 KiB 请求；用户手动更换 URL 与样本编号，页面累计脱敏结果，不自动批量请求。请求匹配旧版媒体代理的 Accept 并使用 no-referrer，同时展示最终 Host/重定向标志。此配置不模拟浏览器 Origin、IP、User-Agent 或动态签名时效的全部差异。
+- 媒体探测由开发者手动触发，可选 `bytes=0-1023`、`bytes=1024-2047` 或远端偏移 `bytes=1048576-1049599`。每次点击只发起一个 1 KiB 请求；用户手动更换 URL 与样本编号，页面累计脱敏结果，不自动批量请求。请求匹配旧版媒体代理的 Accept 并使用 no-referrer，同时展示最终 Host/重定向标志。此配置不模拟浏览器 Origin、IP、User-Agent 或动态签名时效的全部差异。
 - 若服务器忽略 Range 返回 200，应取消响应体，避免整集下载。
+- CENC Go/WASM 运行时自检仅在用户点击后加载本站静态资源并调用 ping；不得读取真实内容密钥或向上游媒体发请求来伪造 self-test 成功。
 - 日志不得显示或持久化完整 URL/query。
 - 自动化测试使用 mock，不依赖真实红果可用性。
 
@@ -71,7 +72,7 @@
 在真实 API CORS 可用的前提下，加载与 SDK 源码版本匹配的 Go WASM 和浏览器 runtime；实现独立 Fetch transport、错误分类、请求取消和超时。不得导入依赖 node:http / node:fs 的 Node 入口。设计 IndexedDB profile store 并验证 load/save/reset；reset 只能由用户明确操作触发。验证浏览器自动 gzip 解压与 SDK Content-Encoding 处理，避免双重解压。先完成单个轻量只读 API 的端到端测试，再扩展业务。测试 WASM 初始化、网络、4xx/5xx、空响应、非法 JSON 和取消。
 
 ### 阶段 2：媒体 Range 与 CENC
-把读取和解密拆成独立模块；按段读取、有界缓冲，不能把整集读进 RAM。测试 Range 起止、长度、块边界、源忽略 Range、短响应和解密失败。内容密钥只在必要内存生命周期内使用。错误区分 CORS、HTTP Range、源站响应、密文格式、偏移与解密。单独核对 Content-Range 等响应头是否通过 CORS 暴露。先通过确定性 byte fixture，再测试真实短片段。
+当前已将既有 progressive MP4 CENC AES-CTR Go parser 与确定性测试引入 Next，并新增 Go/WASM bridge 和浏览器 runtime loader；这只是可复用解密核心的独立原型，尚未接入真实播放模型。下一步先通过远端 Range 和 WASM runtime smoke test，再用确定性 byte fixture 验证 bridge 调用与分段解密。把读取和解密拆成独立模块；按段读取、有界缓冲，不能把整集读进 RAM。测试 Range 起止、长度、块边界、源忽略 Range、短响应和解密失败。内容密钥只在必要内存生命周期内使用。错误区分 CORS、HTTP Range、源站响应、密文格式、偏移与解密。单独核对 Content-Range 等响应头是否通过 CORS 暴露。先通过确定性 byte fixture，再测试真实短片段。
 
 ### 阶段 3：播放器
 选择前核对目标浏览器对 HTMLVideoElement、MSE、WebCodecs 等 API 的实际支持，不能假设所有平台一样。先做短片段端到端播放，再测 seek、暂停/继续、切集、重试、源切换、断网恢复和后台行为。桌面通过不能代替 Android Chrome 和 iOS Safari。普通手机默认路径优先于高并发预取。
