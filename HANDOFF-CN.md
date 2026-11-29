@@ -19,7 +19,7 @@
 ## 本轮改动与验收
 - 首次初始化项目，并添加阶段 0 探测页与 Node 静态测试。
 - 自动探测不注册或重置匿名设备；媒体 URL 不写日志/存储。
-- 测试：待提交后本地/CI 验证。
+- GitHub Actions CI：实现提交 `efedcddf5c393eee38026b287e8de18ca8c67d26` 的 `npm test` 已通过（[Run #1](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46271167897)）。该测试是 Node 静态安全边界测试，不是浏览器网络测试。
 - 真实浏览器：待在实际 HTTPS 域名、桌面 Chrome、Android Chrome 和 iOS Safari 上测试。
 - 生产部署：未进行；没有修改现有生产仓库或域名。
 
