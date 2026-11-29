@@ -27,6 +27,7 @@ Pages 与 Workers 是部署组件，不是两条独立的产品开发线。Next 
 - 开发者可手动粘贴当前有效的 HTTPS 媒体 URL，探测 Range: bytes=0-1023；若源站忽略 Range 并返回 200，会取消读取响应体以避免下载整集。
 - 页面不自动注册或重置匿名设备，不持久化用户输入的完整媒体 URL，也不把完整 URL 写进日志。
 - 浏览器 Fetch 失败时，原因可能是 CORS、DNS、TLS、连接或重定向；不能凭单个 TypeError 判定是 CORS。
+- 额外提供本机浏览器能力探测（MSE/MMS、示例 HEVC codec、WebCrypto AES-CTR、OPFS、Service Worker）和脱敏 JSON 导出；这只检测浏览器 API/示例 codec，不证明真实片源可以播放。
 
 ## 关键源项目
 

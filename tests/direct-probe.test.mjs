@@ -104,7 +104,8 @@ test("sanitized report allowlists safe fields instead of serializing arbitrary p
   assert.match(json, /bytes 0-1023\/9999/);
   assert.match(json, /api\.example\.test/);
   assert.doesNotMatch(json, /DO_NOT_EXPORT|token=|\/video\.mp4\?/);
-  assert.doesNotMatch(report.apiResults[0], /url|token/);
+  assert.equal("url" in report.apiResults[0], false);
+  assert.equal("token" in report.apiResults[0], false);
   assert.equal("url" in report.mediaResult, false);
   assert.equal("body" in report.mediaResult, false);
 });
