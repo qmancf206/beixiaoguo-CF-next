@@ -1,5 +1,11 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-29 — 修复验证文档契约断言并核验 CI
+
+- 文档测试在 `tests/direct-probe.test.mjs:129` 断言 `docs/direct-connect-validation.md` 必须包含精确短语“真实媒体 URL”。第一版实测记录改写了这几个字，导致自动测试失败；这不是浏览器探测或构建代码失败。
+- 已在提交 `40c0ce30778e2d89fc7859994a0f7da0e6fdd64f` 恢复该短语。最新已核验 CI Run #14 通过：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46277483451。
+- 同步更新 HANDOFF，明确后续文档提交仍需检查它们自己触发的 CI。真实媒体 Range 结果尚未取得。
+
 ## 2026-11-29 — 记录首轮浏览器 API 探测结果，推进媒体 Range 实测
 
 - 根据用户粘贴的诊断器结果，主 API 的 GET + 无效自定义头探测返回 Fetch TypeError，耗时约 98 ms；备用播放 API 同样返回 TypeError，耗时约 120 ms。
@@ -7,7 +13,7 @@
 - 记录能力快照：安全上下文为是；MSE 可用、MMS 不可用；示例 hvc1/hev1 在 MSE 中有支持声明；原生 video HEVC 为 probably；WebCrypto AES-CTR 成功；OPFS、Service Worker API 存在；MediaCapabilities 示例 supported/smooth/powerEfficient 均为 true。浏览器版本、系统与测试 Origin 未提供，这些示例结果不代表真实片源可播放。
 - 媒体 URL 区仍显示等待手动测试，故当前没有媒体 Range 结果。下一步优先对 3～5 个当前有效的媒体 URL 做 1 KiB Range，观察 206、正文可读性和关键响应头；原始播放 URL 不得进入聊天或 GitHub。
 - 同步更新 `docs/direct-connect-validation.md` 与 `HANDOFF-CN.md`，保持实测表、交接状态与用户反馈一致。
-- 本次更改仅为记录诊断结果与下一步，不实现 SDK、CENC 管线或播放器；文档提交后的最新 CI 仍需检查。
+- 本次更改仅为记录诊断结果与下一步，不实现 SDK、CENC 管线或播放器。最初的文档提交触发契约测试失败，原因与修复及 Run #14 结果记在下一条日志。
 
 ## 2026-11-29 — 完成交接入口中的部署教程索引
 
