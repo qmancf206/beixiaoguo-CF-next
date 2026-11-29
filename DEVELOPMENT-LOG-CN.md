@@ -7,7 +7,7 @@
 - 新增 scripts/build-static.mjs 与 npm run build，使用白名单将 index.html 与 assets 下三个浏览器文件复制到 dist/；不把仓库根目录下的测试、规则、交接文档公开部署。新增 .gitignore 忽略 dist/。
 - 更新 CI，先构建安全静态目录，再检查 JavaScript 语法并运行单元测试；新增构建白名单测试。
 - 教程仅说明资源创建流程；没有实际操作用户的 Cloudflare 控制台，也没有声称已经完成线上部署。
-- 本次提交后的 CI 状态需重新核验。
+- 功能提交 6b34dafcc3596f90451e2069c80ab5c1acd0b36b 对应 CI Run #8 已完成并成功：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46275778593；该文档同步提交会触发新的 CI，交付前仍需核对最新 Run。
 
 > 采用追加式日志；最新条目写在最前面，不覆盖历史事实。明确区分自动化测试与真实浏览器实测。
 

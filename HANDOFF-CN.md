@@ -28,17 +28,22 @@
 
 ## 验证状态
 
-- 本次开始前 main HEAD：a7bbb1e39d349f2da51cc828d76fde95bdc770f0；新提交后 SHA 需以当前 main 为准。
-- 本轮已为新增模块编写 Node 自动化测试；需核验最新 GitHub CI 运行结果后再宣告通过。
+- 最新功能提交：6b34dafcc3596f90451e2069c80ab5c1acd0b36b；请每次接手实时核对当前 main HEAD。
+- 本轮最新功能提交的 GitHub CI Run #8 已成功：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46275778593。该提交执行 npm run build、前端 JS 语法检查和 npm test；它不验证真实上游 CORS 或媒体播放。
 - 真实 HTTPS 浏览器上游结果仍未知：主 API、备用 API、多个动态媒体 CDN 的 Range CORS 尚未实测。
 - MSE/MMS、HEVC 与 WebCrypto 的能力探测仅报告浏览器 API/示例 codec 支持，不能证明真实媒体播放成功。
 - 尚无浏览器 SDK adapter、客户端 CENC 处理管线、播放器或本地媒体缓存。
+
+## 当前代码与测试入口
+
+- 新增安全静态构建：npm run build，将白名单网页文件复制到 dist/；dist/ 已加入 .gitignore。
+- 创建 Pages / Worker 的逐步教程：docs/WORKERS-AND-PAGES-SETUP-CN.md。
 
 ## Cloudflare 部署说明
 
 - 已新增 docs/WORKERS-AND-PAGES-SETUP-CN.md，逐步说明独立 Pages 测试项目创建、GitHub 授权、构建参数、验证、回滚，以及未来 Worker / Pages Functions 的选择。
 - 新增 npm run build，生成白名单 dist/，仅包含 index.html 和 assets 下三个浏览器文件，避免公开发布仓库中的开发文档、交接记录和测试。
-- CI 已增加静态构建步骤；本次提交后的 CI 需要重新核验。
+- CI 已增加静态构建步骤；最新功能提交 Run #8 已成功。本次后续纯文档同步提交也会触发 CI，新 GPT 仍需检查最新 Run。
 - 当前建议只创建独立 Pages 测试站。尚未要求创建 Worker，也没有声称已在 Cloudflare 实际创建/部署资源。
 
 ## 当前首要任务
