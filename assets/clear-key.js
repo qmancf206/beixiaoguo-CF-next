@@ -223,7 +223,7 @@ export async function startClearKeyPlayback(video, options) {
     let matrix=emeMatrixCache.get(matrixKey);
     const matrixCacheHit=!!matrix;
     if(!matrix){
-      try{matrix=await runStage("eme-capability-matrix",()=>runClearKeyEmeMatrix({navigatorImpl:navigator,videoCodec:actualVideoCodec,audioCodec:actualAudioCodec||"mp4a.40.2",fallbackVideoCapabilities:fallbackConfiguration.videoCapabilities,fallbackAudioCapabilities:fallbackConfiguration.audioCapabilities}));}
+      try{matrix=await runStage("eme-capability-matrix",()=>runClearKeyEmeMatrix({navigatorImpl:navigator,videoCodec:actualVideoCodec,audioCodec:actualAudioCodec,fallbackVideoCapabilities:fallbackConfiguration.videoCapabilities,fallbackAudioCapabilities:fallbackConfiguration.audioCapabilities}));}
       catch(error){matrix=[{caseId:"MATRIX",ok:false,errorName:String(error&&error.name||"Error"),resolvedConfigSummary:"",note:"matrix-exception"}];}
       emeMatrixCache.set(matrixKey,matrix);
     }else reportStage("eme-capability-matrix-cache","completed");
