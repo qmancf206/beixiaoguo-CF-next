@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildClearKeyConfiguration, summarizeIsoBmff } from "../assets/clear-key.js";
+import { buildClearKeyConfiguration, summarizeIsoBmff, summarizeCodecSupport, codecCapabilityBasis } from "../assets/clear-key.js";
 
 test("ClearKey EME config declares non-empty audio/video MP4 capabilities", () => {
   const config = buildClearKeyConfiguration({codec:"h264"});
@@ -22,6 +22,25 @@ test("unknown source codec retains a conservative H.264/AAC negotiation baseline
   const config = buildClearKeyConfiguration({codec:"unknown-vendor-codec"});
   assert.equal(config.videoCapabilities.length, 1);
   assert.equal(config.audioCapabilities.length, 1);
+});
+
+test("codec support summary distinguishes unsupported media types and available MSE support", () => {
+  const config = buildClearKeyConfiguration({codec:"bytevc1"});
+  const result = summarizeCodecSupport(
+    {canPlayType: (contentType) => contentType.includes("hvc1") ? "" : "maybe"},
+    config,
+    {isTypeSupported: (contentType) => contentType.includes("hvc1")}
+  );
+  assert.match(result.videoCanPlayType, /hvc1\.1\.6\.L93\.B0=unsupported/);
+  assert.match(result.videoMediaSourceSupport, /hvc1\.1\.6\.L93\.B0=true/);
+  assert.match(result.videoCanPlayType, /hev1\.1\.6\.L93\.B0=maybe/);
+  assert.match(result.audioCanPlayType, /mp4a\.40\.2=maybe/);
+});
+
+test("codec capability basis distinguishes explicit RFC 6381 strings from heuristic aliases", () => {
+  assert.equal(codecCapabilityBasis("bytevc1"), "mapped-alias");
+  assert.equal(codecCapabilityBasis("hvc1.1.6.L93.B0"), "explicit-rfc6381");
+  assert.equal(codecCapabilityBasis("unknown-codec"), "fallback-default");
 });
 
 test("ISO-BMFF sample summary exposes scalar box layout and codec markers", () => {

@@ -21,7 +21,7 @@
   let clearKeyPlaybackDisposer = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.35";
+  const APP_VERSION = "0.1.36";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -2371,6 +2371,11 @@
           debugWrite("error","playback.cenc.eme-direct.media-open-failed",{
             episodeNumber,mediaHost:directState?directState.mediaHost:"",
             crossOrigin:String(video.crossOrigin||"none"),referrerPolicy:String(video.referrerPolicy||""),canPlayMp4:String(video.canPlayType("video/mp4")||""),
+             codecCapabilityBasis:directState&&directState.codecSupport?directState.codecSupport.capabilityBasis:"",
+             videoCanPlayType:directState&&directState.codecSupport?directState.codecSupport.videoCanPlayType:"",
+             audioCanPlayType:directState&&directState.codecSupport?directState.codecSupport.audioCanPlayType:"",
+             videoMediaSourceSupport:directState&&directState.codecSupport?directState.codecSupport.videoMediaSourceSupport:"",
+             audioMediaSourceSupport:directState&&directState.codecSupport?directState.codecSupport.audioMediaSourceSupport:"",
             encryptedEventSeen:!!(directState&&directState.encryptedEventSeen),initDataBytes:directState?directState.initDataBytes:0,
             loadedMetadataSeen:!!(directState&&directState.loadedMetadataSeen),...details
           });
@@ -2401,7 +2406,7 @@
         video.crossOrigin="anonymous";video.referrerPolicy="no-referrer";
         if(mediaURL.protocol!=="https:"||mediaURL.origin===window.location.origin||mediaURL.username||mediaURL.password)
           throw new Error("路线 A 返回的媒体地址不是有效的 HTTPS 上游地址。");
-        emeDirectState={episodeNumber,mediaURL:mediaURL.href,mediaHost:mediaURL.hostname,encryptedEventSeen:false,initDataBytes:0,loadedMetadataSeen:false,corsProbeStarted:false};
+        emeDirectState={episodeNumber,mediaURL:mediaURL.href,mediaHost:mediaURL.hostname,encryptedEventSeen:false,initDataBytes:0,loadedMetadataSeen:false,corsProbeStarted:false,codecSupport:null};
         debugWrite("info","playback.cenc.eme-direct.start",{episodeNumber,mediaHost:mediaURL.hostname,codec:String(info.codec||""),contentKeyPresent:!!clearKeyHex,mediaBodyVia:"browser-to-upstream",cfMediaProxy:false,referrerPolicy:String(video.referrerPolicy||"")});
         const clearKeyModule=await import("/assets/clear-key.js?v="+APP_VERSION);
         if(requestID!==playback.requestId)return;
@@ -2413,9 +2418,21 @@
               debugWrite("info","playback.cenc.eme-direct.encrypted",{episodeNumber,mediaHost:mediaURL.hostname,initDataType:event.initDataType,initDataBytes:event.initDataBytes});
             }else if(event.type==="eme-config"){
               debugWrite("info","playback.cenc.eme-direct.eme-config",{
-                episodeNumber,codec:event.codec||"",
+                episodeNumber,codec:event.codec||"",capabilityBasis:event.capabilityBasis||"",
                 videoCapabilities:event.videoCapabilities||"",
                 audioCapabilities:event.audioCapabilities||""
+              });
+            }else if(event.type==="codec-support"){
+              const support={
+                capabilityBasis:event.capabilityBasis||"",
+                videoCanPlayType:event.videoCanPlayType||"",
+                audioCanPlayType:event.audioCanPlayType||"",
+                videoMediaSourceSupport:event.videoMediaSourceSupport||"",
+                audioMediaSourceSupport:event.audioMediaSourceSupport||""
+              };
+              if(emeDirectState)emeDirectState.codecSupport=support;
+              debugWrite("info","playback.cenc.eme-direct.codec-support",{
+                episodeNumber,mediaHost:mediaURL.hostname,codec:event.codec||"",...support
               });
             }else if(event.type==="license-error"){
               debugWrite("error","playback.cenc.eme-direct.license-error",{episodeNumber,errorName:event.errorName});

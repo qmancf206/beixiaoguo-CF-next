@@ -41,13 +41,16 @@ const clearKey = await readFile("assets/clear-key.js", "utf8");
 const publicClearKey = await readFile("public/assets/clear-key.js", "utf8");
 if (clearKey !== publicClearKey ||
     !clearKey.includes("buildClearKeyConfiguration") ||
+    !clearKey.includes("summarizeCodecSupport") ||
+    !clearKey.includes("codecCapabilityBasis") ||
     !clearKey.includes("videoCapabilities") ||
     !clearKey.includes("audioCapabilities") ||
     !clearKey.includes("topLevelBoxes") ||
     !clearKey.includes("codecMarkersSeen") ||
     !worker.includes('codec: selected.codec || ""') ||
     !js.includes('codec:String(info.codec||"")') ||
-    !js.includes("playback.cenc.eme-direct.eme-config")) {
+    !js.includes("playback.cenc.eme-direct.eme-config") ||
+    !js.includes("playback.cenc.eme-direct.codec-support")) {
   throw new Error("Route A must pass the selected codec, declare EME audio/video capabilities, and expose scalar MP4 diagnostics.");
 }
 if (!worker.includes("normalizePlaybackMediaMode") ||

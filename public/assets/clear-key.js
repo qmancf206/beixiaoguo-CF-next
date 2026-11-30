@@ -85,6 +85,34 @@ const VIDEO_CODECS = {
   av1: ["av01.0.04M.08"],
   vp9: ["vp09.00.10.08"]
 };
+
+export function codecCapabilityBasis(codec) {
+  const tokens = String(codec || "").trim().replace(/["']/g, "").split(/[,\s;]+/).filter(Boolean);
+  if (tokens.some((token) => /^(avc1|avc3|hvc1|hev1|av01|vp09|mp4v|mp4a|ac-3|ec-3|ac-4|alac)\./i.test(token))) return "explicit-rfc6381";
+  if (tokens.some((token) => VIDEO_CODECS[token.toLowerCase()] || token.toLowerCase() === "aac")) return "mapped-alias";
+  return "fallback-default";
+}
+export function summarizeCodecSupport(video, configuration, mediaSourceCtor = null) {
+  const summarize = (capabilities, method) => capabilities.map(({ contentType }) => {
+    let result = "unavailable";
+    try {
+      if (method === "canPlayType") {
+        if (video && typeof video.canPlayType === "function") result = String(video.canPlayType(contentType) || "unsupported");
+      } else if (mediaSourceCtor && typeof mediaSourceCtor.isTypeSupported === "function") {
+        result = String(mediaSourceCtor.isTypeSupported(contentType));
+      }
+    } catch (error) {
+      result = "error:" + String(error && error.name || "Error");
+    }
+    return contentType + "=" + result;
+  }).join("|");
+  return {
+    videoCanPlayType: summarize(configuration.videoCapabilities || [], "canPlayType"),
+    audioCanPlayType: summarize(configuration.audioCapabilities || [], "canPlayType"),
+    videoMediaSourceSupport: summarize(configuration.videoCapabilities || [], "mediaSource"),
+    audioMediaSourceSupport: summarize(configuration.audioCapabilities || [], "mediaSource")
+  };
+}
 const DEFAULT_VIDEO_CODECS = ["avc1.42E01E"];
 const DEFAULT_AUDIO_CODECS = ["mp4a.40.2"];
 export function buildClearKeyConfiguration(stream = {}) {
@@ -179,12 +207,16 @@ export async function startClearKeyPlayback(video, options) {
     video.referrerPolicy = "no-referrer";
     if(typeof navigator==="undefined"||typeof navigator.requestMediaKeySystemAccess!=="function"){stage="check-eme-support";throw new Error("当前浏览器不支持 EME，无法播放受保护的视频。");}
     const emeConfiguration=buildClearKeyConfiguration(stream);
+    const capabilityBasis=codecCapabilityBasis(stream.codec);
+    const codecSupport=summarizeCodecSupport(video,emeConfiguration,typeof MediaSource!=="undefined"?MediaSource:null);
     report({
       type:"eme-config",
       codec:String(stream.codec||"").slice(0,80),
+      capabilityBasis,
       videoCapabilities:emeConfiguration.videoCapabilities.map((item)=>item.contentType).join("|"),
       audioCapabilities:emeConfiguration.audioCapabilities.map((item)=>item.contentType).join("|")
     });
+    report({type:"codec-support",codec:String(stream.codec||"").slice(0,80),capabilityBasis,...codecSupport});
     const access=await runStage("requestMediaKeySystemAccess",()=>navigator.requestMediaKeySystemAccess("org.w3.clearkey",[emeConfiguration]));
     mediaKeys=await runStage("createMediaKeys",()=>access.createMediaKeys());
     await runStage("setMediaKeys",()=>video.setMediaKeys(mediaKeys));
