@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createBrowserTransport, normalizeBrowserProfile } from "../assets/openhongguo-runtime.js";
 import { listFavorites, isFavorite, toggleFavorite, listHistory, recordHistory, clearHistory } from "../assets/local-data.js";
-import { buildClearKeyResponse } from "../assets/clear-key.js";
+import { buildClearKeyResponse, probeDirectMediaCors } from "../assets/clear-key.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const mainHTML = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
@@ -22,6 +22,24 @@ class MemoryStorage {
   setItem(key, value) { this.values.set(key, String(value)); }
   removeItem(key) { this.values.delete(key); }
 }
+
+test("direct-media CORS probe checks one-byte Range in CORS mode and cancels the body", async () => {
+  let receivedURL="",receivedOptions=null;
+  const probe=await probeDirectMediaCors("https://media.example.test/video.mp4?signature=must-not-be-logged",{
+    timeoutMs:1000,
+    fetchImpl:async (url,options)=>{
+      receivedURL=url;receivedOptions=options;
+      return {status:206,type:"cors",headers:{get:name=>name==="content-type"?"video/mp4":null},body:{cancel:async()=>{}}};
+    }
+  });
+  assert.equal(probe.corsAccessible,true);assert.equal(probe.httpStatus,206);assert.equal(probe.rangeHonored,true);
+  assert.equal(receivedOptions.mode,"cors");assert.equal(receivedOptions.credentials,"omit");
+  assert.equal(receivedOptions.headers.Range,"bytes=0-0");assert.equal(receivedURL.includes("signature=must-not-be-logged"),true);
+  assert.equal(JSON.stringify(probe).includes("signature"),false);assert.equal(receivedOptions.signal.aborted,true);
+  const failed=await probeDirectMediaCors("https://media.example.test/video.mp4",{fetchImpl:async()=>{throw new TypeError("Failed to fetch");}});
+  assert.equal(failed.corsAccessible,false);assert.equal(failed.failureClass,"cors-or-network-failure");
+  assert.equal(JSON.stringify(failed).includes("Failed to fetch"),false);
+});
 
 test("playback settings are persisted per browser and wired to all three prefetch layers", () => {
   assert.match(mainApp, /PLAYBACK_SETTINGS_STORAGE_KEY/);
@@ -44,6 +62,9 @@ test("mixed playback exposes Route A while compatibility and full-direct remain 
   assert.match(mainHTML, /value="eme-direct"/);
   assert.match(mainApp, /playbackSettings.mediaMode==="eme-direct"/);
   assert.match(mainApp, /cfMediaProxy:false/);
+  assert.match(mainApp, /playback\.cenc\.eme-direct\.configured/);
+  assert.match(mainApp, /playback\.cenc\.eme-direct\.media-open-failed/);
+  assert.match(mainApp, /playback\.cenc\.eme-direct\.cors-probe/);
   assert.match(mainApp, /不会静默回退到 CF 兼容模式/);
   const api = await readFile(new URL("../functions/api/v1/[[path]].js", import.meta.url), "utf8");
   assert.match(api, /normalizePlaybackMediaMode/);

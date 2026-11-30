@@ -30,7 +30,9 @@ if (!js.includes("PLAYBACK_SETTINGS_STORAGE_KEY") || !js.includes("normalizePlay
     !html.includes('id="playback-settings-media-mode"') ||
     !js.includes('playbackSettings.mediaMode') ||
     !js.includes('playback.cenc.eme-direct.start') ||
-    !js.includes('playback.cenc.eme-direct.ready')) {
+    !js.includes('playback.cenc.eme-direct.configured') ||
+    !js.includes('playback.cenc.eme-direct.media-open-failed') ||
+    !js.includes('playback.cenc.eme-direct.cors-probe')) {
   throw new Error("Playback settings UI must be persisted and wired to runtime prefetch/preload behavior.");
 }
 const worker = await readFile("functions/api/v1/[[path]].js", "utf8");

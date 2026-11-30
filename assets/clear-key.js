@@ -23,6 +23,38 @@ export function buildClearKeyResponse(message, keyHex) {
   return new TextEncoder().encode(JSON.stringify({ keys, type: "temporary" }));
 }
 
+export async function probeDirectMediaCors(mediaURL, options = {}) {
+  const target = new URL(mediaURL);
+  if (target.protocol !== "https:" || target.username || target.password) return {corsAccessible:false,failureClass:"unsafe-url"};
+  const fetchImpl = typeof options.fetchImpl === "function" ? options.fetchImpl : fetch;
+  const requestedTimeout = Number(options.timeoutMs);
+  const timeoutMs = Number.isFinite(requestedTimeout) ? Math.min(8000,Math.max(500,requestedTimeout)) : 3500;
+  const controller = new AbortController();
+  let timer = null;
+  try {
+    timer = setTimeout(() => controller.abort(),timeoutMs);
+    const response = await fetchImpl(target.href,{
+      method:"GET",mode:"cors",credentials:"omit",cache:"no-store",
+      headers:{Range:"bytes=0-0"},signal:controller.signal
+    });
+    const result = {
+      corsAccessible:true,httpStatus:response.status,responseType:String(response.type||""),
+      contentType:response.headers&&response.headers.get?String(response.headers.get("content-type")||""):"",
+      rangeHonored:response.status===206
+    };
+    controller.abort();
+    try { if(response.body&&typeof response.body.cancel==="function") await response.body.cancel(); } catch {}
+    return result;
+  } catch(error) {
+    return {corsAccessible:false,
+      failureClass:error&&error.name==="AbortError"?"timeout-or-aborted":error&&error.name==="TypeError"?"cors-or-network-failure":"probe-failed",
+      errorName:String(error&&error.name||"Error")};
+  } finally {
+    if(timer!==null)clearTimeout(timer);
+    controller.abort();
+  }
+}
+
 export async function startClearKeyPlayback(video, options) {
   const stream = options && options.stream;
   const keyHex = options && options.keyHex;
@@ -37,8 +69,10 @@ export async function startClearKeyPlayback(video, options) {
   await video.setMediaKeys(mediaKeys);
   const sessions = new Set();
   let disposed = false;
+  const report = (detail) => { try { if (typeof options.onDiagnostic === "function") options.onDiagnostic(detail); } catch {} };
   const encrypted = async (event) => {
     if (disposed) return;
+    report({type:"encrypted",initDataType:String(event.initDataType||""),initDataBytes:event.initData?event.initData.byteLength:0});
     const session = mediaKeys.createSession("temporary");
     sessions.add(session);
     session.addEventListener("message", (messageEvent) => {
@@ -46,9 +80,12 @@ export async function startClearKeyPlayback(video, options) {
       Promise.resolve().then(async () => {
         const license=buildClearKeyResponse(messageEvent.message,keyHex);
         await session.update(license);
-      }).catch((error)=>video.dispatchEvent(new CustomEvent("bxg-playback-error",{
-        detail:String(error&&error.message?error.message:error)
-      })));
+      }).catch((error)=>{
+        report({type:"license-error",errorName:String(error&&error.name||"Error")});
+        video.dispatchEvent(new CustomEvent("bxg-playback-error",{
+          detail:String(error&&error.message?error.message:error)
+        }));
+      });
     });
     await session.generateRequest(event.initDataType, event.initData);
   };

@@ -6,9 +6,8 @@
 - 主页「⚙ 设置」增加受保护 CENC 视频模式选择：默认兼容模式保留 CF Range 解密；实验路线 A 仍由 CF 获取播放模型，但浏览器使用原生 EME ClearKey 直接访问上游视频正文。
 - Route A 的播放/预解析响应设置 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`；ClearKey 和短时 URL 不写入诊断日志、localStorage 或观看历史。路线 A 不要求 `BXG_MEDIA_SECRET` 创建 CF 媒体会话，也不执行 CF 整段媒体预热/隐藏 video 预加载。
 - Route A 显式 opt-in，失败不静默回退；全直连 `/direct.html` 和独立 transport DEBUG 保留。路线 B（本地 Range/WASM CENC）还没有实现，待 A 在真实设备上通过连续播放、切集和 seek 验证后推进。
-- 自动验证已通过：GitHub Actions [Run #52](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46375257308)，HEAD `95a362676545c790e3b5c178759ad46e08aa59dc`；Windows npm test、静态检查、Pages Functions/Workers 构建与运行时 smoke 均成功。
-- 未验证事项仍包括真实浏览器 EME/CENC 播放、上游 CORS 与设备兼容性、独立 HTTPS 测试站部署和实际卡顿改善。生产仓库 `xiaobei206/beixiaoguo-CF`、生产 Pages/DNS/Worker route 未修改。
-- 下一步：仅部署到独立测试站，使用同一受保护剧集对比兼容模式与 A 的 Network 媒体 Host、连续播放、切集与 seek；全直连 device_register Fetch 失败仍独立排查。
+- 本轮自动测试与 CI 状态以提交触发后的真实 GitHub Actions 为准；提交前尚未确认。真实浏览器、独立 HTTPS 测试站部署与播放体验仍待验证。生产仓库 `xiaobei206/beixiaoguo-CF`、生产 Pages/DNS/Worker route 未修改。
+- 下一步：核对 CI，再在独立测试站对比兼容模式与 A，并继续独立排查全直连的 device_register Fetch 失败。
 
 ## 历史交接记录：v0.1.30 — 每设备播放缓存设置与 CF 预热参数动态化
 

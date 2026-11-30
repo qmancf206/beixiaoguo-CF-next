@@ -6,8 +6,7 @@
 - 主页设置新增 CENC 路由选择，默认 CF Range 解密兼容模式；路线 A 通过 CF 获取播放模型/短时密钥，浏览器用原生 EME ClearKey 直连上游视频正文。
 - API 直接播放与多集预解析都支持 `mediaMode=eme-direct`，返回信息附带 no-store/no-referrer。Route A 不依赖 `BXG_MEDIA_SECRET` 创建媒体代理 token，不经过 CF 视频正文代理，不执行 CF 整段媒体预热；在浏览器内存使用 ClearKey，不写入 DEBUG、localStorage 或观看历史。
 - 增加 EME 错误诊断与 cleanup、API 路由合同 helper 和自动化测试。路线 B（浏览器本地 Range/WASM CENC）先列为真实验证后的下一阶段，不声明已完成。
-- GitHub Actions [Run #52](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46375257308) 对最新 HEAD `95a362676545c790e3b5c178759ad46e08aa59dc` 全部通过：Windows npm test、静态检查、Pages Functions/Workers bundle 和两边 runtime smoke。
-- CI 通过不等于真实 EME/CENC 播放成功。上游 CORS、目标设备 EME/编码兼容、连续播放、切集/seek 以及独立测试站部署尚待验证。生产仓库与正式路由未修改。
+- 首次提交触发后的 CI 状态待核对；真实 EME/CENC、上游 CORS、连续播放、切集/seek、独立测试站部署尚未验证。生产仓库与正式路由未修改。
 
 ## 历史开发日志 — v0.1.30：增加每设备播放缓存设置
 

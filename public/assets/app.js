@@ -21,7 +21,7 @@
   let clearKeyPlaybackDisposer = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.31";
+  const APP_VERSION = "0.1.32";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -2329,6 +2329,7 @@
     video.removeAttribute("src");
     video.load();
 
+    let emeDirectState = null;
     try {
       const chosen = quality || playback.quality || "best";
       const playQuery=new URLSearchParams({quality:chosen});
@@ -2363,27 +2364,60 @@
       }
       video.onerror = () => {
         const code = video.error ? video.error.code : 0;
-        debugWrite("error","player.media.error",mediaElementDiagnostics(video));
-        status.textContent = info.protected&&playbackSettings.mediaMode==="eme-direct"
-          ? "路线 A 的原生 EME 直连播放失败（媒体错误 "+code+"）。请检查浏览器 EME/CENC 支持和上游直连；没有自动回退。"
-          : "浏览器无法播放此视频（媒体错误 " + code + "）。可尝试切换画质或使用其他浏览器。";
+        const details = mediaElementDiagnostics(video);
+        debugWrite("error","player.media.error",details);
+        if(info.protected&&playbackSettings.mediaMode==="eme-direct"){
+          const directState=emeDirectState;
+          debugWrite("error","playback.cenc.eme-direct.media-open-failed",{
+            episodeNumber,mediaHost:directState?directState.mediaHost:"",
+            crossOrigin:String(video.crossOrigin||"none"),canPlayMp4:String(video.canPlayType("video/mp4")||""),
+            encryptedEventSeen:!!(directState&&directState.encryptedEventSeen),initDataBytes:directState?directState.initDataBytes:0,
+            loadedMetadataSeen:!!(directState&&directState.loadedMetadataSeen),...details
+          });
+          if(code===4&&directState&&!directState.corsProbeStarted){
+            directState.corsProbeStarted=true;
+            import("/assets/clear-key.js?v="+APP_VERSION).then(module=>module.probeDirectMediaCors(directState.mediaURL,{timeoutMs:3500})).then(probe=>{
+              debugWrite(probe.corsAccessible?"info":"error","playback.cenc.eme-direct.cors-probe",{episodeNumber,mediaHost:directState.mediaHost,...probe});
+            }).catch(error=>{
+              debugWrite("warn","playback.cenc.eme-direct.cors-probe.failed",{episodeNumber,mediaHost:directState.mediaHost,errorName:String(error&&error.name||"Error")});
+            });
+          }
+          status.textContent=code===4?"路线 A 无法打开上游媒体。正在诊断跨域 Range 访问；请查看 DEBUG 的 eme-direct.cors-probe。":"路线 A 的原生 EME 直连播放失败（媒体错误 "+code+"）。请查看 DEBUG；没有自动回退。";
+        }else status.textContent="浏览器无法播放此视频（媒体错误 "+code+"）。可尝试切换画质或使用其他浏览器。";
       };
       video.addEventListener("loadedmetadata", () => {
         removeBrowserPreload(episode.id);
         syncBrowserPreloads(index);
+        if(emeDirectState){
+          emeDirectState.loadedMetadataSeen=true;
+          debugWrite("info","playback.cenc.eme-direct.media-opened",{episodeNumber,mediaHost:emeDirectState.mediaHost,...mediaElementDiagnostics(video)});
+        }
       }, {once:true});
       video.preload="auto";
       if(info.protected&&playbackSettings.mediaMode==="eme-direct"){
         const mediaURL=new URL(info.src,window.location.origin);
         if(mediaURL.protocol!=="https:"||mediaURL.origin===window.location.origin||mediaURL.username||mediaURL.password)
           throw new Error("路线 A 返回的媒体地址不是有效的 HTTPS 上游地址。");
+        emeDirectState={episodeNumber,mediaURL:mediaURL.href,mediaHost:mediaURL.hostname,encryptedEventSeen:false,initDataBytes:0,loadedMetadataSeen:false,corsProbeStarted:false};
         debugWrite("info","playback.cenc.eme-direct.start",{episodeNumber,mediaHost:mediaURL.hostname,contentKeyPresent:!!clearKeyHex,mediaBodyVia:"browser-to-upstream",cfMediaProxy:false});
         const clearKeyModule=await import("/assets/clear-key.js?v="+APP_VERSION);
         if(requestID!==playback.requestId)return;
-        const cleanup=await clearKeyModule.startClearKeyPlayback(video,{stream:{url:mediaURL.href},keyHex:clearKeyHex,playOnStart:false});
+        const cleanup=await clearKeyModule.startClearKeyPlayback(video,{
+          stream:{url:mediaURL.href},keyHex:clearKeyHex,playOnStart:false,
+          onDiagnostic:event=>{
+            if(event.type==="encrypted"){
+              emeDirectState.encryptedEventSeen=true;emeDirectState.initDataBytes=event.initDataBytes;
+              debugWrite("info","playback.cenc.eme-direct.encrypted",{episodeNumber,mediaHost:mediaURL.hostname,initDataType:event.initDataType,initDataBytes:event.initDataBytes});
+            }else if(event.type==="license-error"){
+              debugWrite("error","playback.cenc.eme-direct.license-error",{episodeNumber,errorName:event.errorName});
+            }
+          }
+        });
         if(requestID!==playback.requestId){await cleanup();return;}
         clearKeyPlaybackDisposer=cleanup;
-        debugWrite("info","playback.cenc.eme-direct.ready",{episodeNumber,mediaHost:mediaURL.hostname,mode:"native-eme-clearkey",mediaBodyVia:"browser-to-upstream",cfMediaProxy:false});
+        debugWrite("info","playback.cenc.eme-direct.configured",{episodeNumber,mediaHost:mediaURL.hostname,
+          mode:"native-eme-clearkey",mediaBodyVia:"browser-to-upstream",cfMediaProxy:false,
+          note:"Media playback is not confirmed until media-opened fires."});
       }else{video.src=info.src;video.load();}
       video.playbackRate = playback.speed || 1;
       try {
