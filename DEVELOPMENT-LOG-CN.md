@@ -1,5 +1,13 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — 补齐 tenc constant-IV 保护条件
+
+- 再次核对 tenc 条件字段：仅当 default_isProtected 为 1 且 default_Per_Sample_IV_Size 为 0 时，才读取 default_constant_IV_Size。
+- 新增受保护 constant-IV 与未保护样本的回归夹具，并为点号分隔和 constant-IV 条件增加静态回归门禁。
+- 以本次提交最新 CI 为准；此前的 Linux build/smoke 通过不替代新提交的全套回归测试。
+
+
+
 ## 2026-11-30 — v0.1.37 真机前源码精审修复
 
 - 修正 assets/cenc-probe.js 与 public/assets/cenc-probe.js 的 tenc 字段偏移；修正 HEVC constraint flags 的点号分隔，并补充正确 tenc 夹具与多字节约束回归测试。

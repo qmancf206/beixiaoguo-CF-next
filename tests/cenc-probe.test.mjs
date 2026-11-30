@@ -18,12 +18,12 @@ function join(...chunks) {
 function u32(value) { return new Uint8Array([value >>> 24, value >>> 16, value >>> 8, value]); }
 function ascii(value) { return new TextEncoder().encode(value); }
 function fullBox(type, body) { return box(type, join(new Uint8Array([0, 0, 0, 0]), body)); }
-function fixtureMoov(withPssh = true, constraints = [0xB0, 0, 0, 0, 0, 0]) {
+function fixtureMoov(withPssh = true, constraints = [0xB0, 0, 0, 0, 0, 0], tencFields = [0, 0, 1, 8], constantIvTail = []) {
   const record = new Uint8Array(23);
   record[0] = 1; record[1] = 1; record[2] = 0x60; record.set(constraints, 6);
   record[12] = 93; record[17] = 2; record[18] = 2;
   const hvcC = box("hvcC", record);
-  const tenc = fullBox("tenc", join(new Uint8Array([0, 0, 1, 8]), new Uint8Array(16).fill(0xab)));
+  const tenc = fullBox("tenc", join(new Uint8Array(tencFields), new Uint8Array(16).fill(0xab), new Uint8Array(constantIvTail)));
   const sinf = box("sinf", join(
     box("frma", ascii("hvc1")),
     fullBox("schm", join(ascii("cenc"), u32(0x00010000))),
@@ -84,6 +84,18 @@ test("tenc parser reads protected flag and per-sample IV size after both reserve
   assert.equal(result.tencValid, true);
   assert.equal(result.defaultIsProtected, 1);
   assert.equal(result.defaultPerSampleIvSize, 8);
+});
+
+test("constant IV size is read only for protected samples with per-sample IV size zero", () => {
+  const protectedConstantIv = parseIsoBmffInitializationMetadata(fixtureMoov(true, undefined, [0, 0, 1, 0], [8, 0, 0, 0, 0, 0, 0, 0, 0]));
+  assert.equal(protectedConstantIv.defaultIsProtected, 1);
+  assert.equal(protectedConstantIv.defaultPerSampleIvSize, 0);
+  assert.equal(protectedConstantIv.constantIvSize, 8);
+
+  const unprotected = parseIsoBmffInitializationMetadata(fixtureMoov(true, undefined, [0, 0, 0, 0], [8]));
+  assert.equal(unprotected.defaultIsProtected, 0);
+  assert.equal(unprotected.defaultPerSampleIvSize, 0);
+  assert.equal(unprotected.constantIvSize, null);
 });
 
 test("bounded Range probe locates moov after mdat exceeds the 64 KiB prefix", async () => {

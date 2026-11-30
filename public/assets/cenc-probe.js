@@ -67,7 +67,7 @@ function tencSummary(b, box) {
   const p = box.start + box.header + 4;
   if (p + 20 > box.end) return { tencPresent: true, tencValid: false, defaultIsProtected: null, defaultPerSampleIvSize: null, constantIvSize: null };
   const protectedFlag = b[p + 2], iv = b[p + 3];
-  return { tencPresent: true, tencValid: protectedFlag <= 1 && [0, 8, 16].includes(iv), defaultIsProtected: protectedFlag, defaultPerSampleIvSize: iv, constantIvSize: iv === 0 && p + 21 <= box.end ? b[p + 20] : null };
+  return { tencPresent: true, tencValid: protectedFlag <= 1 && [0, 8, 16].includes(iv), defaultIsProtected: protectedFlag, defaultPerSampleIvSize: iv, constantIvSize: protectedFlag === 1 && iv === 0 && p + 21 <= box.end ? b[p + 20] : null };
 }
 function descriptorLen(b, p, end) {
   let size = 0;

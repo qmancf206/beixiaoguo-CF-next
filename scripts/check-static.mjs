@@ -74,6 +74,10 @@ if (clearKey.includes('await runStage("initial-play"') ||
     !worker.includes("key[_-]?hex")) {
   throw new Error("ClearKey playback must not await play() before returning cleanup; EME state and secret-safe nested DEBUG must remain observable.");
 }
+if (!cencProbe.includes("protectedFlag === 1 && iv === 0") ||
+    !cencProbe.includes('join(".")')) {
+  throw new Error("CENC metadata parsing must enforce the protected constant-IV rule and dot-separated HEVC constraints.");
+}
 if (!worker.includes("normalizePlaybackMediaMode") ||
     !worker.includes("buildEmeDirectPlaybackInfo") ||
     !worker.includes("EME_DIRECT_NO_STORE_HEADERS") ||
