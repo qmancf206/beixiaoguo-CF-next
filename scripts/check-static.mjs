@@ -11,7 +11,7 @@ const required = [
   "scripts/build-direct-client.mjs", "scripts/smoke-openhongguo-wasm.mjs",
   "cmd/openhongguo-wasm/main.go", "cmd/openhongguo-wasm/main_stub.go",
   "public/assets/icon-192.png", "public/assets/icon-512.png",
-  "public/manifest.webmanifest", "public/_routes.json", "functions/api/v1/[[path]].js", "functions/playback-prefetch-options.js", "tests/playback-prefetch-options.test.mjs", "functions/media-source-diagnostic.js", "assets/cenc-probe.js", "public/assets/cenc-probe.js", "tests/cenc-probe.test.mjs", "functions/image-proxy-options.js", "functions/openhongguo-runtime.js", "scripts/patch-openhongguo.mjs", "scripts/build-openhongguo.mjs", "scripts/copy-heic-to.mjs", "scripts/test-image-client-fallback.mjs", "public/assets/vendor/heic-to.js", "public/assets/vendor/heic-to-LICENSE.txt", "wrangler.jsonc", "wrangler.worker.jsonc", "worker.js", "scripts/smoke-worker-runtime.mjs", "scripts/test-media-session.mjs", "scripts/test-cenc-wasm-equivalence.mjs", "scripts/test-media-source-diagnostic.mjs", "scripts/test-image-proxy.mjs", "functions/cenc-runtime.js", "functions/media-session.js", "edge-cenc/go.mod", "edge-cenc/cenc/layout.go", "edge-cenc/cenc/layout_test.go", "edge-cenc/wasm/main.go", "VERSION"
+  "public/manifest.webmanifest", "public/_routes.json", "public/_headers", "functions/api/v1/[[path]].js", "functions/playback-prefetch-options.js", "tests/playback-prefetch-options.test.mjs", "functions/media-source-diagnostic.js", "assets/cenc-probe.js", "public/assets/cenc-probe.js", "tests/cenc-probe.test.mjs", "functions/image-proxy-options.js", "functions/openhongguo-runtime.js", "scripts/patch-openhongguo.mjs", "scripts/build-openhongguo.mjs", "scripts/copy-heic-to.mjs", "scripts/test-image-client-fallback.mjs", "public/assets/vendor/heic-to.js", "public/assets/vendor/heic-to-LICENSE.txt", "wrangler.jsonc", "wrangler.worker.jsonc", "worker.js", "scripts/smoke-worker-runtime.mjs", "scripts/test-media-session.mjs", "scripts/test-cenc-wasm-equivalence.mjs", "scripts/test-media-source-diagnostic.mjs", "scripts/test-image-proxy.mjs", "functions/cenc-runtime.js", "functions/media-session.js", "edge-cenc/go.mod", "edge-cenc/cenc/layout.go", "edge-cenc/cenc/layout_test.go", "edge-cenc/wasm/main.go", "VERSION"
 ];
 required.push("functions/cenc-context-registry.js","functions/decrypted-media-stream.js","tests/cenc-context-registry.test.mjs","tests/decrypted-media-stream.test.mjs");
 for (const file of required) await access(file);
@@ -22,7 +22,11 @@ const js = await readFile("public/assets/app.js", "utf8");
 const styles = await readFile("public/assets/app.css", "utf8");
 if (js.includes("按需 Range 解密尚未迁移到边缘函数") || js.includes("受保护的 CENC 流暂不可播放")) throw new Error("播放器仍包含过时的 CENC 未迁移／不可播放提示。");
 const referrerMeta = '<meta name="referrer" content="no-referrer">';
-if (!html.includes(referrerMeta) || html.indexOf(referrerMeta) > html.indexOf('<link rel="stylesheet"')) throw new Error("Homepage must set its no-referrer document policy before subresources load.");
+const staticHeaders = await readFile("public/_headers", "utf8");
+if (!html.includes(referrerMeta) || html.indexOf(referrerMeta) > html.indexOf('<link rel="stylesheet"') ||
+    !staticHeaders.includes("Referrer-Policy: no-referrer") || staticHeaders.includes("Referrer-Policy: strict-origin-when-cross-origin")) {
+  throw new Error("Route A must suppress Referer at both the document and static response-header layers.");
+}
 if (!js.includes("当前后端返回了受保护标记，但没有返回媒体地址")) throw new Error("播放器必须为缺少边缘媒体地址的旧后端提供明确部署诊断。");
 if (!js.includes("player.media.error") || !js.includes("player.media.stalled") || !js.includes("mediaElementDiagnostics(video)")) throw new Error("Browser media-state diagnostics are missing.");
 if (!js.includes("PLAYBACK_SETTINGS_STORAGE_KEY") || !js.includes("normalizePlaybackSettings") ||
