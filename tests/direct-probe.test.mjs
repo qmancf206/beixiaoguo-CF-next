@@ -28,10 +28,10 @@ test("probe page exposes manual API, media range and browser-capability actions"
   assert.ok(js.includes("await runCencRuntimeProbe()"));
   assert.ok(js.includes("batchRun: last.batchRun"));
   assert.ok(js.includes('$("run-api").addEventListener("click", () => { if (!isBatchRunning) void runApiProbe(); }'));
-  assert.ok(js.includes('$("run-media").addEventListener("click", runMediaProbe)'));
+  assert.ok(js.includes('$("run-media").addEventListener("click", () => { if (!isBatchRunning) void runMediaProbe(); })'));
   assert.ok(js.includes('$("clear-media-results").addEventListener("click"'));
-  assert.ok(js.includes('$("run-capabilities").addEventListener("click", runCapabilityProbe)'));
-  assert.ok(js.includes('$("run-cenc-runtime").addEventListener("click", runCencRuntimeProbe)'));
+  assert.ok(js.includes('$("run-capabilities").addEventListener("click", () => { if (!isBatchRunning) void runCapabilityProbe(); })'));
+  assert.ok(js.includes('$("run-cenc-runtime").addEventListener("click", () => { if (!isBatchRunning) void runCencRuntimeProbe(); })'));
   assert.ok(cencRuntime.includes("WebAssembly.instantiate"));
   assert.ok(cencRuntime.includes("registerCencRangeFetcher"));
   assert.doesNotMatch(js, /addEventListener\(["'](?:load|DOMContentLoaded)["']/);
