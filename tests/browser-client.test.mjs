@@ -42,7 +42,10 @@ test("direct-media CORS probe checks one-byte Range in CORS mode and cancels the
   assert.equal(JSON.stringify(probe).includes("signature"),false);assert.equal(receivedOptions.signal.aborted,true);assert.equal(canceled,true);
   const forbidden=await probeDirectMediaCors("https://media.example.test/video.mp4",{fetchImpl:async()=>({status:403,type:"cors",url:"https://edge-cdn.example.test/error.mp4?signature=secret",headers:{get:name=>name==="content-type"?"video/mp4":null},body:{cancel:async()=>{}}})});
   assert.equal(forbidden.corsAccessible,true);assert.equal(forbidden.httpStatus,403);assert.equal(forbidden.httpFailureClass,"upstream-forbidden");assert.equal(forbidden.responseHost,"edge-cdn.example.test");assert.equal(forbidden.rangeHonored,false);assert.equal(JSON.stringify(forbidden).includes("signature"),false);
-  assert.match(clearKeySource,/video[.]referrerPolicy = "no-referrer"/);
+  assert.match(mainHTML,/<meta name="referrer" content="no-referrer">/);
+  assert.ok(mainHTML.indexOf('<meta name="referrer" content="no-referrer">') < mainHTML.indexOf('<link rel="stylesheet"'));
+  assert.doesNotMatch(clearKeySource,/video[.]referrerPolicy/);
+  assert.match(mainApp,/referrerPolicy:"document-no-referrer"/);
   assert.match(clearKeySource,/requestMediaKeySystemAccess/);assert.match(clearKeySource,/buildClearKeyConfiguration/);assert.match(clearKeySource,/summarizeCodecSupport/);assert.match(clearKeySource,/videoCapabilities/);assert.match(clearKeySource,/createMediaKeys/);assert.match(clearKeySource,/setMediaKeys/);
   assert.match(mainApp,/playback[.]cenc[.]eme-direct[.]init-stage/);assert.match(mainApp,/playback[.]cenc[.]eme-direct[.]initialization-failed/);assert.match(mainApp,/playback[.]cenc[.]eme-direct[.]codec-support/);
   const failed=await probeDirectMediaCors("https://media.example.test/video.mp4",{fetchImpl:async()=>{throw new TypeError("Failed to fetch");}});

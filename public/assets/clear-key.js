@@ -208,7 +208,6 @@ export async function startClearKeyPlayback(video, options) {
   try{
     if(!video||!stream||!stream.url)throw new TypeError("播放元素或媒体地址缺失。");
     video.crossOrigin = "anonymous";
-    video.referrerPolicy = "no-referrer";
     if(typeof navigator==="undefined"||typeof navigator.requestMediaKeySystemAccess!=="function"){stage="check-eme-support";throw new Error("当前浏览器不支持 EME，无法播放受保护的视频。");}
     let metadata = null;
     try{metadata=await runStage("probe-initialization-metadata",()=>probeDirectMediaMetadata(stream.url,{timeoutMs:2500,maxMoovBytes:2*1024*1024}));}

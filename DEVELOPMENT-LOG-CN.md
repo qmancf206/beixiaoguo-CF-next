@@ -1,5 +1,12 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-12-01 — v0.1.39：修复 Edge 路线 A 原生媒体 Referer ACL
+
+- 用户提供 Edge 158 Network：原生 `<video>` Range GET 被上游 Tengine 以 HTTP 403 拒绝，正文为 `denied by Referer ACL`；请求实际发送测试站页面 Referer。`media-internals` 显示 ClearKey CDM 已附加，但这不等于媒体已打开或已解密。
+- 对照客户端源码发现：JS Range 探测正确使用 Fetch `referrerPolicy: "no-referrer"`；此前将 `video.referrerPolicy = "no-referrer"` 写到 HTMLVideoElement 上不具备标准请求控制效果。
+- 主页最早期添加 `<meta name="referrer" content="no-referrer">`，让原生媒体请求继承文档级策略。删除无效 expando，诊断日志明确记录文档策略；新增静态门禁和客户端测试，并升级应用/资源缓存版本到 0.1.39。
+- 不修改上游请求伪造头、不新增 Worker 代理、不改变默认兼容模式；未部署测试站或生产环境。Edge 必须在测试站更新后实测 Referer 消失及媒体响应状态，才算修复验收。Firefox 暂缓。
+
 ## 2026-11-30 — CENC 并发布局租约、singleflight 与流取消释放
 
 - 复核确认旧 8 项 WASM LRU 会无视仍在播放的活动流淘汰布局；同 token 冷初始化也未复用进行中的解析。

@@ -21,6 +21,8 @@ const html = await readFile("public/index.html", "utf8");
 const js = await readFile("public/assets/app.js", "utf8");
 const styles = await readFile("public/assets/app.css", "utf8");
 if (js.includes("按需 Range 解密尚未迁移到边缘函数") || js.includes("受保护的 CENC 流暂不可播放")) throw new Error("播放器仍包含过时的 CENC 未迁移／不可播放提示。");
+const referrerMeta = '<meta name="referrer" content="no-referrer">';
+if (!html.includes(referrerMeta) || html.indexOf(referrerMeta) > html.indexOf('<link rel="stylesheet"')) throw new Error("Homepage must set its no-referrer document policy before subresources load.");
 if (!js.includes("当前后端返回了受保护标记，但没有返回媒体地址")) throw new Error("播放器必须为缺少边缘媒体地址的旧后端提供明确部署诊断。");
 if (!js.includes("player.media.error") || !js.includes("player.media.stalled") || !js.includes("mediaElementDiagnostics(video)")) throw new Error("Browser media-state diagnostics are missing.");
 if (!js.includes("PLAYBACK_SETTINGS_STORAGE_KEY") || !js.includes("normalizePlaybackSettings") ||
@@ -48,7 +50,7 @@ if (cencProbe !== publicCencProbe ||
     !cencProbe.includes("runClearKeyEmeMatrix")) {
   throw new Error("Bounded CENC metadata/EME diagnostics must be published identically and expose the expected probes.");
 }
-if (clearKey !== publicClearKey ||
+if (clearKey.includes("video.referrerPolicy") || !clearKey.includes('referrerPolicy:"no-referrer"') || clearKey !== publicClearKey ||
     !clearKey.includes("buildClearKeyConfiguration") ||
     !clearKey.includes("summarizeCodecSupport") ||
     !clearKey.includes("codecCapabilityBasis") ||

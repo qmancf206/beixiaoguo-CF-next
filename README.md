@@ -2,11 +2,12 @@
 
 贝小果 Next（xiaobei206/beixiaoguo-CF-next）是从既有贝小果 CF 应用中分离出来的匿名浏览器客户端实验线。它保留完整的发现、搜索、短剧详情、分集、收藏/历史、播放设置与 DEBUG，重点比较不同程度的浏览器直连，同时保留现有 CF 兼容播放作为基线。它不是生产仓库，也不是单纯的 CORS 检测页。
 
-## 当前版本与判断（v0.1.37）
+## 当前版本与判断（v0.1.39，2026-12-01）
 
-- 本轮在 v0.1.36 实测基线之上补齐了路线 A 的有界完整 moov 读取、hvcC/RFC 6381 与 CENC 元数据摘要、独立 EME A1–A7 能力矩阵和 18 秒原生媒体打开快照。
-- 元数据探测仅使用浏览器 CORS Range，前缀最多 64 KiB、完整 moov 上限 2 MiB，不下载整集、不落盘；诊断不记录完整 URL、Key 或 KID。不同分集的 moov 不跨集缓存。
-- 已加入 Node 回归夹具，覆盖真实 codec 字符串、尾部 moov、HTTP Range 被忽略和 EME 配置隔离。CI 自动化通过不等于 Firefox/Edge 的真实 CENC 视频已经出画；路线 B 的 MSE/fMP4 管线仍未实现/验收。
+- 本轮优先修复 Edge 158 的路线 A 原生媒体请求：Network 已确认上游 Tengine 返回 403 `denied by Referer ACL`，浏览器原生 video 请求携带了测试站 Referer。
+- 同一轮 DEBUG 中的 JavaScript Range 探测使用 Fetch `referrerPolicy: "no-referrer"` 并曾成功得到 206；源码复核发现给 `<video>` 设置 `video.referrerPolicy` 只是无效 expando，并非标准媒体请求策略。
+- v0.1.39 改为在主页最早期设置文档级 `<meta name="referrer" content="no-referrer">`，让原生媒体子资源请求与 Range 探测采用一致的无 Referer 策略；不伪造 Referer、不引入媒体代理、不改变默认兼容模式。此修复仍须在独立测试 Pages 更新后由 Edge 158 实测确认。
+- Edge 的 `org.w3.clearkey` CDM 已附加（`kIsCdmAttached=true`），但此前 403 发生在媒体打开阶段，尚不能证明许可证更新、解密或视频播放成功。Firefox 161 的 EME `NotSupportedError` 暂缓处理，先完成 Edge 验收。
 - 生产参考仓库、正式 Pages/DNS/Worker routes 与用户流量保持不变。
 ## 当前播放架构
 

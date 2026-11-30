@@ -21,7 +21,7 @@
   let clearKeyPlaybackDisposer = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.38";
+  const APP_VERSION = "0.1.39";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -2388,7 +2388,7 @@
           const directState=emeDirectState;
           debugWrite("error","playback.cenc.eme-direct.media-open-failed",{
             episodeNumber,mediaHost:directState?directState.mediaHost:"",
-            crossOrigin:String(video.crossOrigin||"none"),referrerPolicy:String(video.referrerPolicy||""),canPlayMp4:String(video.canPlayType("video/mp4")||""),
+            crossOrigin:String(video.crossOrigin||"none"),referrerPolicy:"document-no-referrer",canPlayMp4:String(video.canPlayType("video/mp4")||""),
              codecCapabilityBasis:directState&&directState.codecSupport?directState.codecSupport.capabilityBasis:"",
              videoCanPlayType:directState&&directState.codecSupport?directState.codecSupport.videoCanPlayType:"",
              audioCanPlayType:directState&&directState.codecSupport?directState.codecSupport.audioCanPlayType:"",
@@ -2421,11 +2421,11 @@
       video.preload="auto";
       if(info.protected&&playbackSettings.mediaMode==="eme-direct"){
         const mediaURL=new URL(info.src,window.location.origin);
-        video.crossOrigin="anonymous";video.referrerPolicy="no-referrer";
+        video.crossOrigin="anonymous";
         if(mediaURL.protocol!=="https:"||mediaURL.origin===window.location.origin||mediaURL.username||mediaURL.password)
           throw new Error("路线 A 返回的媒体地址不是有效的 HTTPS 上游地址。");
         emeDirectState={episodeNumber,mediaURL:mediaURL.href,mediaHost:mediaURL.hostname,encryptedEventSeen:false,initDataBytes:0,loadedMetadataSeen:false,corsProbeStarted:false,codecSupport:null};
-        debugWrite("info","playback.cenc.eme-direct.start",{episodeNumber,mediaHost:mediaURL.hostname,codec:String(info.codec||""),contentKeyPresent:!!clearKeyHex,mediaBodyVia:"browser-to-upstream",cfMediaProxy:false,referrerPolicy:String(video.referrerPolicy||"")});
+        debugWrite("info","playback.cenc.eme-direct.start",{episodeNumber,mediaHost:mediaURL.hostname,codec:String(info.codec||""),contentKeyPresent:!!clearKeyHex,mediaBodyVia:"browser-to-upstream",cfMediaProxy:false,referrerPolicy:"document-no-referrer"});
         const clearKeyModule=await import("/assets/clear-key.js?v="+APP_VERSION);
         if(requestID!==playback.requestId)return;
         const cleanup=await clearKeyModule.startClearKeyPlayback(video,{

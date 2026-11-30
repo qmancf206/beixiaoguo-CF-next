@@ -2,6 +2,8 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <!-- Route A 原生 video 不支持逐元素 referrerpolicy；与 Fetch Range 探测统一抑制 Referer。 -->
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#111116">
   <meta name="description" content="贝小果 Lite：部署于 Cloudflare 的匿名短剧浏览客户端">
@@ -11,8 +13,8 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <title>贝小果 Lite · 短剧时间</title>
-  <link rel="stylesheet" href="/assets/app.css?v=0.1.38">
-  <script defer src="/assets/app.js?v=0.1.38"></script>
+  <link rel="stylesheet" href="/assets/app.css?v=0.1.39">
+  <script defer src="/assets/app.js?v=0.1.39"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -78,7 +80,7 @@
     </main>
 
     <footer class="footer">
-      <span>贝小果 <b>0.1.38</b></span>
+      <span>贝小果 <b>0.1.39</b></span>
       <span>通过 Cloudflare 边缘网络提供服务 · 收藏与会话标识保存在当前浏览器</span>
     </footer>
   </div>

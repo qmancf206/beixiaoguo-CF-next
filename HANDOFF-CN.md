@@ -1,5 +1,30 @@
 # 贝小果 Next 当前交接状态
 
+## 当前阶段：v0.1.39 — Route A Edge Referer ACL 修复（待真实复测）
+
+### 已确认的 Edge 证据
+- Edge 158 的原生 `<video>` GET 请求返回 HTTP 403；上游 Tengine 正文明确为 `denied by Referer ACL`。请求头有 `Referer: https://beixiaoguo-cf-next-test.pages.dev/`、`Origin` 为测试站 origin、`Range: bytes=0-`、`Sec-Fetch-Dest: video`、`Sec-Fetch-Mode: cors`。
+- `edge://media-internals` 显示 `org.w3.clearkey` 且 `kIsCdmAttached=true`，只证明 CDM 已附加，不证明 initData、license、key status、解密或播放成功。
+- 同轮路线 A 的 JS Range 探测明确使用 Fetch `referrerPolicy: "no-referrer"`，此前返回 206。用户不再需要寻找或重新导出该请求；这条历史诊断结果已足够指导本次低风险修复。
+
+### v0.1.39 改动
+- 根因校正：`HTMLVideoElement` 没有标准的 `referrerPolicy` 内容属性；给 `video.referrerPolicy = "no-referrer"` 只是 expando，不能控制原生媒体请求。Edge Network 已实证它仍发送页面 Referer。
+- `public/index.html` 在任何样式/脚本之前加入文档级 `<meta name="referrer" content="no-referrer">`。原生 video 请求现在继承文档策略，与已经可读的 Fetch Range 探测保持一致；`Origin` 仍按 CORS 规则发送。
+- 移除无效 video expando；DEBUG 改为记录 `document-no-referrer`；静态检查与浏览器客户端回归测试防止策略退化；同步缓存版本与项目版本至 0.1.39。
+- 不修改默认兼容模式、CENC WASM、媒体代理、生产仓库或正式部署。只提交开发仓库 main；CI 结果以本次 commit 的 Actions 检查为准。
+
+### 下一步（只测 Edge）
+1. 等独立测试 Pages 部署到 v0.1.39 后，用 Edge 158 播放同一集一次。
+2. 首先只看原生媒体 Network 请求：期望不再出现 `Referer`，且不再得到 `denied by Referer ACL`。如果返回 206/200，再看是否出现 `encrypted`、`loadedmetadata`、`playing` 和 key status。
+3. 如果 Referer 已消失但仍 403，下一步核对 CDN 是否拒绝无 Referer 或是否要求其他准入条件；不要先改 Worker 伪造头。
+4. Firefox 161 暂缓，待 Edge 媒体请求链打通后再回来处理 EME `NotSupportedError`。
+
+### 发布边界
+- 本次只更新 `xiaobei206/beixiaoguo-CF-next` 开发仓库。没有触发 Pages 部署，没有修改 `xiaobei206/beixiaoguo-CF` 生产仓库、正式域名、DNS、Pages/Worker routes、Secrets 或用户流量。
+- CI 自动化通过不等于 Edge 真机播放通过；测试站部署和 Edge 复测仍是验收门槛。
+
+---
+
 ## 当前阶段：v0.1.38 — CENC 并发缓存与流租约修复
 
 ### 当前代码与 CI 证据（2026-11-30）
