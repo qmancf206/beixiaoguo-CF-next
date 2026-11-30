@@ -1,5 +1,14 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.1.33：追查路线 A 的上游 HTTP 403
+
+- 用户已在测试站真实运行 v0.1.32。第 3–6 集均取得播放模型和 ClearKey，但随后媒体 error code 4、没有 EME `encrypted` 或 metadata；单字节 Range 探测每次都可被 CORS 读取，却返回 HTTP 403、`Content-Type: video/mp4`、Range 未返回 206。
+- 这个结果指向上游拒绝浏览器媒体请求，而不是“浏览器无法读取 CORS 响应”。403 的触发条件尚未确定；Referer/请求上下文是待验证假设，不是已证实根因。
+- v0.1.33 对原生视频元素与单字节 Range Fetch 探测显式应用 `referrerPolicy=no-referrer`；probe 增加仅含最终主机名的 `responseHost` 和 `httpFailureClass`，用于判定是否仍收到 403，同时不输出签名 URL/查询参数。DEBUG 现在将 403 作为错误级别显示。
+- 单元测试新增 no-referrer 请求选项、403 分类、最终 Host 只记 hostname、不泄漏 URL/query 的检查。版本与缓存 query 同步到 0.1.33。
+- v0.1.32 的 GitHub Actions Run #57 全绿，但它不能代表 v0.1.33 CI；当前补丁提交的 CI 与独立测试站部署仍需确认。未触碰生产仓库、生产 Pages、DNS 或 Worker route。
+- 下一步：确认 v0.1.33 CI/测试站版本后同集复测路线 A；如仍 403，对照默认 CF Range 解密模式是否能从相同源读取媒体。若只有 CF 路径成功，先记录路线 A 的上游请求限制，不提前把路线 B 当作已经能绕过它。
+
 ## 2026-11-30 — v0.1.32：增加 EME 直连媒体失败后的 CORS/Range 诊断
 
 - 用户提供 Firefox 161 / Windows 实测：混合 API 与多集预解析全部成功，路线 A 获得上游媒体 host `v3-reading-video.qznovelvod.com` 和有效密钥；HTMLMediaElement 随后报 code 4 / `Failed to open media`。此前日志没有 `encrypted` initData 事件，因此问题发生在媒体打开或 EME initData 暴露阶段，CORS 是重点排查项但还不是已证实根因。

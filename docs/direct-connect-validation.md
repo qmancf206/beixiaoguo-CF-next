@@ -1,6 +1,6 @@
 # 客户端直连分级验证计划与结果表
 
-## 当前结论（v0.1.32）
+## 当前结论（v0.1.33）
 
 Next 保留完整全直连实验，并在混合模式内新增可选路线 A。主页 DEBUG 仍可进入 `/direct.html`，全直连页 DEBUG 仍可返回主页；三条路径相互独立，不做静默回退。
 
@@ -16,6 +16,8 @@ Next 保留完整全直连实验，并在混合模式内新增可选路线 A。�
 
 v0.1.32 对 code 4 增加 `playback.cenc.eme-direct.cors-probe`：用 `Range: bytes=0-0` 的 CORS GET，只等到响应头就 abort/cancel。若探测返回 `corsAccessible=false`，这可能是 CORS 或网络错误，仍须结合浏览器 Network 面板判定；若为 true，需继续看状态码、Range 是否返回 206、Content-Type 与 EME initData 阶段。
 
+2026-11-30 的 v0.1.32 实测已返回 `corsAccessible=true`，但 HTTP 状态为 403、Content-Type 为 `video/mp4`、Range 没有返回 206；第 3–6 集重复得到相同模式。说明 CORS 探测响应可读，实际请求被上游拒绝，不能再把它描述为纯 CORS 失败。v0.1.33 尝试对 HTMLMediaElement 和 probe 统一设置 `referrerPolicy=no-referrer`，并只记录最终响应 host（不含 URL/path/query）、HTTP 错误分类。该假设仍需真实测试。
+
 用户在 v0.0.6 点击“加载推荐”后见到：
 
 openhongguo: transport failure: https://log5-applog-lq.fqnovel.com/service/2/device_register/
@@ -24,7 +26,8 @@ openhongguo: transport failure: https://log5-applog-lq.fqnovel.com/service/2/dev
 
 ## v0.1.32 自动化验证状态
 
-GitHub Actions [Run #57](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46393712263) 在代码/测试提交 `64feb521ccbbc9c3ba03e41d9f7df6ad835860d5` 上全部通过：Windows npm test、静态检查、Pages Functions / Workers 构建和运行时 smoke。该结果只覆盖自动化验证；用户在 v0.1.31 的真实媒体失败仍需用加载了 v0.1.32 的独立测试站重新验证。
+- v0.1.32 的 GitHub Actions [Run #57](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46393712263) 全部通过：Windows npm test、静态检查、Pages Functions / Workers 构建和运行时 smoke；这些结果不覆盖真实上游播放。
+- v0.1.33 的 no-referrer 诊断补丁当前 CI 状态待核验，测试站是否已部署仍待确认。
 
 ## 混合模式路线 A 验证流程
 

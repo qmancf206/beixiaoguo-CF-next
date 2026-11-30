@@ -34,11 +34,17 @@ export async function probeDirectMediaCors(mediaURL, options = {}) {
   try {
     timer = setTimeout(() => controller.abort(),timeoutMs);
     const response = await fetchImpl(target.href,{
-      method:"GET",mode:"cors",credentials:"omit",cache:"no-store",
+      method:"GET",mode:"cors",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",
       headers:{Range:"bytes=0-0"},signal:controller.signal
     });
+    let responseHost = target.hostname;
+    try { responseHost = new URL(response.url || target.href).hostname; } catch {}
+    const httpFailureClass = response.status === 403 ? "upstream-forbidden"
+      : response.status >= 400 ? "upstream-http-error"
+      : response.status >= 200 && response.status < 300 ? "http-ok" : "unexpected-http-status";
     const result = {
-      corsAccessible:true,httpStatus:response.status,responseType:String(response.type||""),
+      corsAccessible:true,httpStatus:response.status,httpFailureClass,responseHost,
+      referrerPolicy:"no-referrer",responseType:String(response.type||""),
       contentType:response.headers&&response.headers.get?String(response.headers.get("content-type")||""):"",
       rangeHonored:response.status===206
     };
@@ -98,6 +104,7 @@ export async function startClearKeyPlayback(video, options) {
   };
   video.addEventListener("encrypted", onEncrypted);
   video.crossOrigin = "anonymous";
+  video.referrerPolicy = "no-referrer";
   video.src = stream.url;
   video.load();
   if(options.playOnStart!==false)await video.play();

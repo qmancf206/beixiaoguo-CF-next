@@ -10,6 +10,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const mainHTML = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
 const mainApp = await readFile(new URL("../public/assets/app.js", import.meta.url), "utf8");
 const directHTML = await readFile(new URL("../public/direct.html", import.meta.url), "utf8");
+const clearKeySource = await readFile(new URL("../assets/clear-key.js", import.meta.url), "utf8");
 const directApp = await readFile(new URL("../assets/app.js", import.meta.url), "utf8");
 const directCSS = await readFile(new URL("../assets/client.css", import.meta.url), "utf8");
 const publicDirectApp = await readFile(new URL("../public/assets/direct-app.js", import.meta.url), "utf8");
@@ -29,13 +30,16 @@ test("direct-media CORS probe checks one-byte Range in CORS mode and cancels the
     timeoutMs:1000,
     fetchImpl:async (url,options)=>{
       receivedURL=url;receivedOptions=options;
-      return {status:206,type:"cors",headers:{get:name=>name==="content-type"?"video/mp4":null},body:{cancel:async()=>{}}};
+      return {status:206,type:"cors",url:"https://media.example.test/video.mp4?signature=must-not-be-logged",headers:{get:name=>name==="content-type"?"video/mp4":null},body:{cancel:async()=>{}}};
     }
   });
-  assert.equal(probe.corsAccessible,true);assert.equal(probe.httpStatus,206);assert.equal(probe.rangeHonored,true);
-  assert.equal(receivedOptions.mode,"cors");assert.equal(receivedOptions.credentials,"omit");
+  assert.equal(probe.corsAccessible,true);assert.equal(probe.httpStatus,206);assert.equal(probe.httpFailureClass,"http-ok");assert.equal(probe.responseHost,"media.example.test");assert.equal(probe.rangeHonored,true);
+  assert.equal(receivedOptions.mode,"cors");assert.equal(receivedOptions.credentials,"omit");assert.equal(receivedOptions.referrerPolicy,"no-referrer");
   assert.equal(receivedOptions.headers.Range,"bytes=0-0");assert.equal(receivedURL.includes("signature=must-not-be-logged"),true);
   assert.equal(JSON.stringify(probe).includes("signature"),false);assert.equal(receivedOptions.signal.aborted,true);
+  const forbidden=await probeDirectMediaCors("https://media.example.test/video.mp4",{fetchImpl:async()=>({status:403,type:"cors",url:"https://edge-cdn.example.test/error.mp4?signature=secret",headers:{get:name=>name==="content-type"?"video/mp4":null},body:{cancel:async()=>{}}})});
+  assert.equal(forbidden.corsAccessible,true);assert.equal(forbidden.httpStatus,403);assert.equal(forbidden.httpFailureClass,"upstream-forbidden");assert.equal(forbidden.responseHost,"edge-cdn.example.test");assert.equal(forbidden.rangeHonored,false);assert.equal(JSON.stringify(forbidden).includes("signature"),false);
+  assert.match(clearKeySource,/video[.]referrerPolicy = "no-referrer"/);
   const failed=await probeDirectMediaCors("https://media.example.test/video.mp4",{fetchImpl:async()=>{throw new TypeError("Failed to fetch");}});
   assert.equal(failed.corsAccessible,false);assert.equal(failed.failureClass,"cors-or-network-failure");
   assert.equal(JSON.stringify(failed).includes("Failed to fetch"),false);
@@ -53,7 +57,7 @@ test("playback settings are persisted per browser and wired to all three prefetc
   assert.match(mainHTML, /id="playback-settings-edge-count"/);
   assert.match(mainHTML, /id="playback-settings-media-warm"/);
   assert.match(mainHTML, /id="playback-settings-browser-count"/);
-  assert.match(mainApp, /const APP_VERSION = "0.1.32";/);
+  assert.match(mainApp, /const APP_VERSION = "0.1.33";/);
 });
 
 test("mixed playback exposes Route A while compatibility and full-direct remain independent", async () => {

@@ -21,7 +21,7 @@
   let clearKeyPlaybackDisposer = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.32";
+  const APP_VERSION = "0.1.33";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -2370,19 +2370,21 @@
           const directState=emeDirectState;
           debugWrite("error","playback.cenc.eme-direct.media-open-failed",{
             episodeNumber,mediaHost:directState?directState.mediaHost:"",
-            crossOrigin:String(video.crossOrigin||"none"),canPlayMp4:String(video.canPlayType("video/mp4")||""),
+            crossOrigin:String(video.crossOrigin||"none"),referrerPolicy:String(video.referrerPolicy||""),canPlayMp4:String(video.canPlayType("video/mp4")||""),
             encryptedEventSeen:!!(directState&&directState.encryptedEventSeen),initDataBytes:directState?directState.initDataBytes:0,
             loadedMetadataSeen:!!(directState&&directState.loadedMetadataSeen),...details
           });
           if(code===4&&directState&&!directState.corsProbeStarted){
             directState.corsProbeStarted=true;
             import("/assets/clear-key.js?v="+APP_VERSION).then(module=>module.probeDirectMediaCors(directState.mediaURL,{timeoutMs:3500})).then(probe=>{
-              debugWrite(probe.corsAccessible?"info":"error","playback.cenc.eme-direct.cors-probe",{episodeNumber,mediaHost:directState.mediaHost,...probe});
+              const probeLevel=!probe.corsAccessible?"error":probe.httpFailureClass==="upstream-forbidden"?"error":probe.httpFailureClass==="upstream-http-error"?"warn":"info";
+              debugWrite(probeLevel,"playback.cenc.eme-direct.cors-probe",{episodeNumber,mediaHost:directState.mediaHost,...probe});
+              if(probe.httpFailureClass==="upstream-forbidden")status.textContent="路线 A 的媒体请求收到上游 HTTP 403；探测响应可被跨域读取，但媒体访问遭拒。已尝试 no-referrer，请查看 responseHost 与 Network 请求详情。";
             }).catch(error=>{
               debugWrite("warn","playback.cenc.eme-direct.cors-probe.failed",{episodeNumber,mediaHost:directState.mediaHost,errorName:String(error&&error.name||"Error")});
             });
           }
-          status.textContent=code===4?"路线 A 无法打开上游媒体。正在诊断跨域 Range 访问；请查看 DEBUG 的 eme-direct.cors-probe。":"路线 A 的原生 EME 直连播放失败（媒体错误 "+code+"）。请查看 DEBUG；没有自动回退。";
+          status.textContent=code===4?"路线 A 无法打开上游媒体。正在检查 HTTP 状态、Range 与 CORS；请查看 DEBUG 的 eme-direct.cors-probe。":"路线 A 的原生 EME 直连播放失败（媒体错误 "+code+"）。请查看 DEBUG；没有自动回退。";
         }else status.textContent="浏览器无法播放此视频（媒体错误 "+code+"）。可尝试切换画质或使用其他浏览器。";
       };
       video.addEventListener("loadedmetadata", () => {
@@ -2399,7 +2401,7 @@
         if(mediaURL.protocol!=="https:"||mediaURL.origin===window.location.origin||mediaURL.username||mediaURL.password)
           throw new Error("路线 A 返回的媒体地址不是有效的 HTTPS 上游地址。");
         emeDirectState={episodeNumber,mediaURL:mediaURL.href,mediaHost:mediaURL.hostname,encryptedEventSeen:false,initDataBytes:0,loadedMetadataSeen:false,corsProbeStarted:false};
-        debugWrite("info","playback.cenc.eme-direct.start",{episodeNumber,mediaHost:mediaURL.hostname,contentKeyPresent:!!clearKeyHex,mediaBodyVia:"browser-to-upstream",cfMediaProxy:false});
+        debugWrite("info","playback.cenc.eme-direct.start",{episodeNumber,mediaHost:mediaURL.hostname,contentKeyPresent:!!clearKeyHex,mediaBodyVia:"browser-to-upstream",cfMediaProxy:false,referrerPolicy:String(video.referrerPolicy||"")});
         const clearKeyModule=await import("/assets/clear-key.js?v="+APP_VERSION);
         if(requestID!==playback.requestId)return;
         const cleanup=await clearKeyModule.startClearKeyPlayback(video,{

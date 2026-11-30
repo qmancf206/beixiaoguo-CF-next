@@ -4,7 +4,7 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名客户端直连分级实验线。它不是只为浏览器 CORS 写的诊断器，也不能把所有内容传输默认改成 CF 代理。目标是完整保留 CF 版应用能力，并能在一处切换直连程度、收集可靠证据。
 
-## 当前架构 v0.1.32
+## 当前架构 v0.1.33
 
 - 主页：从维护仓库迁入的完整 CF UI 和 Pages/Workers API，保留全功能以及前端+边缘 DEBUG。
 - 混合模式保留两条 CENC 路线：默认兼容模式走 CF Range 解密；可选路线 A 通过 CF 获取播放信息，受保护视频正文由浏览器原生 EME ClearKey 直连上游。
@@ -12,11 +12,11 @@ xiaobei206/beixiaoguo-CF-next 是匿名客户端直连分级实验线。它不�
 - 路线 B（本地 Range/WASM CENC）在路线 A 完成真实设备验证后再推进。任何路径失败都保持可见，不自动切换，避免污染实验结论。
 - 主页 DEBUG 里可一键切到全直连；全直连 DEBUG 可切回混合模式。
 - 匿名资料使用本地 IndexedDB，收藏与历史使用本地 localStorage；本站无账号和持久用户数据库。
-- 自动化状态：v0.1.32 代码/测试提交 `64feb521ccbbc9c3ba03e41d9f7df6ad835860d5` 的 [Run #57 全部通过](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46393712263)。真实 CORS probe、目标浏览器媒体打开和独立测试站实际版本仍待验证；不要把 CI 通过当成部署或播放成功。
+- 自动化状态：v0.1.32 代码/测试提交 `64feb521ccbbc9c3ba03e41d9f7df6ad835860d5` 的 [Run #57 全部通过](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46393712263)。用户随后实测探测请求可读但返回 HTTP 403；v0.1.33 增加 no-referrer 诊断尝试，新提交 CI 与测试站实际版本待核验。不要把 CI 通过当成部署或播放成功。
 
 ## 当前故障背景
 
-全直连的旧故障仍是直接浏览器调用 `device_register` 时 Fetch 失败；混合模式中 CF 已可代为完成注册和 API。最新路线 A 实测在 Firefox 161 上取得媒体地址/密钥后，视频 host 为 `v3-reading-video.qznovelvod.com`，但 HTMLMediaElement 报 `MEDIA_ERR_SRC_NOT_SUPPORTED` / code 4 / `Failed to open media`，失败前没有 EME `encrypted` initData 事件。v0.1.32 会在 code 4 后做小范围 CORS + 单字节 Range 探测。CORS/网络/格式编码仍须凭探测与 Network 证据区分，不能预先认定根因。
+全直连的旧故障仍是直接浏览器调用 `device_register` 时 Fetch 失败；混合模式中 CF 已可代为完成注册和 API。混合路线 A 的 v0.1.32 实测在 Firefox 161 上取得媒体地址/密钥后，探测请求拿到可读的 HTTP 403、`Content-Type: video/mp4`、Range 未生效，且失败前没有 `encrypted` initData；因此当前重点是上游拒绝浏览器媒体请求，而不是 CORS 响应不可读。v0.1.33 对 video 和 probe 明确 `referrerPolicy=no-referrer`，用于验证 Referer 影响；尚未证明它一定能解决 403。
 
 ## 每轮强制动作
 
@@ -36,4 +36,4 @@ xiaobei206/beixiaoguo-CF-next 是匿名客户端直连分级实验线。它不�
 
 ## 下一步第一动作
 
-确认 v0.1.31 完整 CI；在独立 HTTPS 测试站用同一受保护分集对比兼容模式和路线 A，核对媒体 Host、连续播放、切集、拖动与暂停恢复。全直连设备注册失败继续独立收集 Network/DEBUG 证据；不要切换生产流量。
+先确认 v0.1.33 当前提交 CI 已通过，并确认独立 HTTPS 测试站确实加载 v0.1.33；再用同一受保护分集复测路线 A，重点看 probe 的 HTTP 状态、responseHost 和 no-referrer 结果。如果仍 403，用同一分集对照默认 CF Range 解密模式，确认 CF 端请求是否成功，再决定 A 的可行边界。全直连 device_register 失败继续独立收集 Network/DEBUG 证据；不要切换生产流量。
