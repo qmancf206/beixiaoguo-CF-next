@@ -13,7 +13,7 @@
 2. 部署到独立测试站，Firefox 161 / Edge 158 各播放一集，复制 DEBUG；对照 `metadata-probe`、A1–A7、`encrypted`、`media-open-timeout` 和浏览器 Network 的原生 video 请求。
 3. 若 Edge 仍为 `readyState=0`，再获取 `edge://media-internals`。不根据单个前端快照直接下结论；路线 B 仍按 Stage 0 解密等价和 Stage 1 首帧分段 MSE 原型推进。
 
-## 当前阶段：v0.1.36 — A/B 路线评审与真实浏览器证据校准
+## 历史阶段：v0.1.36 — A/B 路线评审与真实浏览器证据校准
 
 ### 仓库与 CI
 - 开发仓库：xiaobei206/beixiaoguo-CF-next；v0.1.36 应用代码基线为 40d198fbe58c0e828904b35a7fb78b337a7442be。
