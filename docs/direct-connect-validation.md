@@ -1,35 +1,28 @@
 # 客户端直连分级验证计划与结果表
 
-## 当前结论（v0.1.34）
+## 当前结论（v0.1.35）
 
-Next 保留完整全直连实验，并在混合模式内新增可选路线 A。主页 DEBUG 仍可进入 `/direct.html`，全直连页 DEBUG 仍可返回主页；三条路径相互独立，不做静默回退。
+Next 保留完整全直连实验，并在混合模式内保留可选路线 A。主页 DEBUG 可以进入 `/direct.html`，全直连页 DEBUG 可以返回主页；各路线独立，不做静默回退。默认 CENC 仍走 CF Range/WASM 解密。
 
 | 路线 | API / 播放信息 | 受保护媒体正文 | 用途 |
 |---|---|---|---|
-| 混合兼容模式（默认） | 同站 CF Pages Functions/Worker | CF 按 Range 读取并解密 | 可用基线与回退选项（需手动选择） |
-| 混合路线 A | 同站 CF Pages Functions/Worker | 浏览器直连上游 + 原生 EME ClearKey | 验证视频正文绕过 CF 是否更流畅 |
-| 全直连实验 | 浏览器 Go/WASM SDK 直接访问匿名 API | 浏览器直连上游 + 尝试 EME ClearKey | 单独测量设备注册/API 直连边界 |
+| 混合兼容模式（默认） | 同站 CF Pages Functions/Worker | CF 按 Range 读取并解密 | 稳定兼容基线 |
+| 混合路线 A | 同站 CF Pages Functions/Worker | 浏览器直连上游 + 原生 EME ClearKey | 实验绕过 CF 媒体正文 |
+| 全直连实验 | 浏览器 Go/WASM SDK 直接访问匿名 API | 浏览器直连上游 + 尝试 EME ClearKey | 独立测量设备注册/API 直连边界 |
 
-## 用户已提供的真实证据
+### 用户已提供的真实证据
 
-2026-11-30，用户在 Firefox 161 / Windows 的 0.1.31 测试站中切换到路线 A：CF 的 `/api/v1/play/:episodeId` 返回 200，事件记录媒体 host 为 `v3-reading-video.qznovelvod.com`，`contentKeyPresent=true`；前端随后记录 `configured`（旧版为 `ready`）和 `player.media.waiting`，接着 `player.media.error` 的 code 为 4、message 为 `Failed to open media`，且失败前未见 `encrypted` initData 事件。该证据将故障缩小到浏览器打开上游媒体/暴露 EME 初始化数据的阶段；CORS、CDN 网络、Content-Type、容器/编码兼容性仍需区分。
+**Edge 158 / v0.1.34：** `requestMediaKeySystemAccess` 在开始后直接抛 `NotSupportedError`；尚未创建 MediaKeys、设置媒体源或读取媒体。旧源码只声明 `initDataTypes` 与 `sessionTypes`，两组媒体能力为空。Chromium 会拒绝 audio/video capabilities 均为空的 EME config；v0.1.35 已补齐音视频能力与选中流 codec 传递。
 
-v0.1.32 的 Firefox 161 实测在路线 A 的单字节 Range probe 返回 HTTP 403；v0.1.33 设置 `referrerPolicy=no-referrer` 后 probe 恢复为 HTTP 206，但原生 `<video>` 仍没有 `encrypted` 或 `loadedmetadata`，最终报 `MEDIA_ERR_SRC_NOT_SUPPORTED`。Edge 158 的 v0.1.33 日志中出现 `.eme-direct.start` 后没有 `.configured`、`.media-open-failed` 或 probe，因此要先分辨 EME 初始化阶段是否失败。
+**Firefox 161 / v0.1.34：** EME access、MediaKeys 创建/绑定及媒体源设置均成功，随后 native video 在 `encrypted` initData 和 `loadedmetadata` 前报 code 4。第 3–6 集 Fetch Range 探测均返回 HTTP 206、`video/mp4`、`Content-Range: bytes 0-65535/<total>`，首 box `ftyp`、major brand `isom`；文件总长度约 5.38–8.61 MB。该结果仅证明浏览器 Fetch 能读取一段 Range，不证明原生 video 的网络读取、容器完整性或 codec 解码成功。
 
-v0.1.34 对 `requestMediaKeySystemAccess`、`createMediaKeys`、`setMediaKeys`、媒体源设置和初次播放记录 started/completed/init-error；只有媒体 code 4 才执行有界 `Range: bytes=0-65535` 探测，最多读取 64 KiB，只记录 ISO-BMFF/MP4 box 摘要、Content-Range 与长度，不保存正文或签名 URL。
+**v0.1.35 诊断变化：** 增加 `playback.cenc.eme-direct.eme-config`，记录 codec 和 EME video/audio capability 字符串；MP4 64 KiB 样本摘要将 box 顺序、box size、box markers、codec markers 以标量字符串形式写入 DEBUG，修复旧版数组字段被前端诊断器忽略的问题。探测不保存视频字节、完整 URL、签名参数或内容密钥。
 
-2026-11-30 的 v0.1.32 实测已返回 `corsAccessible=true`，但 HTTP 状态为 403、Content-Type 为 `video/mp4`、Range 没有返回 206；第 3–6 集重复得到相同模式。说明 CORS 探测响应可读，实际请求被上游拒绝，不能再把它描述为纯 CORS 失败。v0.1.33 尝试对 HTMLMediaElement 和 probe 统一设置 `referrerPolicy=no-referrer`，并只记录最终响应 host（不含 URL/path/query）、HTTP 错误分类。该假设仍需真实测试。
+### 自动化状态与边界
 
-用户在 v0.0.6 点击“加载推荐”后见到：
-
-openhongguo: transport failure: https://log5-applog-lq.fqnovel.com/service/2/device_register/
-
-这表明 SDK 卡在真实匿名读取前的设备注册传输阶段，没有到推荐数据解析。旧桥接将底层 Fetch error 包成通用 transport failure。仅凭此字符串不能判断究竟是 CORS/OPTIONS、TLS、DNS 或网络错误，必须读取当前版本全直连 DEBUG 的 transport.error，并在独立 HTTPS 浏览器中验证。
-
-## v0.1.32 自动化验证状态
-
-- v0.1.32 Run #57 和 v0.1.33 Run #46397664623 已通过 CI；v0.1.34 诊断补丁 [CI 正在运行](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46400062564)。
-- 用户实测仍未通过真实 EME/CENC 播放；测试站实际部署 SHA 需独立确认。
+- v0.1.34 CI Run #64 已通过：[Run #64](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46400556038)。
+- v0.1.35 代码提交 `0e763256f62c115bd469a8d8a9d277036abca641` 的 [Run #65](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46404659461) 已触发，最终结果待核验。
+- 用户最新日志为测试站 v0.1.34；v0.1.35 测试站部署尚未确认。路线 A 仍未取得真实 EME/CENC 播放成功证据。
 
 ## 混合模式路线 A 验证流程
 

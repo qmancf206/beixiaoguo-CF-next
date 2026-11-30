@@ -4,19 +4,20 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名客户端直连分级实验线。它不是只为浏览器 CORS 写的诊断器，也不能把所有内容传输默认改成 CF 代理。目标是完整保留 CF 版应用能力，并能在一处切换直连程度、收集可靠证据。
 
-## 当前架构 v0.1.34
+## 当前架构 v0.1.35
 
-- 主页：从维护仓库迁入的完整 CF UI 和 Pages/Workers API，保留全功能以及前端+边缘 DEBUG。
-- 混合模式保留两条 CENC 路线：默认兼容模式走 CF Range 解密；可选路线 A 通过 CF 获取播放信息，受保护视频正文由浏览器原生 EME ClearKey 直连上游。
-- 全直连实验：/direct.html，浏览器运行 Go/WASM SDK，直接请求设备注册、匿名读取和播放模型，媒体由浏览器直接请求。全直连页和 DEBUG 继续独立保留。
-- 路线 B（本地 Range/WASM CENC）在路线 A 完成真实设备验证后再推进。任何路径失败都保持可见，不自动切换，避免污染实验结论。
-- 主页 DEBUG 里可一键切到全直连；全直连 DEBUG 可切回混合模式。
-- 匿名资料使用本地 IndexedDB，收藏与历史使用本地 localStorage；本站无账号和持久用户数据库。
-- 自动化状态：v0.1.32 Run #57 与 v0.1.33 Run #46397664623 均通过。v0.1.33 的 Firefox 实测从 403 恢复到 206，但 native video 仍不打开；Edge 实测在 `.start` 后未出现 `.configured`。v0.1.34 增加 EME 阶段日志与 code 4 后最多 64 KiB 的 MP4 头部采样；[本轮 CI](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46400062564) 正在运行，测试站部署待核验。
+- 主页：完整 CF UI 和 Pages/Workers API，保留发现、搜索、详情、收藏、历史、播放与前端/边缘 DEBUG。
+- 混合模式的 CENC 默认路线仍为 CF Range/WASM 解密；路线 A 由 CF 提供播放信息，浏览器原生 EME ClearKey 直连媒体正文，显式 opt-in，失败不自动回退。
+- v0.1.35 的 EME 配置按所选流 codec 声明 `videoCapabilities` / `audioCapabilities`；支持 RFC 6381 标记及 H.264、HEVC/ByteVC1、AV1、VP9、AAC 常见别名。未知编码使用保守 H.264/AAC 协商基线；它只提供协商候选项，不证明实际流采用该编码或浏览器能解码。
+- MP4 有界采样最多读取 64 KiB，DEBUG 保存 `topLevelBoxTypes`、`topLevelBoxes`、`boxMarkersSeen`、`codecMarkersSeen` 等标量摘要，不记录媒体字节、签名 URL 或密钥。
+- 全直连实验 `/direct.html` 继续独立，使用浏览器 Go/WASM SDK 直连匿名 API；主页 DEBUG 可进入，全直连 DEBUG 可返回主页。
+- 路线 B（本地 Range/WASM CENC）待路线 A 在真实设备完成连续播放、切集、seek 验收后再推进。任何路径失败都不静默切换。
+- 匿名资料在本机 IndexedDB；收藏/历史在本地 localStorage；本站无账号和持久用户数据库。
+- CI：v0.1.34 Run #64 已成功；v0.1.35 代码提交 `0e763256f62c115bd469a8d8a9d277036abca641` 的 [Run #65](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46404659461) 已触发，最终状态待核验。用户提供的测试站日志为 v0.1.34；v0.1.35 尚未确认部署。
 
 ## 当前故障背景
 
-全直连的旧故障仍是直接浏览器调用 `device_register` 时 Fetch 失败；混合模式 API 与注册正常。路线 A 在 Firefox 上 Range 可读但 native video 未触发 `encrypted`；Edge 上则在 EME `start` 后缺少 `configured`，当前首先需要检查 Key System / MediaKeys 初始化阶段。v0.1.34 增加阶段事件和 MP4 有界采样；全直连、路线 B 仍是独立路线。
+Firefox 161 / v0.1.34：`requestMediaKeySystemAccess`、`createMediaKeys`、`setMediaKeys`、`assign-media-source` 全部完成，但媒体元素在 `encrypted` 与 `loadedmetadata` 前报 code 4；四个分集的 Fetch Range probe 返回 206、`video/mp4`、`ftyp/isom`。Edge 158 / v0.1.34：在 `requestMediaKeySystemAccess` 阶段报 `NotSupportedError`。源码当时的 EME config 只含 `initDataTypes` / `sessionTypes`，没有 audio/video capabilities；Chromium 对两组能力同时为空的配置会拒绝。v0.1.35 已补能力声明并强化 MP4 摘要，但尚无新浏览器实测。全直连旧问题与路线 B 仍独立。
 
 ## 每轮强制动作
 
@@ -36,4 +37,4 @@ xiaobei206/beixiaoguo-CF-next 是匿名客户端直连分级实验线。它不�
 
 ## 下一步第一动作
 
-先确认 v0.1.34 CI 和独立 HTTPS 测试站版本；在 Edge 158 复测并找 `init-stage` 最后完成/开始的阶段与 `init-error`。若已到媒体源阶段，再查看 MP4 头部摘要并用 Firefox 对照。默认 CF/WASM Range 解密保持不变，生产流量不动。
+先核验 v0.1.35 GitHub Actions Run #65，再确认独立测试 Pages 已部署 v0.1.35（当前尚未确认）。优先 Edge 158 重试同一受保护剧集：检查 `eme-config` 的 codec/能力声明、`requestMediaKeySystemAccess` 是否完成、是否到达 `createMediaKeys` 和 `assign-media-source`。随后 Firefox 161 用同一分集对照，检查 `topLevelBoxes` / `codecMarkersSeen` / `contentRange` 及 `encrypted` / `media-opened`。若仍 code 4，再结合 DevTools Network 中原生 video 的实际 Range/响应排查；Fetch probe 的 206 不等于 video 已成功读取。默认 CF/WASM Range 解密保持不变，生产流量不动。

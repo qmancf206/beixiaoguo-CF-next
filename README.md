@@ -2,14 +2,13 @@
 
 贝小果 Next 是匿名浏览器客户端实验线，目标是比较不同程度的用户直连，在保持可用性的同时找到可行路径。
 
-## 当前版本 v0.1.34
+## 当前版本 v0.1.35
 
-路线 A 的媒体失败诊断已细化：区分 EME 配置、encrypted initData、loadedmetadata 与媒体打开失败；code 4 后会探测上游跨域单字节 Range，并在响应头后取消读取。该探测用于区分 CORS/网络/媒体格式问题，不会代理或下载完整视频正文。
+路线 A 现为 EME 协商声明非空的 `videoCapabilities` / `audioCapabilities`，并将所选流的 codec 传入能力配置。Edge 158 的 v0.1.34 `NotSupportedError` 已定位到旧配置没有声明音视频能力：Chromium 会拒绝音视频能力同时为空的 EME 配置。v0.1.35 已修正，但仍待 Edge 实测确认能否越过协商阶段。
 
-主页混合模式新增可选 CENC 路线 A：API/播放信息仍经 CF，视频正文由浏览器原生 EME ClearKey 直连上游；默认 CF Range 兼容模式不变，失败不自动回退。全直连实验仍独立保留在 `/direct.html`。路线 B（本地 Range/WASM CENC）待 A 完成真实设备验证后再推进。
+Firefox 161 / v0.1.34 已完成 EME access、MediaKeys 创建/绑定和媒体源设置，但原生 video 在 `encrypted` 与 `loadedmetadata` 前仍报 code 4。Range Fetch 探测为 HTTP 206、`video/mp4`，前缀可识别 `ftyp/isom`。v0.1.35 将 MP4 box 顺序、box size 与 codec marker 改为 DEBUG 可保存的标量字段，便于继续分析媒体容器与编码。
 
-v0.1.33 的 no-referrer 探测已在 Firefox 161 得到 HTTP 206，但原生 `<video>` 仍在 EME `encrypted` 事件前失败；Edge 158 的实测未出现 `configured` 事件。v0.1.34 为 EME 初始化阶段增加开始/完成/失败日志，并把 code 4 后的 Range 探测扩展为最多 64 KiB 的有界 MP4 头部采样，不下载完整视频。
-自动化测试或 CI 不等于真实浏览器播放验证，也不表示独立 Cloudflare 测试站已经部署此版本。
+主页默认仍是 CF Range 兼容模式；路线 A 显式 opt-in、失败不自动回退，全直连 `/direct.html` 保持独立。路线 B（本地 Range/WASM CENC）待 A 完成真实设备验证后再推进。v0.1.34 CI Run #64 已通过；v0.1.35 代码提交 `0e763256f62c115bd469a8d8a9d277036abca641` 的 [Run #65](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46404659461) 待核验。自动化测试不等于真实播放成功，测试站是否部署 v0.1.35 也需单独确认。
 
 | 模式 | 匿名 API / 设备注册 | 普通媒体 | CENC 受保护媒体 |
 |---|---|---|---|

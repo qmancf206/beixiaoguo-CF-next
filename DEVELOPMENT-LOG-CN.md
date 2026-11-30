@@ -1,5 +1,22 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.1.35：修正 EME 能力协商并输出可读 MP4 box/codec 摘要
+
+### 用户实测证据（v0.1.34）
+- Edge 158 的 `requestMediaKeySystemAccess` 返回 `NotSupportedError`。核对源码后确认旧版只提供 `initDataTypes:["cenc"]` 和 `sessionTypes:["temporary"]`，未声明 `videoCapabilities` / `audioCapabilities`。Chromium 的配置选择器在两组能力均为空时会拒绝配置。参考：[Chromium KeySystemConfigSelector](https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/modules/encryptedmedia/key_system_config_selector.cc)、[MDN requestMediaKeySystemAccess](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/requestMediaKeySystemAccess)。
+- Firefox 161 的相同版本已完成 EME access、MediaKeys 创建/绑定和媒体源设置，但原生 video 在 `encrypted` / `loadedmetadata` 前报 code 4。第 3–6 集 Fetch Range probe 均为 HTTP 206、`video/mp4`，首 box 为 `ftyp`、brand 为 `isom`；Range 总长度约 8.61 MB、5.38 MB、8.44 MB、6.75 MB。该证据不证明 video 元素自身读取成功或实际编码受支持。
+- v0.1.34 CI Run #64 已通过：[Run #64](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46400556038)。
+
+### v0.1.35 实现
+- 代码提交：`0e763256f62c115bd469a8d8a9d277036abca641`，提交信息 `fix: declare EME codec capabilities and expose MP4 layout diagnostics v0.1.35`。
+- API 将当前所选流的 codec 放在播放信息顶层，前端把它传入 ClearKey helper。
+- EME 请求补充非空 `videoCapabilities` / `audioCapabilities`，识别 RFC 6381 字符串及 H.264、HEVC/ByteVC1、AV1、VP9、AAC 常见别名；未知标签使用 H.264/AAC 作为协商基线，不能据此断言实际编码。
+- 新增 `playback.cenc.eme-direct.eme-config`，记录 codec 与内容类型能力字符串，不含媒体 URL、ClearKey 或响应正文。
+- MP4 有界采样返回标量 `topLevelBoxTypes`、`topLevelBoxes`、`boxMarkersSeen`、`codecMarkersSeen`，修正 DEBUG 忽略数组的问题；仍最多读取 64 KiB，并在探测结束取消响应体。
+- 增加 ClearKey 配置和 ISO-BMFF 摘要单元测试，更新静态契约检查、版本号与资源缓存版本。
+- v0.1.35 CI Run #65 已触发：[Run #65](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46404659461)，结果待核验。独立测试站是否已部署 v0.1.35 尚未确认。
+- 本轮没有修改生产仓库、生产 Pages、DNS、Worker routes 或正式流量。
+
 ## 2026-11-30 — v0.1.34：Edge EME 初始化阶段与 MP4 首段诊断
 
 - 用户提供 Edge 158 / v0.1.33 日志：有 `playback.cenc.eme-direct.start`，后续却没有 `configured`、`media-open-failed` 或 probe 事件；当前日志没区分 Key System / MediaKeys 初始化的各个 await 阶段。

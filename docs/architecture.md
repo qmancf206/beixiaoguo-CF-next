@@ -10,7 +10,7 @@
 
 用户可在主页「⚙ 设置」里切换受保护 CENC 的播放方式。匿名 API 与播放信息仍由同站 CF API 获取；播放信息响应使用 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`，短时上游地址和 ClearKey 只交给当前页面运行时。浏览器通过原生 HTMLVideoElement + EME ClearKey 直接向上游媒体主机请求正文，不走 `/api/v1/media/*`，不经 CF 中转视频流。
 
-路线 A 需要上游允许浏览器通过 CORS 读取媒体且目标浏览器支持 EME ClearKey、对应 CENC 格式和视频编码。配置 EME/URL 并不表示媒体已经打开；只有 `media-opened`（loadedmetadata）才算打开成功。`MEDIA_ERR_SRC_NOT_SUPPORTED` / code 4 会产生 `media-open-failed`，随后只执行一次单字节 Range CORS 探测。探测在响应头后立即 abort/cancel，不下载整段视频。失败不会自动回退兼容模式；ClearKey 不写入 DEBUG、localStorage、观看历史或服务器日志。路线 A 不执行 CF 整段媒体预热，并跳过浏览器隐藏 video 预加载。
+路线 A 需要上游允许浏览器通过 CORS 读取媒体且目标浏览器支持 EME ClearKey、对应 CENC 格式和视频编码。`requestMediaKeySystemAccess` 必须声明非空音视频能力；实现根据所选 stream codec 传入 `videoCapabilities` / `audioCapabilities`，识别 RFC 6381 codec 字符串及 H.264、HEVC/ByteVC1、AV1、VP9、AAC 常见别名。未知 codec 的 H.264/AAC 默认项只是一项协商基线，不表示真实流一定采用该编码。配置 EME/URL 并不表示媒体已经打开；只有 `media-opened`（loadedmetadata）才算打开成功。`MEDIA_ERR_SRC_NOT_SUPPORTED` / code 4 会产生 `media-open-failed`，随后只执行一次最多 64 KiB 的 Range/MP4 前缀探测。DEBUG 以字符串输出 top-level box 顺序、box size 与 codec marker；探测只保留有界样本摘要并取消响应体，不下载整段视频。失败不会自动回退兼容模式；ClearKey 不写入 DEBUG、localStorage、观看历史或服务器日志。路线 A 不执行 CF 整段媒体预热，并跳过浏览器隐藏 video 预加载。
 
 ### 全直连实验（/direct.html）
 

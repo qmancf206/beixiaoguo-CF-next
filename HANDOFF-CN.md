@@ -1,19 +1,17 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.34 — Edge EME 初始化阶段诊断与 MP4 有界采样
+## 当前阶段：v0.1.35 — EME codec 能力协商与 MP4 诊断摘要修正
 
-- 开发仓库：`xiaobei206/beixiaoguo-CF-next`，本轮起点 `cefdabe7c375366b2bd9dae7e6f174541d3a65de`；生产参考仓库仅作只读对照。
-- 主页「⚙ 设置」增加受保护 CENC 视频模式选择：默认兼容模式保留 CF Range 解密；实验路线 A 仍由 CF 获取播放模型，但浏览器使用原生 EME ClearKey 直接访问上游视频正文。
-- Route A 的播放/预解析响应设置 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`；ClearKey 和短时 URL 不写入诊断日志、localStorage 或观看历史。路线 A 不要求 `BXG_MEDIA_SECRET` 创建 CF 媒体会话，也不执行 CF 整段媒体预热/隐藏 video 预加载。
-- Route A 显式 opt-in，失败不静默回退；全直连 `/direct.html` 和独立 transport DEBUG 保留。路线 B（本地 Range/WASM CENC）还没有实现，待 A 在真实设备上通过连续播放、切集和 seek 验证后推进。
-- 用户在 Firefox 161 / Windows 对 v0.1.31 的实测：API 与预解析均返回 200，媒体 Host 为 `v3-reading-video.qznovelvod.com`；播放器在没有 `encrypted` initData、没有 `loadedmetadata` 时就报媒体错误 code 4。
-- 用户实测 v0.1.32：第 3–6 集单字节 Range 探测均返回 HTTP 403、`Content-Type: video/mp4`、Range 未生效；此前没有 `encrypted` / `loadedmetadata`。
-- v0.1.32 加入 `configured` / `encrypted` / `media-opened` / `media-open-failed` 阶段事件，并在错误码 4 后执行一次 `Range: bytes=0-0` 探测；收到响应头后立刻取消正文读取。
-- v0.1.33 对原生 video 请求与 Fetch 探测显式设置 `referrerPolicy=no-referrer`；用户 Firefox 161 实测探测从 403 恢复至 206、Range 生效，但原生 `<video>` 仍未出现 `encrypted` / `loadedmetadata`，最终报 code 4。
-- v0.1.34 将 EME 初始化拆分为 `requestMediaKeySystemAccess`、`createMediaKeys`、`setMediaKeys`、`assign-media-source` 和 `initial-play` 阶段，逐项记录 started/completed；异常记录阶段名与异常类型。code 4 时另以 `Range: bytes=0-65535` 最多采样 64 KiB，只输出 MP4/ISO-BMFF box 摘要，不记录样本或签名 URL。
-- v0.1.32 的 [Run #57](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46393712263) 和 v0.1.33 的 [Run #46397664623](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46397664623) 已通过。v0.1.34 新诊断提交 `fcf77263657880a18d7859e70ea747099416eade` 的 [CI](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46400062564) 正在运行；测试站仍需确认是否已部署该版本。
-- 自动化通过不等于真实 EME/CENC 播放已成功。Firefox 已恢复 Range 访问但 native video 不打开；Edge 的 EME 初始化阶段此前没有被记录。v0.1.34 将先区分 Key System 协商、MediaKeys 创建/绑定以及媒体源读取。MP4/codec/track 与 EME 初始化根因仍未确认。生产仓库 `xiaobei206/beixiaoguo-CF`、生产 Pages/DNS/Worker route 未修改。
-- 下一步：确认 v0.1.34 CI 与测试站版本后在 Edge 158 复测，查看 `playback.cenc.eme-direct.init-stage` / `init-error`，重点找最后一个 started 阶段。如果到 `assign-media-source` 后才失败，则查看有界 probe 的 `firstBoxType`、`majorBrand`、`topLevelBoxTypes`、`boxMarkersSeen` 与 `contentRange`。默认 CF/WASM Range 解密模式继续保留，不宣称路线 A 已可用。
+- 开发仓库：`xiaobei206/beixiaoguo-CF-next`，v0.1.35 代码提交：`0e763256f62c115bd469a8d8a9d277036abca641`；当前沿 `main` 继续。生产参考仓库 `xiaobei206/beixiaoguo-CF` 只读。
+- v0.1.34 最后修订提交 `51f847b0de5060c273bafdaa1df21aa3608567fa` 的 CI Run #64 已成功：[Run #64](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46400556038)。
+- v0.1.35 代码已推送 main；CI Run #65：[Run #65](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46404659461)，最终状态待核验。用户日志中的测试站版本仍为 0.1.34；v0.1.35 是否已部署尚未确认。
+- 默认兼容 CENC 模式保持 CF Range/WASM 解密；路线 A 仍显式 opt-in，CF 获取播放信息，浏览器用原生 EME ClearKey 直连上游媒体；失败不自动回退。全直连 `/direct.html` 独立保留。路线 B 尚未实现，待 A 实机验证后再推进。
+- Edge 158 / v0.1.34：在 `requestMediaKeySystemAccess` 阶段报 `NotSupportedError`，尚未创建 MediaKeys 或设置媒体源。核对源码后发现该版本只声明 `initDataTypes:["cenc"]` 和 `sessionTypes:["temporary"]`，缺少 `videoCapabilities` / `audioCapabilities`。Chromium 在两组能力都为空时会拒绝配置；这是 Edge 初始化失败的已定位原因。
+- Firefox 161 / v0.1.34：`requestMediaKeySystemAccess`、`createMediaKeys`、`setMediaKeys`、`assign-media-source` 均完成；随后 video 报 code 4 `Failed to open media`，没有 `encrypted` initData、没有 `loadedmetadata`。第 3–6 集 Fetch probe 均 HTTP 206、`video/mp4`、`Content-Range: bytes 0-65535/<total>`，首 box `ftyp`、major brand `isom`。这只证明 Fetch Range 可读及前缀像 ISO-BMFF，不代表原生 video 请求成功或编码可解码。
+- v0.1.35 修改：播放模型把当前选中 stream 的 `codec` 传到前端；ClearKey 配置声明非空音视频 MP4 capabilities，识别 RFC 6381 字符串及 H.264、HEVC/ByteVC1、AV1、VP9、AAC 常见别名；未知 codec 使用 H.264/AAC 保守协商基线。该基线不代表真实流的编码。新增 `playback.cenc.eme-direct.eme-config` 日志，不含 URL/key。
+- MP4 64 KiB 前缀摘要现在以字符串形式返回 `topLevelBoxTypes`、`topLevelBoxes`、`boxMarkersSeen`、`codecMarkersSeen`，避免 DEBUG 丢弃数组；不保存样本正文、签名 URL 或密钥。
+- 下一步先确认 Run #65 通过；再确认独立测试站部署 0.1.35。Edge 158 同集测试检查 EME config 与阶段；Firefox 161 同集对照 MP4 box/codec 摘要及原生 video 事件。必要时查看 DevTools Network 里 video 元素实际请求的状态、Range、响应头与重定向。
+- CI 不等于 Pages 部署或真实播放成功。生产仓库、生产 Pages、DNS、Worker routes 与正式流量本轮均未修改。
 
 ## 历史交接记录：v0.1.30 — 每设备播放缓存设置与 CF 预热参数动态化
 
