@@ -3,8 +3,9 @@ import { createClient, SearchFilter } from "openhongguo";
 import { ensureCencRuntime } from "../../cenc-runtime.js";
 import { openMediaSession, parseByteRange, parseContentRange, safeMediaSource, sealMediaSession } from "../../media-session.js";
 import { resolveMediaSourceForDiagnostic } from "../../media-source-diagnostic.js";
+import { normalizePlaybackPrefetchOptions } from "../../playback-prefetch-options.js";
 
-const VERSION = "0.1.29";
+const VERSION = "0.1.30";
 const MAX_CLIENTS = 128;
 const MAX_PROFILES = 256;
 const clients = new Map();
@@ -746,14 +747,98 @@ export async function onRequest(context) {
       if (parts.length === 2) return sendJson(await callClient(session, "getSeries", requestTrace, seriesId));
     }
     if (parts[0] === "prefetch") {
-      debugRecord(session, "warn", "playback.edge.prefetch.disabled", {
-        method: request.method,
-        reason: "diagnostic-rollout"
-      }, requestTrace);
-      if (request.method !== "POST") {
-        return sendError(405, "PREFETCH_METHOD_NOT_ALLOWED", "播放预取接口当前仅接受 POST。");
+      if (request.method !== "POST") return sendError(405, "PREFETCH_METHOD_NOT_ALLOWED", "播放预取接口当前仅接受 POST。");
+      let payload;
+      try { payload = await request.json(); }
+      catch (_) { return sendError(400, "PREFETCH_BODY_INVALID", "预读请求正文不是有效 JSON。"); }
+      const {episodeIds,edgePrefetchCount,mediaWarmCount} = normalizePlaybackPrefetchOptions(payload);
+      if (!episodeIds.length) {
+        return sendJson({items:[],requested:0,ready:0,edgePrefetchCount,mediaWarmRequested:0,edgeCache:{stored:0,skipped:0,failed:0,scheduled:0}});
       }
-      return sendError(410, "PREFETCH_DISABLED", "诊断阶段暂时关闭多集播放解析预取与整段媒体缓存预热；当前分集仍可通过单集解析和按需 Range 解密播放。");
+      const quality = String(payload?.quality || "best").slice(0, 32);
+      const secret = context.env?.BXG_MEDIA_SECRET;
+      const items = [];
+      for (const episodeId of episodeIds) {
+        try {
+          const result = await callClient(session, "resolvePlayback", requestTrace, episodeId);
+          const data = selectStream(result, quality);
+          if (!data) {
+            items.push({ episodeId, errorCode: "PLAYBACK_EMPTY", error: "上游没有返回可用的视频流。" });
+            continue;
+          }
+          const sources = data._mediaSources || [];
+          const encryption = data._encryption || "";
+          delete data._mediaSources;
+          delete data._encryption;
+          if (data.protected) {
+            if (encryption && encryption.toLowerCase() !== "cenc-aes-ctr") {
+              items.push({ episodeId, errorCode: "CENC_SCHEME_UNSUPPORTED", error: "此分集不是受支持的 CENC AES-CTR 渐进式 MP4。" });
+              continue;
+            }
+            const key = result?.contentKey?.key;
+            if (typeof key !== "string" || !/^[a-fA-F0-9]{32}$/.test(key)) {
+              items.push({ episodeId, errorCode: "CENC_KEY_UNAVAILABLE", error: "SDK 未能为此受保护分集派生有效的 CENC 内容密钥。" });
+              continue;
+            }
+            if (typeof secret !== "string" || secret.length < 32) {
+              debugRecord(session, "error", "media.secret.missing", {
+                runtime:runtimeName, secretBound:typeof secret === "string",
+                secretLengthValid:typeof secret === "string" && secret.length >= 32
+              }, requestTrace);
+              items.push({ episodeId, errorCode: "MEDIA_SECRET_REQUIRED", error: mediaSecretSetupMessage(runtimeName) });
+              continue;
+            }
+            let safeSources;
+            try { safeSources = [...new Set(sources.map((source) => safeMediaSource(source)))].slice(0, 2); }
+            catch (_) {
+              items.push({ episodeId, errorCode: "MEDIA_SOURCE_REJECTED", error: "上游返回的视频地址不符合安全要求。" });
+              continue;
+            }
+            if (!safeSources.length) {
+              items.push({ episodeId, errorCode: "PLAYBACK_EMPTY", error: "上游没有返回可用的受保护视频地址。" });
+              continue;
+            }
+            const now = Date.now();
+            const upstreamExpiry = Number(data.expires_at) > 0 ? Number(data.expires_at) * 1000 : now + MEDIA_SESSION_LIFETIME_MS;
+            const expiresAt = Math.min(now + MEDIA_SESSION_LIFETIME_MS, upstreamExpiry);
+            if (expiresAt <= now + 10000) {
+              items.push({ episodeId, errorCode: "PLAYBACK_EXPIRED", error: "播放地址即将过期，请重新打开本集。" });
+              continue;
+            }
+            const mediaToken = await sealMediaSession({
+              v: 1, sources: safeSources, key, exp: expiresAt, episodeId, debugSession: session
+            }, secret);
+            data.src = "/api/v1/media/" + mediaToken;
+            data.expires_at = Math.floor(expiresAt / 1000);
+          }
+          if (!data.src) {
+            items.push({ episodeId, errorCode: "PLAYBACK_EMPTY", error: "没有可用的播放地址。" });
+            continue;
+          }
+          items.push({ episodeId, info: data });
+        } catch (error) {
+          items.push({
+            episodeId,
+            errorCode: "PREFETCH_RESOLVE_FAILED",
+            error: sanitizeDebugMessage(error?.message || error)
+          });
+        }
+      }
+      const ready = items.filter((item) => !!item.info).length;
+      const warmable = items.filter((item) => item.info?.protected && typeof item.info.src === "string" && item.info.src.startsWith("/api/v1/media/"));
+      const warmItems = warmable.slice(0, mediaWarmCount);
+      const cacheWarm = {requested:mediaWarmCount,stored:0,skipped:0,failed:0,scheduled:0};
+      if (warmItems.length) {
+        const warmResult = await prewarmProtectedMediaBatch(warmItems, request, context.env, session, requestTrace, runtimeName, 2);
+        cacheWarm.stored += warmResult.stored;
+        cacheWarm.skipped += warmResult.skipped;
+        cacheWarm.failed += warmResult.failed;
+      }
+      debugRecord(session, "info", "playback.prefetch.completed", {
+        requested:episodeIds.length, ready, edgePrefetchCount, mediaWarmRequested:mediaWarmCount,
+        mediaWarmable:warmable.length, edgeCache:cacheWarm
+      }, requestTrace);
+      return sendJson({items,requested:episodeIds.length,ready,edgePrefetchCount,mediaWarmRequested:mediaWarmCount,edgeCache:cacheWarm});
     }
     if (parts[0] === "play" && parts[1]) {
       const result = await callClient(session, "resolvePlayback", requestTrace, parts[1]);
