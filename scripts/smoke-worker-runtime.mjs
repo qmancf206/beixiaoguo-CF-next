@@ -85,6 +85,15 @@ try {
   assert.equal(sdkBody.sdkBuild.deviceHeartbeat, true);
   assert.equal(sdkBody.sdkBuild.serverIssuedEGDI, true);
 
+  const prefetchResponse = await fetch(base + "/api/v1/prefetch", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ episodeIds: ["smoke-episode-1", "smoke-episode-2"] })
+  });
+  const prefetchBody = await prefetchResponse.json();
+  assert.equal(prefetchResponse.status, 410);
+  assert.equal(prefetchBody.error.code, "PREFETCH_DISABLED");
+  assert.ok(prefetchResponse.headers.get("X-BXG-Trace-ID"));
+
   const probeResponse = await fetchResponse(
     "/api/v1/health?sdk=probe",
     10000,

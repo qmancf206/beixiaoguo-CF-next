@@ -21,7 +21,8 @@ const styles = await readFile("public/assets/app.css", "utf8");
 if (js.includes("按需 Range 解密尚未迁移到边缘函数") || js.includes("受保护的 CENC 流暂不可播放")) throw new Error("播放器仍包含过时的 CENC 未迁移／不可播放提示。");
 if (!js.includes("当前后端返回了受保护标记，但没有返回边缘媒体地址")) throw new Error("播放器必须为缺少边缘媒体地址的旧后端提供明确部署诊断。");
 if (!js.includes("player.media.error") || !js.includes("player.media.stalled") || !js.includes("mediaElementDiagnostics(video)")) throw new Error("Browser media-state diagnostics are missing.");
-if (!js.includes("const EDGE_PREFETCH_COUNT = 6;") || !js.includes("const BROWSER_PRELOAD_COUNT = 0;")) throw new Error("Diagnostic rollout must keep six edge resolutions and disable hidden browser video preloads.");
+if (!js.includes("const EDGE_PREFETCH_COUNT = 0;") || !js.includes("const BROWSER_PRELOAD_COUNT = 0;") ||
+    !js.includes('debugWrite("info", "playback.edge.prefetch.disabled"')) throw new Error("Diagnostic rollout must disable edge multi-episode prefetch and hidden browser video preloads.");
 const worker = await readFile("functions/api/v1/[[path]].js", "utf8");
 if (html.includes('id="route-button"') || html.includes('id="route-dialog"') || html.includes('id="settings-button"') || html.includes('id="settings-dialog"') || html.includes('id="image-probe-button"') || html.includes('id="image-probe-dialog"')) throw new Error("Retired route, deployment tutorial and image probe UI must stay out of homepage.");
 if (js.includes("beixiaoguo.cf.alt-routes") || js.includes("/api/v1/route?alt_ip=") || js.includes("/api/v1/debug/image-probe") || js.includes("function openSettings") || js.includes("readSettingsForm") || js.includes('$("#image-probe-button")') || js.includes("openImageProbePanel") || js.includes("copyImageProbeResults")) throw new Error("Retired route, image probe and no-op settings UI must not return.");
@@ -41,7 +42,10 @@ if (!directHtml.includes('id="direct-debug-dialog"') || !directHtml.includes('id
     !directRuntime.includes('"transport.error"') || !directRuntime.includes('"transport.response"') ||
     !directRuntime.includes("preflightLikely") || !directRuntime.includes("requestId") ||
     !directRuntime.includes("sdk.wasm.load.start") || !directRuntime.includes("transport.body.read") ||
-    !directRuntime.includes("access-control-allow-origin")) {
+    !directRuntime.includes("access-control-allow-origin") ||
+    !directRuntime.includes("credentialsMode") || !directRuntime.includes("lastTransportError") ||
+    !directHtml.includes('id="direct-credentials-select"') || !directHtml.includes('id="direct-credentials-apply"') ||
+    !directJs.includes("transport.credentials-mode.changed") || !directJs.includes("transportOptions: { credentialsMode: directCredentialsMode }")) {
   throw new Error("Full-direct experiment must expose browser transport, CORS and runtime DEBUG evidence.");
 }
 if (!directHtml.includes("/assets/direct-app.js?v=" + version) ||
@@ -72,7 +76,16 @@ if (!sourceDiagnosticTrace.includes("host: sourceInfo.host") ||
     sourceDiagnosticTrace.includes("parts[1]")) {
   throw new Error("Upstream source diagnostic logs must expose only host and expiry, never source URL or token.");
 }
-if (!worker.includes('parts[0] === "prefetch" && request.method === "POST"') || !worker.includes("episodeIds.length > 6") || !worker.includes("最多预解析 6 集")) throw new Error("Edge playback prefetch must be capped at six episodes.");
+const prefetchStart = worker.indexOf('if (parts[0] === "prefetch") {');
+const prefetchEnd = worker.indexOf('if (parts[0] === "play" && parts[1]) {', prefetchStart);
+const prefetchBranch = prefetchStart >= 0 && prefetchEnd > prefetchStart ? worker.slice(prefetchStart, prefetchEnd) : "";
+if (!prefetchBranch.includes('"PREFETCH_DISABLED"') || !prefetchBranch.includes("return sendError(410") ||
+    prefetchBranch.includes("callClient(") || prefetchBranch.includes("prewarmProtectedMediaBatch(")) {
+  throw new Error("The edge prefetch API must fail closed before resolving episodes or warming full media files.");
+}
+if (!js.includes("const EDGE_PREFETCH_COUNT = 0;") || !js.includes("playback.edge.prefetch.disabled")) {
+  throw new Error("The homepage must not issue multi-episode prefetch requests during the diagnostic rollout.");
+}
 if (!styles.includes(".player-preload-container") || !styles.includes(".bxg-preload-video")) throw new Error("Offscreen browser preloading styles are missing.");
 const manifest = JSON.parse(await readFile("public/manifest.webmanifest", "utf8"));
 const routes = JSON.parse(await readFile("public/_routes.json", "utf8"));
@@ -88,7 +101,7 @@ const playBranch = worker.slice(playStart, playEnd);
 if (playStart < 0 || playEnd < 0 || !playBranch.includes('debugRecord(session, "error", "media.secret.missing"') || !playBranch.includes("secretBound:typeof secret") || !playBranch.includes("secretLengthValid:typeof secret")) throw new Error("The protected play route must log safe Secret-binding diagnostics.");
 if (!worker.includes("media.secret.missing")) throw new Error("Missing media Secret must produce a safe runtime diagnostic event.");
 if (!worker.includes("debugSession:session") || !worker.includes("media.cenc.stream.failed") || !worker.includes("media.cenc.stream.truncated")) throw new Error("Native video requests must retain correlated media-stream diagnostics.");
-if (!worker.includes("async function prewarmProtectedMedia(") || !worker.includes("await cache.put(key,response)") || !worker.includes("media.edge-cache.hit") || !worker.includes("media.edge-cache.ready")) throw new Error("Cloudflare must prewarm and serve decrypted media from its edge cache.");
+if (!worker.includes("async function prewarmProtectedMedia(") || !worker.includes("await cache.put(key,response)") || !worker.includes("media.edge-cache.hit") || !worker.includes("media.edge-cache.ready")) throw new Error("The edge media-cache implementation must remain available without an active prefetch route.");
 if (!worker.includes("MAX_EDGE_PREFETCH_MEDIA_BYTES = 32 << 20") || !worker.includes("mediaCacheControl=total<=MAX_EDGE_PREFETCH_MEDIA_BYTES") || !worker.includes("Math.min(2700,Math.floor((media.exp-Date.now())/1000))")) throw new Error("Edge media cache must enforce a size cap and token-lifetime TTL.");
 const workerRuntime = await readFile("functions/openhongguo-runtime.js", "utf8");
 const cencRuntime = await readFile("functions/cenc-runtime.js", "utf8");

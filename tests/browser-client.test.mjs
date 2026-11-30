@@ -23,10 +23,11 @@ class MemoryStorage {
   removeItem(key) { this.values.delete(key); }
 }
 
-test("diagnostic rollout disables hidden browser video preloads without disabling edge parsing prefetch", () => {
-  assert.match(mainApp, /const EDGE_PREFETCH_COUNT = 6;/);
+test("diagnostic rollout disables both edge multi-episode prefetch and hidden browser video preloads", () => {
+  assert.match(mainApp, /const EDGE_PREFETCH_COUNT = 0;/);
   assert.match(mainApp, /const BROWSER_PRELOAD_COUNT = 0;/);
-  assert.match(mainApp, /const APP_VERSION = "0.1.28";/);
+  assert.ok(mainApp.includes("playback.edge.prefetch.disabled"));
+  assert.match(mainApp, /const APP_VERSION = "0.1.29";/);
 });
 
 test("CF-compatible main client exposes a one-click switch to full-direct mode", () => {
@@ -42,11 +43,17 @@ test("CF-compatible main client exposes a one-click switch to full-direct mode",
 
 test("full-direct page uses the browser SDK and exposes its own detailed DEBUG surface", () => {
   assert.match(directHTML, /贝小果 Next · 全直连实验/);
-  assert.match(directHTML, /\/assets\/direct-app\.js\?v=0\.1\.28/);
+  assert.match(directHTML, /\/assets\/direct-app\.js\?v=0\.1\.29/);
   assert.match(directHTML, /id="direct-debug-dialog"/);
   assert.match(directHTML, /id="direct-debug-copy"/);
   assert.match(directHTML, /id="direct-mode-select"/);
   assert.match(directHTML, /value="edge-hybrid"/);
+  assert.match(directHTML, /id="direct-credentials-select"/);
+  assert.match(directHTML, /id="direct-credentials-apply"/);
+  assert.ok(directApp.includes("transportOptions: { credentialsMode: directCredentialsMode }"));
+  assert.ok(directApp.includes("transport.credentials-mode.changed"));
+  assert.ok(runtime.includes("credentialsMode"));
+  assert.ok(runtime.includes("lastTransportError"));
   assert.match(directApp, /createOpenHongguoClient/);
   assert.match(directApp, /callSDK\("discover"/);
   assert.match(directApp, /callSDK\("resolvePlayback"/);
@@ -105,12 +112,39 @@ test("browser transport records request, response headers and failure details fo
   const responseEvent = events.find((event) => event.event === "transport.response");
   assert.ok(requestEvent);
   assert.equal(requestEvent.detail.target, "https://api.example.test/read");
+  assert.equal(requestEvent.detail.credentialsMode, "include");
   assert.deepEqual(requestEvent.detail.queryKeys.sort(), ["device_id", "iid"]);
   assert.ok(responseEvent);
   assert.equal(responseEvent.detail.status, 200);
   assert.equal(responseEvent.detail.responseHeaders["access-control-allow-credentials"], "true");
   assert.equal(responseEvent.detail.responseHeaders["content-range"], "bytes 0-2/3");
   assert.ok(responseEvent.detail.durationMs >= 0);
+});
+
+test("browser transport supports an explicit credential-free CORS comparison mode", async () => {
+  for (const credentialsMode of ["include", "omit"]) {
+    let seenInit;
+    const events = [];
+    const transport = createBrowserTransport(async (_url, init) => {
+      seenInit = init;
+      return new Response(new Uint8Array([7]), { status: 200 });
+    }, {
+      clientOrigin: "https://client.example.test",
+      credentialsMode,
+      onEvent: (event) => events.push(event)
+    });
+    await transport({ method: "GET", url: "https://api.example.test/ping", headers: {} });
+    assert.equal(seenInit.credentials, credentialsMode);
+    const request = events.find((event) => event.event === "transport.request");
+    assert.equal(request.detail.credentialsMode, credentialsMode);
+  }
+  let fallbackInit;
+  const invalidMode = createBrowserTransport(async (_url, init) => {
+    fallbackInit = init;
+    return new Response(null, { status: 204 });
+  }, { credentialsMode: "credentialed-maybe" });
+  await invalidMode({ method: "GET", url: "https://api.example.test/ping", headers: {} });
+  assert.equal(fallbackInit.credentials, "include", "unknown credential modes must not silently weaken the default");
 });
 
 test("browser transport preserves the exact Fetch failure in DEBUG instead of a generic transport message", async () => {
