@@ -21,7 +21,7 @@ const styles = await readFile("public/assets/app.css", "utf8");
 if (js.includes("按需 Range 解密尚未迁移到边缘函数") || js.includes("受保护的 CENC 流暂不可播放")) throw new Error("播放器仍包含过时的 CENC 未迁移／不可播放提示。");
 if (!js.includes("当前后端返回了受保护标记，但没有返回边缘媒体地址")) throw new Error("播放器必须为缺少边缘媒体地址的旧后端提供明确部署诊断。");
 if (!js.includes("player.media.error") || !js.includes("player.media.stalled") || !js.includes("mediaElementDiagnostics(video)")) throw new Error("Browser media-state diagnostics are missing.");
-if (!js.includes("const EDGE_PREFETCH_COUNT = 6;") || !js.includes("const BROWSER_PRELOAD_COUNT = 3;")) throw new Error("Playback prefetch targets must remain six edge resolutions and three browser videos.");
+if (!js.includes("const EDGE_PREFETCH_COUNT = 6;") || !js.includes("const BROWSER_PRELOAD_COUNT = 0;")) throw new Error("Diagnostic rollout must keep six edge resolutions and disable hidden browser video preloads.");
 const worker = await readFile("functions/api/v1/[[path]].js", "utf8");
 if (html.includes('id="route-button"') || html.includes('id="route-dialog"') || html.includes('id="settings-button"') || html.includes('id="settings-dialog"') || html.includes('id="image-probe-button"') || html.includes('id="image-probe-dialog"')) throw new Error("Retired route, deployment tutorial and image probe UI must stay out of homepage.");
 if (js.includes("beixiaoguo.cf.alt-routes") || js.includes("/api/v1/route?alt_ip=") || js.includes("/api/v1/debug/image-probe") || js.includes("function openSettings") || js.includes("readSettingsForm") || js.includes('$("#image-probe-button")') || js.includes("openImageProbePanel") || js.includes("copyImageProbeResults")) throw new Error("Retired route, image probe and no-op settings UI must not return.");

@@ -23,6 +23,12 @@ class MemoryStorage {
   removeItem(key) { this.values.delete(key); }
 }
 
+test("diagnostic rollout disables hidden browser video preloads without disabling edge parsing prefetch", () => {
+  assert.match(mainApp, /const EDGE_PREFETCH_COUNT = 6;/);
+  assert.match(mainApp, /const BROWSER_PRELOAD_COUNT = 0;/);
+  assert.match(mainApp, /const APP_VERSION = "0.1.28";/);
+});
+
 test("CF-compatible main client exposes a one-click switch to full-direct mode", () => {
   assert.match(mainHTML, /id="debug-log-button"/);
   assert.match(mainHTML, /id="debug-dialog"/);
