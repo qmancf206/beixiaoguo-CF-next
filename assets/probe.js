@@ -1,6 +1,6 @@
-import { makeSanitizedReport } from "./report.js?v=0.0.4"
-import { MEDIA_RANGE_BYTES, getMediaRange, formatMediaRange, validateRangeHeaders, classifyMediaRangeResponse } from "./media-range.js?v=0.0.4"
-import { selfTestCencRuntime } from "./cenc-runtime.js?v=0.0.4"
+import { makeSanitizedReport } from "./report.js?v=0.0.5"
+import { MEDIA_RANGE_BYTES, getMediaRange, formatMediaRange, validateRangeHeaders, classifyMediaRangeResponse } from "./media-range.js?v=0.0.5"
+import { selfTestCencRuntime } from "./cenc-runtime.js?v=0.0.5"
 
 const API_TARGETS = [
   {
@@ -22,12 +22,16 @@ const HEV1_CODEC = 'video/mp4; codecs="hev1.1.6.L93.B0"';
 const HEVC_WITH_AUDIO = 'video/mp4; codecs="hvc1.1.6.L93.B0,mp4a.40.2"';
 const AAC_AUDIO = 'audio/mp4; codecs="mp4a.40.2"';
 const $ = (id) => document.getElementById(id);
+const MAX_MEDIA_RESULTS = 100;
+const MAX_BATCH_SAMPLES = 5;
+let isBatchRunning = false;
 
 const last = {
   apiResults: [],
   mediaResults: [],
   capabilities: null,
   cencRuntimeResult: null,
+  batchRun: null,
 };
 
 function resultCard({ title, state, summary, details = [] }) {
@@ -244,7 +248,7 @@ function renderMediaHistory(container) {
   const cards = [resultCard({
     title: "媒体 Range 累计结果",
     state: overallState,
-    summary: "已手动执行 " + last.mediaResults.length + " 次单区间探测，覆盖 " + samples.size + " 个样本编号。没有自动批量请求；每次点击只请求所选的 1 KiB。",
+    summary: "已执行 " + last.mediaResults.length + " 次独立的 1 KiB Range 请求，覆盖 " + samples.size + " 个样本编号。单项按钮每次只请求一个区间；综合诊断会串行执行多个独立请求，不会下载整集。",
     details: [
       ["精确区间通过", String(verified)],
       ["正文可读、区间待核", String(readableUnverified)],
@@ -291,7 +295,7 @@ async function runMediaProbe() {
     if (!url.hostname || ["localhost", "127.0.0.1", "::1"].includes(url.hostname)) throw new Error("不是可用的上游地址");
     if (!range) throw new Error("请选择有效的 Range 区间。");
     if (!Number.isInteger(sampleIndex) || sampleIndex < 1 || sampleIndex > 5) throw new Error("样本编号必须在 1～5 之间。");
-    if (last.mediaResults.length >= 20) throw new Error("当前已累计 20 次探测，请先导出报告或清空探测记录。");
+    if (last.mediaResults.length >= MAX_MEDIA_RESULTS) throw new Error("当前页面已累计过多探测记录，请先导出报告并清空记录后再继续。");
   } catch (error) {
     showPending(container, error.message || "请输入有效的 HTTPS 上游视频 URL。");
     return;
@@ -575,8 +579,159 @@ async function runCencRuntimeProbe() {
   }
 }
 
+
+function parseBatchMediaUrls() {
+  const raw = $("batch-media-urls").value.trim();
+  if (!raw) return { urls: [], error: null };
+  const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (lines.length > MAX_BATCH_SAMPLES) return { urls: [], error: "最多输入 5 条媒体 URL；请删减后重试。" };
+  const seen = new Set();
+  const urls = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    let url;
+    try { url = new URL(line); } catch { return { urls: [], error: "第 " + (index + 1) + " 行不是有效 URL；请修正后再启动，其他测试尚未开始。" }; }
+    if (url.protocol !== "https:" || url.username || url.password || !url.hostname ||
+        ["localhost", "127.0.0.1", "::1"].includes(url.hostname)) {
+      return { urls: [], error: "第 " + (index + 1) + " 行必须是普通 HTTPS 媒体 URL；其他测试尚未开始。" };
+    }
+    if (seen.has(line)) return { urls: [], error: "检测到重复 URL；请为每个样本提供不同的当前有效地址，避免重复请求。" };
+    seen.add(line);
+    urls.push(line);
+  }
+  return { urls, error: null };
+}
+
+function setBatchControlsDisabled(disabled) {
+  const ids = ["run-all","batch-media-urls","batch-range-mode","run-api","run-media","clear-media","clear-media-results","media-url","media-range","media-sample","run-capabilities","run-cenc-runtime","export-report","export-combined-report"];
+  for (const id of ids) { const element = $(id); if (element) element.disabled = disabled; }
+}
+
+function renderBatchSummary(run) {
+  const container = $("batch-summary-results");
+  if (!run) { showPending(container, "尚未运行综合诊断。"); return; }
+  const apiReadable = last.apiResults.filter((item) => item.readable).length;
+  const rangeLabel = run.rangeMode === "full" ? "全量复测（开头、近端、1 MiB）" : "补齐缺口（仅 1 MiB 远端偏移）";
+  const details = [
+    ["综合状态", run.status === "completed" ? "所有已执行检查均达到本工具的基础验收条件" : run.status === "interrupted" ? "流程中断，已保留目前可导出的结果" : "已完成采集；存在需要进一步排查的项目"],
+    ["媒体样本", String(run.mediaSamplesRequested) + " / " + MAX_BATCH_SAMPLES],
+    ["Range 策略", rangeLabel],
+    ["Range 请求", String(run.mediaRangeRequestsAttempted) + " 次；精确通过 " + String(run.mediaRangeRequestsVerified) + " 次"],
+    ["API 响应可读", String(apiReadable) + " / 2（TypeError 根因需结合 DevTools）"],
+    ["浏览器能力", run.capabilitiesCompleted ? "已采集" : "未完成"],
+    ["CENC WASM Ping", run.cencPingPassed ? "通过" : "失败/未完成"],
+    ["总耗时", Number(run.durationMs || 0).toLocaleString() + " ms"],
+  ];
+  for (const item of run.failedChecks) details.push(["待排查", item]);
+  for (const item of run.skippedChecks) details.push(["跳过", item]);
+  container.replaceChildren(resultCard({
+    title: run.status === "completed" ? "综合诊断完成" : "综合诊断完成 · 有待排查项",
+    state: run.failedChecks.length ? "warning" : "ok",
+    summary: "全部任务已集中执行并汇总。页面结果只覆盖当前浏览器可观测能力，不会把 Fetch TypeError 自动解释成 CORS，也不会把 WASM ping 当作真实媒体解密成功。",
+    details,
+  }));
+}
+
+async function runAllDiagnostics() {
+  if (isBatchRunning) return;
+  const parsed = parseBatchMediaUrls();
+  $("batch-validation").textContent = parsed.error || (parsed.urls.length
+    ? "已校验 " + parsed.urls.length + " 条 HTTPS 地址；不会把完整地址写入报告。"
+    : "未提供媒体 URL：本次仍会运行 API、浏览器能力及 CENC WASM 检查，Range 项将明确标记为跳过。");
+  if (parsed.error) return;
+  const rangeMode = $("batch-range-mode").value === "full" ? "full" : "gaps";
+  const rangeIds = rangeMode === "full" ? ["start", "offset", "deep"] : ["deep"];
+  const plannedRequests = parsed.urls.length * rangeIds.length;
+  if (last.mediaResults.length + plannedRequests > MAX_MEDIA_RESULTS) {
+    $("batch-validation").textContent = "当前页面的历史结果过多，已安全停止本轮，避免截断报告。请先导出报告并清空探测记录。";
+    return;
+  }
+
+  isBatchRunning = true;
+  const startedAt = new Date();
+  const startedMs = Date.now();
+  const initialMediaCount = last.mediaResults.length;
+  last.batchRun = {
+    startedAt: startedAt.toISOString(), completedAt: null, durationMs: null, status: "running", rangeMode,
+    mediaSamplesRequested: parsed.urls.length, mediaRangeRequestsAttempted: 0, mediaRangeRequestsVerified: 0,
+    apiTargetsTested: 2, apiReadableCount: 0, capabilitiesCompleted: false, cencPingPassed: false,
+    failedChecks: [], skippedChecks: [],
+  };
+  $("run-all").textContent = "综合诊断进行中…";
+  $("batch-progress").textContent = "开始执行。单项失败不会中断其余独立类别；媒体 URL 会先测，尽量避免签名过期。";
+  showPending($("batch-summary-results"), "正在逐项执行综合诊断，请勿关闭或刷新页面……");
+  setBatchControlsDisabled(true);
+
+  try {
+    if (parsed.urls.length) {
+      let completedRangeRequests = 0;
+      for (let sampleIndex = 0; sampleIndex < parsed.urls.length; sampleIndex += 1) {
+        for (const rangeId of rangeIds) {
+          const range = getMediaRange(rangeId);
+          $("media-url").value = parsed.urls[sampleIndex];
+          $("media-sample").value = String(sampleIndex + 1);
+          $("media-range").value = rangeId;
+          $("batch-progress").textContent = "媒体 Range " + (completedRangeRequests + 1) + " / " + plannedRequests + "：样本 " + (sampleIndex + 1) + "，" + formatMediaRange(range) + "。每次只读取 1 KiB。";
+          const before = last.mediaResults.length;
+          await runMediaProbe();
+          setBatchControlsDisabled(true);
+          if (last.mediaResults.length > before) completedRangeRequests += 1;
+          else last.batchRun.failedChecks.push("Range 样本 " + (sampleIndex + 1) + " 的区间没有生成结果");
+          if (completedRangeRequests < plannedRequests) await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+      }
+    } else {
+      last.batchRun.skippedChecks.push("媒体 Range：未提供当前有效的媒体 URL");
+    }
+    $("batch-progress").textContent = "正在检查两个只读 API 路由……";
+    await runApiProbe(); setBatchControlsDisabled(true);
+    $("batch-progress").textContent = "正在采集浏览器媒体与存储能力……";
+    await runCapabilityProbe(); setBatchControlsDisabled(true);
+    $("batch-progress").textContent = "正在加载本站 CENC WASM 并执行 Ping……";
+    await runCencRuntimeProbe(); setBatchControlsDisabled(true);
+
+    const currentMedia = last.mediaResults.slice(initialMediaCount);
+    const apiReadable = last.apiResults.filter((item) => item.readable).length;
+    last.batchRun.mediaRangeRequestsAttempted = currentMedia.length;
+    last.batchRun.mediaRangeRequestsVerified = currentMedia.filter((item) => item.rangeVerified).length;
+    last.batchRun.apiReadableCount = apiReadable;
+    last.batchRun.capabilitiesCompleted = Boolean(last.capabilities);
+    last.batchRun.cencPingPassed = Boolean(last.cencRuntimeResult?.pingPassed);
+    if (apiReadable !== 2) last.batchRun.failedChecks.push("API：2 个探测目标中仅 " + apiReadable + " 个响应可读；具体原因仍需 DevTools 证据");
+    if (!last.batchRun.capabilitiesCompleted) last.batchRun.failedChecks.push("浏览器能力快照未完成");
+    if (!last.batchRun.cencPingPassed) last.batchRun.failedChecks.push("本站 CENC WASM 运行时 Ping 未通过");
+    if (parsed.urls.length && (currentMedia.length !== plannedRequests || currentMedia.some((item) => !item.rangeVerified))) {
+      last.batchRun.failedChecks.push("媒体 Range：仅 " + last.batchRun.mediaRangeRequestsVerified + " / " + plannedRequests + " 个区间精确通过");
+    }
+    last.batchRun.status = last.batchRun.failedChecks.length ? "completed_with_findings" : "completed";
+  } catch (error) {
+    last.batchRun.status = "interrupted";
+    last.batchRun.failedChecks.push("综合诊断流程异常（" + (error?.name || "Error") + "）；请导出目前已收集结果");
+  } finally {
+    const currentMedia = last.mediaResults.slice(initialMediaCount);
+    last.batchRun.mediaRangeRequestsAttempted = currentMedia.length;
+    last.batchRun.mediaRangeRequestsVerified = currentMedia.filter((item) => item.rangeVerified).length;
+    last.batchRun.apiReadableCount = last.apiResults.filter((item) => item.readable).length;
+    last.batchRun.capabilitiesCompleted = Boolean(last.capabilities);
+    last.batchRun.cencPingPassed = Boolean(last.cencRuntimeResult?.pingPassed);
+    last.batchRun.completedAt = new Date().toISOString();
+    last.batchRun.durationMs = Date.now() - startedMs;
+    if (parsed.urls.length) $("media-url").value = "";
+    $("batch-media-urls").value = "";
+    isBatchRunning = false;
+    $("run-all").textContent = "运行全部诊断";
+    renderBatchSummary(last.batchRun);
+    $("batch-progress").textContent = "本轮已结束；批量 URL 与活动媒体地址已清空。若浏览器没有自动启动下载，请点击“下载综合报告”。";
+    setBatchControlsDisabled(false);
+    updateExportButton();
+    try { exportSanitizedReport(); } catch { /* The download button remains available as a manual fallback. */ }
+  }
+}
+
 function updateExportButton() {
-  $("export-report").disabled = !last.apiResults.length && !last.mediaResults.length && !last.capabilities && !last.cencRuntimeResult;
+  const disabled = !last.apiResults.length && !last.mediaResults.length && !last.capabilities && !last.cencRuntimeResult && !last.batchRun;
+  $("export-report").disabled = disabled;
+  $("export-combined-report").disabled = disabled;
 }
 
 function exportSanitizedReport() {
@@ -588,6 +743,7 @@ function exportSanitizedReport() {
     mediaResults: last.mediaResults,
     capabilities: last.capabilities,
     cencRuntimeResult: last.cencRuntimeResult,
+    batchRun: last.batchRun,
   });
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json;charset=utf-8" });
   const objectUrl = URL.createObjectURL(blob);
@@ -599,19 +755,23 @@ function exportSanitizedReport() {
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
-$("run-api").addEventListener("click", runApiProbe);
-$("run-media").addEventListener("click", runMediaProbe);
+$("run-all").addEventListener("click", () => { if (!isBatchRunning) void runAllDiagnostics(); });
+$("run-api").addEventListener("click", () => { if (!isBatchRunning) void runApiProbe(); });
+$("run-media").addEventListener("click", () => { if (!isBatchRunning) void runMediaProbe(); });
 $("clear-media").addEventListener("click", () => {
+  if (isBatchRunning) return;
   $("media-url").value = "";
   if (last.mediaResults.length) renderMediaHistory($("media-result"));
   else showPending($("media-result"), "已清空地址。");
   $("media-url").focus();
 });
 $("clear-media-results").addEventListener("click", () => {
+  if (isBatchRunning) return;
   last.mediaResults = [];
   showPending($("media-result"), "已清空累计探测记录。");
   updateExportButton();
 });
-$("run-capabilities").addEventListener("click", runCapabilityProbe);
-$("run-cenc-runtime").addEventListener("click", runCencRuntimeProbe);
-$("export-report").addEventListener("click", exportSanitizedReport);
+$("run-capabilities").addEventListener("click", () => { if (!isBatchRunning) void runCapabilityProbe(); });
+$("run-cenc-runtime").addEventListener("click", () => { if (!isBatchRunning) void runCencRuntimeProbe(); });
+$("export-report").addEventListener("click", () => { if (!isBatchRunning) exportSanitizedReport(); });
+$("export-combined-report").addEventListener("click", () => { if (!isBatchRunning) exportSanitizedReport(); });

@@ -52,6 +52,25 @@ function safeCencRuntimeResult(item = {}) {
   };
 }
 
+function safeBatchRun(item = {}) {
+  if (!item || typeof item !== "object") return null;
+  const safeTextList = (value) => Array.isArray(value)
+    ? value.filter((entry) => typeof entry === "string").map((entry) => entry.replace(/https?:\/\/[^\s]+/gi, "[URL redacted]").slice(0, 160)).slice(0, 20)
+    : [];
+  return {
+    startedAt: stringOrNull(item.startedAt), completedAt: stringOrNull(item.completedAt),
+    durationMs: numberOrNull(item.durationMs), status: stringOrNull(item.status),
+    rangeMode: item.rangeMode === "full" ? "full" : item.rangeMode === "gaps" ? "gaps" : null,
+    mediaSamplesRequested: numberOrNull(item.mediaSamplesRequested),
+    mediaRangeRequestsAttempted: numberOrNull(item.mediaRangeRequestsAttempted),
+    mediaRangeRequestsVerified: numberOrNull(item.mediaRangeRequestsVerified),
+    apiTargetsTested: numberOrNull(item.apiTargetsTested), apiReadableCount: numberOrNull(item.apiReadableCount),
+    capabilitiesCompleted: typeof item.capabilitiesCompleted === "boolean" ? item.capabilitiesCompleted : null,
+    cencPingPassed: typeof item.cencPingPassed === "boolean" ? item.cencPingPassed : null,
+    failedChecks: safeTextList(item.failedChecks), skippedChecks: safeTextList(item.skippedChecks),
+  };
+}
+
 function safeCapabilitiesResult(item = {}) {
   return {
     secureContext: typeof item.secureContext === "boolean" ? item.secureContext : null,
@@ -84,9 +103,10 @@ export function makeSanitizedReport({
   mediaResults = [],
   capabilities = null,
   cencRuntimeResult = null,
+  batchRun = null,
 } = {}) {
   return {
-    schemaVersion: 4,
+    schemaVersion: 5,
     project: "beixiaoguo-CF-next",
     generatedAt: stringOrNull(generatedAt),
     pageOrigin: stringOrNull(pageOrigin),
@@ -95,9 +115,15 @@ export function makeSanitizedReport({
     mediaResults: Array.isArray(mediaResults) ? mediaResults.map(safeMediaResult) : [],
     capabilities: capabilities ? safeCapabilitiesResult(capabilities) : null,
     cencRuntimeResult: cencRuntimeResult ? safeCencRuntimeResult(cencRuntimeResult) : null,
+    batchRun: batchRun ? safeBatchRun(batchRun) : null,
+    historicalEvidence: {
+      date: "2026-11-30", mediaRangeSamples: 3, mediaRangeRequests: 6, exactRangePasses: 6,
+      ranges: ["bytes=0-1023", "bytes=1024-2047"],
+      scope: "用户提供的历史实测；原始 URL 未保留；不代表本轮部署或当前 URL 的测试结果。",
+    },
     interpretationNotes: [
       "This export is a client-side diagnostic snapshot, not proof of end-to-end playback.",
-      "Each media probe is one manually triggered request capped at 1 KiB; no automatic multi-URL batch is issued.",
+      "The one-click suite can sequentially issue up to 15 independent media Range requests; each reads at most 1 KiB and non-206 bodies are cancelled.",
       "A readable 206 body without an exposed matching Content-Range does not independently verify the requested byte offset.",
       "Fetch errors alone do not distinguish CORS, DNS, TLS, redirects, or connection failures.",
       "CORS response headers not exposed to JavaScript must be inspected in browser DevTools.",

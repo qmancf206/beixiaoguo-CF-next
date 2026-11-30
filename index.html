@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#111319">
   <meta name="description" content="贝小果 Next 客户端直连可行性实验台">
   <title>贝小果 Next · 直连实验台</title>
-  <link rel="stylesheet" href="./assets/style.css?v=0.0.4">
-  <script type="module" src="./assets/probe.js?v=0.0.4"></script>
+  <link rel="stylesheet" href="./assets/style.css?v=0.0.5">
+  <script type="module" src="./assets/probe.js?v=0.0.5"></script>
 </head>
 <body>
   <main class="shell">
@@ -24,6 +24,36 @@
     <section class="notice" role="note">
       <strong>这是实验台，不是正式播放器。</strong>
       页面不会自动注册匿名设备、不会自动加载片库，也不会保存你粘贴的播放 URL。当前所有探测都需要手动点击。
+    </section>
+
+
+    <section class="panel batch-panel" id="batch-diagnostics">
+      <div class="section-head">
+        <div><p class="eyebrow">00 / ONE-CLICK SUITE</p><h2>一键综合诊断</h2>
+          <p>一次运行媒体 Range、主/备用 API、浏览器能力与 CENC WASM 自检，最后集中汇总。某项失败不会中断其他独立检查。</p></div>
+        <button id="run-all" class="primary" type="button">运行全部诊断</button>
+      </div>
+      <div class="batch-grid">
+        <div>
+          <label for="batch-media-urls">媒体 URL 批量输入 <span>每行一条当前有效的 HTTPS 媒体 URL，最多 5 条；原始地址只在当前页面内存中临时使用。</span></label>
+          <textarea id="batch-media-urls" rows="5" spellcheck="false" autocomplete="off" placeholder="每行粘贴一条当前有效的媒体 URL（最多 5 条）"></textarea>
+          <label for="batch-range-mode" class="batch-mode-label">Range 测试策略 <span>默认只补测此前缺失的远端偏移，避免重复验证已有的近端结果。</span></label>
+          <select id="batch-range-mode"><option value="gaps" selected>补齐缺口 · 每个样本仅测 1 MiB 远端偏移</option><option value="full">全量复测 · 每个样本测开头、近端与 1 MiB 偏移</option></select>
+          <p id="batch-validation" class="batch-validation" role="status" aria-live="polite">媒体 URL 可留空；留空时仍会运行 API、浏览器能力和 CENC WASM 检查。</p>
+        </div>
+        <aside class="batch-plan">
+          <strong>本次执行顺序</strong><ol>
+            <li>先测试媒体 Range，尽量避免签名 URL 在其他检查期间过期。</li>
+            <li>再检查主 API 与备用 API。</li><li>检测 MSE/MMS、HEVC、WebCrypto、OPFS 等浏览器能力。</li>
+            <li>加载本站 CENC WASM 并调用 ping。</li><li>汇总通过、失败、跳过项与耗时，并生成脱敏 JSON。</li>
+          </ol>
+          <p>最多 5 个样本。补缺口模式最多发出 5 个媒体请求；全量模式最多 15 个。每个请求只读取 1 KiB，串行执行，不并发批量请求，也不会下载整集。</p>
+        </aside>
+      </div>
+      <div id="batch-progress" class="batch-progress" role="status" aria-live="polite">尚未运行综合诊断。</div>
+      <div id="batch-summary-results" class="results" aria-live="polite"><div class="empty">运行后会显示综合摘要、缺失项与失败项。历史 6/6 近端 Range 成绩作为独立历史证据保留，不冒充本次测试。</div></div>
+      <div class="actions"><button id="export-combined-report" class="secondary" type="button" disabled>下载综合报告（脱敏 JSON）</button></div>
+      <p class="export-note">结束后会清空批量输入框与本次活动媒体地址。报告不包含完整媒体 URL、path/query、请求正文、Cookie、匿名设备 token 或内容密钥。如果浏览器拦截自动下载，可点击上方下载按钮。</p>
     </section>
 
     <section class="panel">
@@ -120,7 +150,7 @@
     </section>
 
     <footer>
-      <span>贝小果 Next · 独立实验仓库 · 诊断器 v0.0.4</span>
+      <span>贝小果 Next · 独立实验仓库 · 诊断器 v0.0.5</span>
       <a href="https://github.com/xiaobei206/beixiaoguo-CF-next/blob/main/docs/direct-connect-validation.md">验证记录与操作步骤</a>
     </footer>
   </main>

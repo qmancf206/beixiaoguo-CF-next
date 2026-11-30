@@ -15,10 +15,19 @@ const deployGuide = await readFile(new URL("../docs/WORKERS-AND-PAGES-SETUP-CN.m
 const packageInfo = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 
 test("probe page exposes manual API, media range and browser-capability actions", () => {
-  for (const id of ["run-api", "run-media", "clear-media", "clear-media-results", "media-range", "media-sample", "run-capabilities", "run-cenc-runtime", "cenc-runtime-results", "export-report"]) {
+  for (const id of ["run-all", "batch-media-urls", "batch-range-mode", "batch-progress", "batch-summary-results", "export-combined-report", "run-api", "run-media", "clear-media", "clear-media-results", "media-range", "media-sample", "run-capabilities", "run-cenc-runtime", "cenc-runtime-results", "export-report"]) {
     assert.ok(html.includes('id="' + id + '"'), "missing page control: " + id);
   }
-  assert.ok(js.includes('$("run-api").addEventListener("click", runApiProbe)'));
+  assert.ok(js.includes('$("run-all").addEventListener("click", () => { if (!isBatchRunning) void runAllDiagnostics(); })'));
+  assert.ok(js.includes("async function runAllDiagnostics()"));
+  assert.ok(js.includes("MAX_BATCH_SAMPLES = 5"));
+  assert.ok(js.includes('rangeMode === "full" ? ["start", "offset", "deep"] : ["deep"]'));
+  assert.ok(js.includes("await runMediaProbe()"));
+  assert.ok(js.includes("await runApiProbe()"));
+  assert.ok(js.includes("await runCapabilityProbe()"));
+  assert.ok(js.includes("await runCencRuntimeProbe()"));
+  assert.ok(js.includes("batchRun: last.batchRun"));
+  assert.ok(js.includes('$("run-api").addEventListener("click", () => { if (!isBatchRunning) void runApiProbe(); }'));
   assert.ok(js.includes('$("run-media").addEventListener("click", runMediaProbe)'));
   assert.ok(js.includes('$("clear-media-results").addEventListener("click"'));
   assert.ok(js.includes('$("run-capabilities").addEventListener("click", runCapabilityProbe)'));
@@ -90,6 +99,14 @@ test("sanitized report allowlists repeated media results and excludes sensitive 
       body: "DO_NOT_EXPORT", token: "DO_NOT_EXPORT",
     }],
     cencRuntimeResult: { testedAt: "2026-11-30T00:00:00.000Z", runtimeLoaded: true, apiReady: true, pingPassed: true, wasmBytes: 250000, url: "https://cdn.example.test/?secret=DO_NOT_EXPORT" },
+    batchRun: {
+      startedAt: "2026-11-30T00:00:00.000Z", completedAt: "2026-11-30T00:00:05.000Z",
+      durationMs: 5000, status: "completed_with_findings", rangeMode: "gaps",
+      mediaSamplesRequested: 3, mediaRangeRequestsAttempted: 3, mediaRangeRequestsVerified: 2,
+      apiTargetsTested: 2, apiReadableCount: 0, capabilitiesCompleted: true, cencPingPassed: true,
+      failedChecks: ["API TypeError needs DevTools", "https://cdn.example.test/?secret=DO_NOT_EXPORT"], skippedChecks: [],
+      secret: "DO_NOT_EXPORT", url: "https://cdn.example.test/?secret=DO_NOT_EXPORT",
+    },
     capabilities: {
       secureContext: true, mediaSource: true, managedMediaSource: false,
       mseHvc1: true, mseHev1: false, mmsHvc1: false,
@@ -103,7 +120,7 @@ test("sanitized report allowlists repeated media results and excludes sensitive 
   assert.ok(json.includes("bytes 1024-2047/9999"));
   assert.ok(json.includes("api.example.test"));
   assert.doesNotMatch(json, /DO_NOT_EXPORT|token=|\/video\.mp4\?/);
-  assert.equal(report.schemaVersion, 4);
+  assert.equal(report.schemaVersion, 5);
   assert.equal(report.mediaResults.length, 1);
   assert.equal(report.mediaResults[0].sampleIndex, 2);
   assert.equal(report.mediaResults[0].rangeVerified, true);
@@ -115,16 +132,24 @@ test("sanitized report allowlists repeated media results and excludes sensitive 
   assert.equal(report.cencRuntimeResult.pingPassed, true);
   assert.equal(report.cencRuntimeResult.wasmBytes, 250000);
   assert.equal("url" in report.cencRuntimeResult, false);
+  assert.equal(report.batchRun.rangeMode, "gaps");
+  assert.equal(report.batchRun.mediaRangeRequestsAttempted, 3);
+  assert.equal(report.batchRun.mediaRangeRequestsVerified, 2);
+  assert.deepEqual(report.batchRun.failedChecks, ["API TypeError needs DevTools", "[URL redacted]"]);
+  assert.equal("url" in report.batchRun, false);
+  assert.equal(report.historicalEvidence.exactRangePasses, 6);
 });
 
 test("export schema includes diagnostic scope and excludes unknown input fields", () => {
   const report = makeSanitizedReport({});
   assert.equal(report.project, "beixiaoguo-CF-next");
-  assert.equal(report.schemaVersion, 4);
+  assert.equal(report.schemaVersion, 5);
   assert.deepEqual(report.mediaResults, []);
   assert.equal(report.cencRuntimeResult, null);
+  assert.equal(report.batchRun, null);
+  assert.equal(report.historicalEvidence.exactRangePasses, 6);
   assert.ok(report.interpretationNotes.join(" ").includes("not proof of end-to-end playback"));
-  assert.ok(report.interpretationNotes.join(" ").includes("one manually triggered request"));
+  assert.ok(report.interpretationNotes.join(" ").includes("up to 15 independent media Range requests"));
   assert.ok(report.interpretationNotes.join(" ").includes("DevTools"));
 });
 
