@@ -11,7 +11,7 @@ const required = [
   "scripts/build-direct-client.mjs", "scripts/smoke-openhongguo-wasm.mjs",
   "cmd/openhongguo-wasm/main.go", "cmd/openhongguo-wasm/main_stub.go",
   "public/assets/icon-192.png", "public/assets/icon-512.png",
-  "public/manifest.webmanifest", "public/_routes.json", "functions/api/v1/[[path]].js", "functions/playback-prefetch-options.js", "tests/playback-prefetch-options.test.mjs", "functions/media-source-diagnostic.js", "functions/image-proxy-options.js", "functions/openhongguo-runtime.js", "scripts/patch-openhongguo.mjs", "scripts/build-openhongguo.mjs", "scripts/copy-heic-to.mjs", "scripts/test-image-client-fallback.mjs", "public/assets/vendor/heic-to.js", "public/assets/vendor/heic-to-LICENSE.txt", "wrangler.jsonc", "wrangler.worker.jsonc", "worker.js", "scripts/smoke-worker-runtime.mjs", "scripts/test-media-session.mjs", "scripts/test-media-source-diagnostic.mjs", "scripts/test-image-proxy.mjs", "functions/cenc-runtime.js", "functions/media-session.js", "edge-cenc/go.mod", "edge-cenc/cenc/layout.go", "edge-cenc/cenc/layout_test.go", "edge-cenc/wasm/main.go", "VERSION"
+  "public/manifest.webmanifest", "public/_routes.json", "functions/api/v1/[[path]].js", "functions/playback-prefetch-options.js", "tests/playback-prefetch-options.test.mjs", "functions/media-source-diagnostic.js", "assets/cenc-probe.js", "public/assets/cenc-probe.js", "tests/cenc-probe.test.mjs", "functions/image-proxy-options.js", "functions/openhongguo-runtime.js", "scripts/patch-openhongguo.mjs", "scripts/build-openhongguo.mjs", "scripts/copy-heic-to.mjs", "scripts/test-image-client-fallback.mjs", "public/assets/vendor/heic-to.js", "public/assets/vendor/heic-to-LICENSE.txt", "wrangler.jsonc", "wrangler.worker.jsonc", "worker.js", "scripts/smoke-worker-runtime.mjs", "scripts/test-media-session.mjs", "scripts/test-media-source-diagnostic.mjs", "scripts/test-image-proxy.mjs", "functions/cenc-runtime.js", "functions/media-session.js", "edge-cenc/go.mod", "edge-cenc/cenc/layout.go", "edge-cenc/cenc/layout_test.go", "edge-cenc/wasm/main.go", "VERSION"
 ];
 for (const file of required) await access(file);
 const version = (await readFile("VERSION", "utf8")).trim();
@@ -39,6 +39,14 @@ const worker = await readFile("functions/api/v1/[[path]].js", "utf8");
 const playbackMode = await readFile("functions/playback-mode.js", "utf8");
 const clearKey = await readFile("assets/clear-key.js", "utf8");
 const publicClearKey = await readFile("public/assets/clear-key.js", "utf8");
+const cencProbe = await readFile("assets/cenc-probe.js", "utf8");
+const publicCencProbe = await readFile("public/assets/cenc-probe.js", "utf8");
+if (cencProbe !== publicCencProbe ||
+    !cencProbe.includes("parseIsoBmffInitializationMetadata") ||
+    !cencProbe.includes("probeDirectMediaMetadata") ||
+    !cencProbe.includes("runClearKeyEmeMatrix")) {
+  throw new Error("Bounded CENC metadata/EME diagnostics must be published identically and expose the expected probes.");
+}
 if (clearKey !== publicClearKey ||
     !clearKey.includes("buildClearKeyConfiguration") ||
     !clearKey.includes("summarizeCodecSupport") ||
@@ -50,7 +58,10 @@ if (clearKey !== publicClearKey ||
     !worker.includes('codec: selected.codec || ""') ||
     !js.includes('codec:String(info.codec||"")') ||
     !js.includes("playback.cenc.eme-direct.eme-config") ||
-    !js.includes("playback.cenc.eme-direct.codec-support")) {
+    !js.includes("playback.cenc.eme-direct.codec-support") ||
+    !js.includes("playback.cenc.eme-direct.metadata-probe") ||
+    !js.includes("playback.cenc.eme-direct.eme-probe-case") ||
+    !js.includes("playback.cenc.eme-direct.media-open-timeout")) {
   throw new Error("Route A must pass the selected codec, declare EME audio/video capabilities, and expose scalar MP4 diagnostics.");
 }
 if (!worker.includes("normalizePlaybackMediaMode") ||
