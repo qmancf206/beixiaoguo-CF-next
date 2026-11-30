@@ -8,6 +8,7 @@ import { buildClearKeyResponse, probeDirectMediaCors } from "../assets/clear-key
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const mainHTML = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+const appVersion = (await readFile(new URL("../VERSION", import.meta.url), "utf8")).trim();
 const mainApp = await readFile(new URL("../public/assets/app.js", import.meta.url), "utf8");
 const directHTML = await readFile(new URL("../public/direct.html", import.meta.url), "utf8");
 const clearKeySource = await readFile(new URL("../assets/clear-key.js", import.meta.url), "utf8");
@@ -61,7 +62,7 @@ test("playback settings are persisted per browser and wired to all three prefetc
   assert.match(mainHTML, /id="playback-settings-edge-count"/);
   assert.match(mainHTML, /id="playback-settings-media-warm"/);
   assert.match(mainHTML, /id="playback-settings-browser-count"/);
-  assert.match(mainApp, /const APP_VERSION = "0.1.37";/);
+  assert.ok(mainApp.includes(`const APP_VERSION = "${appVersion}";`));
 });
 
 test("mixed playback exposes Route A while compatibility and full-direct remain independent", async () => {
@@ -93,7 +94,8 @@ test("CF-compatible main client exposes a one-click switch to full-direct mode",
 
 test("full-direct page uses the browser SDK and exposes its own detailed DEBUG surface", () => {
   assert.match(directHTML, /贝小果 Next · 全直连实验/);
-  assert.match(directHTML, /\/assets\/direct-app\.js\?v=0\.1\.37/);
+  assert.ok(directHTML.includes(`/assets/direct-app.js?v=${appVersion}`));
+  assert.ok(directHTML.includes(`/assets/direct-client.css?v=${appVersion}`));
   assert.match(directHTML, /id="direct-debug-dialog"/);
   assert.match(directHTML, /id="direct-debug-copy"/);
   assert.match(directHTML, /id="direct-mode-select"/);
