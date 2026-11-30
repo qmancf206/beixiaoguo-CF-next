@@ -30,16 +30,20 @@ test("direct-media CORS probe checks one-byte Range in CORS mode and cancels the
     timeoutMs:1000,
     fetchImpl:async (url,options)=>{
       receivedURL=url;receivedOptions=options;
-      return {status:206,type:"cors",url:"https://media.example.test/video.mp4?signature=must-not-be-logged",headers:{get:name=>name==="content-type"?"video/mp4":null},body:{cancel:async()=>{}}};
+      const sample=Uint8Array.from([0,0,0,24,102,116,121,112,105,115,111,109,0,0,0,0,105,115,111,50,109,112,52,49]);
+      let read=false;let canceled=false;
+      return {status:206,type:"cors",url:"https://media.example.test/video.mp4?signature=must-not-be-logged",headers:{get:name=>({"content-type":"video/mp4","content-range":"bytes 0-23/24","content-length":"24","accept-ranges":"bytes"}[String(name).toLowerCase()]||null)},body:{getReader:()=>({read:async()=>{if(read)return {done:true};read=true;return {done:false,value:sample};},cancel:async()=>{canceled=true;}}),cancel:async()=>{canceled=true;}}};
     }
   });
-  assert.equal(probe.corsAccessible,true);assert.equal(probe.httpStatus,206);assert.equal(probe.httpFailureClass,"http-ok");assert.equal(probe.responseHost,"media.example.test");assert.equal(probe.rangeHonored,true);
+  assert.equal(probe.corsAccessible,true);assert.equal(probe.httpStatus,206);assert.equal(probe.httpFailureClass,"http-ok");assert.equal(probe.responseHost,"media.example.test");assert.equal(probe.rangeHonored,true);assert.equal(probe.contentRange,"bytes 0-23/24");assert.equal(probe.sampleBytes,24);assert.equal(probe.firstBoxType,"ftyp");assert.equal(probe.majorBrand,"isom");assert.equal(probe.isoBmffLikely,true);
   assert.equal(receivedOptions.mode,"cors");assert.equal(receivedOptions.credentials,"omit");assert.equal(receivedOptions.referrerPolicy,"no-referrer");
-  assert.equal(receivedOptions.headers.Range,"bytes=0-0");assert.equal(receivedURL.includes("signature=must-not-be-logged"),true);
-  assert.equal(JSON.stringify(probe).includes("signature"),false);assert.equal(receivedOptions.signal.aborted,true);
+  assert.equal(receivedOptions.headers.Range,"bytes=0-65535");assert.equal(receivedURL.includes("signature=must-not-be-logged"),true);
+  assert.equal(JSON.stringify(probe).includes("signature"),false);assert.equal(receivedOptions.signal.aborted,true);assert.equal(canceled,true);
   const forbidden=await probeDirectMediaCors("https://media.example.test/video.mp4",{fetchImpl:async()=>({status:403,type:"cors",url:"https://edge-cdn.example.test/error.mp4?signature=secret",headers:{get:name=>name==="content-type"?"video/mp4":null},body:{cancel:async()=>{}}})});
   assert.equal(forbidden.corsAccessible,true);assert.equal(forbidden.httpStatus,403);assert.equal(forbidden.httpFailureClass,"upstream-forbidden");assert.equal(forbidden.responseHost,"edge-cdn.example.test");assert.equal(forbidden.rangeHonored,false);assert.equal(JSON.stringify(forbidden).includes("signature"),false);
   assert.match(clearKeySource,/video[.]referrerPolicy = "no-referrer"/);
+  assert.match(clearKeySource,/requestMediaKeySystemAccess/);assert.match(clearKeySource,/createMediaKeys/);assert.match(clearKeySource,/setMediaKeys/);
+  assert.match(mainApp,/playback[.]cenc[.]eme-direct[.]init-stage/);assert.match(mainApp,/playback[.]cenc[.]eme-direct[.]initialization-failed/);
   const failed=await probeDirectMediaCors("https://media.example.test/video.mp4",{fetchImpl:async()=>{throw new TypeError("Failed to fetch");}});
   assert.equal(failed.corsAccessible,false);assert.equal(failed.failureClass,"cors-or-network-failure");
   assert.equal(JSON.stringify(failed).includes("Failed to fetch"),false);
@@ -57,7 +61,7 @@ test("playback settings are persisted per browser and wired to all three prefetc
   assert.match(mainHTML, /id="playback-settings-edge-count"/);
   assert.match(mainHTML, /id="playback-settings-media-warm"/);
   assert.match(mainHTML, /id="playback-settings-browser-count"/);
-  assert.match(mainApp, /const APP_VERSION = "0.1.33";/);
+  assert.match(mainApp, /const APP_VERSION = "0.1.34";/);
 });
 
 test("mixed playback exposes Route A while compatibility and full-direct remain independent", async () => {

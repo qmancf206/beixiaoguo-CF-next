@@ -23,101 +23,137 @@ export function buildClearKeyResponse(message, keyHex) {
   return new TextEncoder().encode(JSON.stringify({ keys, type: "temporary" }));
 }
 
-export async function probeDirectMediaCors(mediaURL, options = {}) {
-  const target = new URL(mediaURL);
-  if (target.protocol !== "https:" || target.username || target.password) return {corsAccessible:false,failureClass:"unsafe-url"};
-  const fetchImpl = typeof options.fetchImpl === "function" ? options.fetchImpl : fetch;
-  const requestedTimeout = Number(options.timeoutMs);
-  const timeoutMs = Number.isFinite(requestedTimeout) ? Math.min(8000,Math.max(500,requestedTimeout)) : 3500;
-  const controller = new AbortController();
-  let timer = null;
-  try {
-    timer = setTimeout(() => controller.abort(),timeoutMs);
-    const response = await fetchImpl(target.href,{
-      method:"GET",mode:"cors",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",
-      headers:{Range:"bytes=0-0"},signal:controller.signal
-    });
-    let responseHost = target.hostname;
-    try { responseHost = new URL(response.url || target.href).hostname; } catch {}
-    const httpFailureClass = response.status === 403 ? "upstream-forbidden"
-      : response.status >= 400 ? "upstream-http-error"
-      : response.status >= 200 && response.status < 300 ? "http-ok" : "unexpected-http-status";
-    const result = {
-      corsAccessible:true,httpStatus:response.status,httpFailureClass,responseHost,
-      referrerPolicy:"no-referrer",responseType:String(response.type||""),
-      contentType:response.headers&&response.headers.get?String(response.headers.get("content-type")||""):"",
-      rangeHonored:response.status===206
-    };
-    controller.abort();
-    try { if(response.body&&typeof response.body.cancel==="function") await response.body.cancel(); } catch {}
-    return result;
-  } catch(error) {
-    return {corsAccessible:false,
-      failureClass:error&&error.name==="AbortError"?"timeout-or-aborted":error&&error.name==="TypeError"?"cors-or-network-failure":"probe-failed",
-      errorName:String(error&&error.name||"Error")};
-  } finally {
-    if(timer!==null)clearTimeout(timer);
-    controller.abort();
+function readUint32BE(bytes, offset) {
+  return (((bytes[offset] << 24) >>> 0) + (bytes[offset + 1] << 16) + (bytes[offset + 2] << 8) + bytes[offset + 3]) >>> 0;
+}
+function asciiAt(bytes, offset, length = 4) {
+  if (offset < 0 || offset + length > bytes.length) return "";
+  return Array.from(bytes.subarray(offset, offset + length), (value) => String.fromCharCode(value)).join("");
+}
+function summarizeIsoBmff(bytes) {
+  const topLevelBoxTypes = [];
+  let offset = 0;
+  for (let count = 0; count < 12 && offset + 8 <= bytes.length; count++) {
+    const size = readUint32BE(bytes, offset);
+    const type = asciiAt(bytes, offset + 4, 4);
+    if (type.length !== 4 || !Array.from(type).every((value) => value.charCodeAt(0) >= 32 && value.charCodeAt(0) <= 126)) break;
+    topLevelBoxTypes.push(type);
+    if (size === 0 || size === 1 || size < 8 || offset + size > bytes.length) break;
+    offset += size;
   }
+  const majorBrand = topLevelBoxTypes[0] === "ftyp" ? asciiAt(bytes, 8, 4) : "";
+  const markerNames = ["ftyp","moov","mdat","moof","styp","sidx","sinf","schm","tenc","pssh","encv","enca"];
+  const boxMarkersSeen = markerNames.filter((name) => {
+    const needle = Array.from(name, (value) => value.charCodeAt(0));
+    for (let start = 0; start <= bytes.length - needle.length; start++) {
+      let match = true;
+      for (let index = 0; index < needle.length; index++) if (bytes[start + index] !== needle[index]) { match = false; break; }
+      if (match) return true;
+    }
+    return false;
+  });
+  return {sampleBytes:bytes.length,firstBoxType:topLevelBoxTypes[0]||"",majorBrand,topLevelBoxTypes,boxMarkersSeen,isoBmffLikely:topLevelBoxTypes[0]==="ftyp"||topLevelBoxTypes[0]==="styp"};
+}
+async function readBoundedPrefix(response, maxBytes) {
+  if (!response.body || typeof response.body.getReader !== "function") return new Uint8Array(0);
+  const reader=response.body.getReader();const chunks=[];let total=0;
+  try {
+    while(total<maxBytes){
+      const part=await reader.read();if(part.done||!part.value)break;
+      const value=part.value instanceof Uint8Array?part.value:new Uint8Array(part.value);
+      const count=Math.min(value.byteLength,maxBytes-total);
+      if(count>0){chunks.push(value.subarray(0,count));total+=count;}
+      if(count<value.byteLength)break;
+    }
+  } finally { try{await reader.cancel();}catch{} }
+  const result=new Uint8Array(total);let offset=0;
+  for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.byteLength;}
+  return result;
+}
+export async function probeDirectMediaCors(mediaURL, options = {}) {
+  const target=new URL(mediaURL);
+  if(target.protocol!=="https:"||target.username||target.password)return {corsAccessible:false,failureClass:"unsafe-url"};
+  const fetchImpl=typeof options.fetchImpl==="function"?options.fetchImpl:fetch;
+  const requestedTimeout=Number(options.timeoutMs);
+  const timeoutMs=Number.isFinite(requestedTimeout)?Math.min(8000,Math.max(500,requestedTimeout)):3500;
+  const maxSampleBytes=64*1024;const controller=new AbortController();let timer=null;
+  try{
+    timer=setTimeout(()=>controller.abort(),timeoutMs);
+    const response=await fetchImpl(target.href,{method:"GET",mode:"cors",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",headers:{Range:"bytes=0-65535"},signal:controller.signal});
+    let responseHost=target.hostname;try{responseHost=new URL(response.url||target.href).hostname;}catch{}
+    const contentRange=response.headers&&response.headers.get?String(response.headers.get("content-range")||""):"";
+    const contentRangeMatch=contentRange.match(/^bytes\s+(\d+)-(\d+)\/(\d+)$/i);
+    const rangeStart=contentRangeMatch?Number(contentRangeMatch[1]):-1;
+    const rangeEnd=contentRangeMatch?Number(contentRangeMatch[2]):-1;
+    const totalBytes=contentRangeMatch?Number(contentRangeMatch[3]):0;
+    const httpFailureClass=response.status===403?"upstream-forbidden":response.status>=400?"upstream-http-error":response.status>=200&&response.status<300?"http-ok":"unexpected-http-status";
+    let sample=new Uint8Array(0);let sampleReadErrorName="";
+    if(response.status===206){try{sample=await readBoundedPrefix(response,maxSampleBytes);}catch(error){sampleReadErrorName=String(error&&error.name||"Error");}}
+    const mediaSummary=summarizeIsoBmff(sample);
+    const rangeBoundsValid=!!contentRangeMatch&&rangeStart===0&&rangeEnd>=0&&rangeEnd<maxSampleBytes&&totalBytes>rangeEnd;
+    const result={
+      corsAccessible:true,httpStatus:response.status,httpFailureClass,responseHost,referrerPolicy:"no-referrer",responseType:String(response.type||""),
+      contentType:response.headers&&response.headers.get?String(response.headers.get("content-type")||""):"",
+      contentRange,contentRangeVisible:!!contentRange,
+      contentLength:response.headers&&response.headers.get?String(response.headers.get("content-length")||""):"",
+      acceptRanges:response.headers&&response.headers.get?String(response.headers.get("accept-ranges")||""):"",
+      rangeHonored:response.status===206&&(!contentRange||rangeBoundsValid),rangeBoundsValid:contentRange?rangeBoundsValid:null,
+      totalBytes:totalBytes>0?totalBytes:null,...mediaSummary
+    };
+    if(sampleReadErrorName)result.sampleReadErrorName=sampleReadErrorName;
+    try{if(response.body&&typeof response.body.cancel==="function")await response.body.cancel();}catch{}
+    return result;
+  }catch(error){
+    return {corsAccessible:false,failureClass:error&&error.name==="AbortError"?"timeout-or-aborted":error&&error.name==="TypeError"?"cors-or-network-failure":"probe-failed",errorName:String(error&&error.name||"Error")};
+  }finally{if(timer!==null)clearTimeout(timer);controller.abort();}
 }
 
 export async function startClearKeyPlayback(video, options) {
-  const stream = options && options.stream;
-  const keyHex = options && options.keyHex;
-  if (!video || !stream || !stream.url) throw new TypeError("播放元素或媒体地址缺失。");
-  if (typeof navigator === "undefined" || typeof navigator.requestMediaKeySystemAccess !== "function") {
-    throw new Error("当前浏览器不支持 EME，无法播放受保护的视频。");
-  }
-  const access = await navigator.requestMediaKeySystemAccess("org.w3.clearkey", [{
-    initDataTypes: ["cenc"], sessionTypes: ["temporary"],
-  }]);
-  const mediaKeys = await access.createMediaKeys();
-  await video.setMediaKeys(mediaKeys);
-  const sessions = new Set();
-  let disposed = false;
-  const report = (detail) => { try { if (typeof options.onDiagnostic === "function") options.onDiagnostic(detail); } catch {} };
-  const encrypted = async (event) => {
-    if (disposed) return;
-    report({type:"encrypted",initDataType:String(event.initDataType||""),initDataBytes:event.initData?event.initData.byteLength:0});
-    const session = mediaKeys.createSession("temporary");
-    sessions.add(session);
-    session.addEventListener("message", (messageEvent) => {
-      if (disposed) return;
-      Promise.resolve().then(async () => {
-        const license=buildClearKeyResponse(messageEvent.message,keyHex);
-        await session.update(license);
-      }).catch((error)=>{
-        report({type:"license-error",errorName:String(error&&error.name||"Error")});
-        video.dispatchEvent(new CustomEvent("bxg-playback-error",{
-          detail:String(error&&error.message?error.message:error)
-        }));
+  const stream=options&&options.stream;const keyHex=options&&options.keyHex;
+  const report=(detail)=>{try{if(typeof options.onDiagnostic==="function")options.onDiagnostic(detail);}catch{}};
+  let stage="validate-options";let mediaKeys=null;let onEncrypted=null;let disposed=false;const sessions=new Set();
+  const reportStage=(name,state)=>report({type:"init-stage",stage:name,state});
+  const runStage=async(name,operation)=>{stage=name;reportStage(name,"started");const value=await operation();reportStage(name,"completed");return value;};
+  try{
+    if(!video||!stream||!stream.url)throw new TypeError("播放元素或媒体地址缺失。");
+    video.crossOrigin="anonymous";video.referrerPolicy="no-referrer";
+    if(typeof navigator==="undefined"||typeof navigator.requestMediaKeySystemAccess!=="function"){stage="check-eme-support";throw new Error("当前浏览器不支持 EME，无法播放受保护的视频。");}
+    const access=await runStage("requestMediaKeySystemAccess",()=>navigator.requestMediaKeySystemAccess("org.w3.clearkey",[{initDataTypes:["cenc"],sessionTypes:["temporary"]}]));
+    mediaKeys=await runStage("createMediaKeys",()=>access.createMediaKeys());
+    await runStage("setMediaKeys",()=>video.setMediaKeys(mediaKeys));
+    const encrypted=async(event)=>{
+      if(disposed)return;
+      report({type:"encrypted",initDataType:String(event.initDataType||""),initDataBytes:event.initData?event.initData.byteLength:0});
+      const session=mediaKeys.createSession("temporary");sessions.add(session);
+      session.addEventListener("message",(messageEvent)=>{
+        if(disposed)return;
+        Promise.resolve().then(async()=>{const license=buildClearKeyResponse(messageEvent.message,keyHex);await session.update(license);}).catch((error)=>{
+          report({type:"license-error",errorName:String(error&&error.name||"Error")});
+          video.dispatchEvent(new CustomEvent("bxg-playback-error",{detail:String(error&&error.message?error.message:error)}));
+        });
       });
-    });
-    await session.generateRequest(event.initDataType, event.initData);
-  };
-  const onEncrypted = (event) => {
-    encrypted(event).catch((error) => {
-      video.dispatchEvent(new CustomEvent("bxg-playback-error", {
-        detail: String(error && error.message ? error.message : error),
-      }));
-    });
-  };
-  video.addEventListener("encrypted", onEncrypted);
-  video.crossOrigin = "anonymous";
-  video.referrerPolicy = "no-referrer";
-  video.src = stream.url;
-  video.load();
-  if(options.playOnStart!==false)await video.play();
-  return async () => {
-    disposed = true;
-    video.removeEventListener("encrypted", onEncrypted);
-    for (const session of sessions) { try { await session.close(); } catch {} }
-    sessions.clear();
-    try { await video.setMediaKeys(null); } catch {}
-    video.pause();
-    video.removeAttribute("src");
-    video.load();
-  };
+      await session.generateRequest(event.initDataType,event.initData);
+    };
+    onEncrypted=(event)=>{encrypted(event).catch((error)=>{
+      report({type:"encrypted-error",errorName:String(error&&error.name||"Error")});
+      video.dispatchEvent(new CustomEvent("bxg-playback-error",{detail:String(error&&error.message?error.message:error)}));
+    });};
+    video.addEventListener("encrypted",onEncrypted);
+    await runStage("assign-media-source",async()=>{video.src=stream.url;video.load();});
+    if(options.playOnStart!==false)await runStage("initial-play",()=>video.play());
+    return async()=>{
+      disposed=true;if(onEncrypted)video.removeEventListener("encrypted",onEncrypted);
+      for(const session of sessions){try{await session.close();}catch{}}
+      sessions.clear();try{await video.setMediaKeys(null);}catch{}
+      video.pause();video.removeAttribute("src");video.load();
+    };
+  }catch(error){
+    report({type:"init-error",stage,errorName:String(error&&error.name||"Error")});
+    if(onEncrypted)video.removeEventListener("encrypted",onEncrypted);
+    for(const session of sessions){try{await session.close();}catch{}}
+    sessions.clear();if(mediaKeys&&video){try{await video.setMediaKeys(null);}catch{}}
+    throw error;
+  }
 }
 
 export async function startDirectPlayback(video, stream) {

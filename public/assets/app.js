@@ -21,7 +21,7 @@
   let clearKeyPlaybackDisposer = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.33";
+  const APP_VERSION = "0.1.34";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -2398,6 +2398,7 @@
       video.preload="auto";
       if(info.protected&&playbackSettings.mediaMode==="eme-direct"){
         const mediaURL=new URL(info.src,window.location.origin);
+        video.crossOrigin="anonymous";video.referrerPolicy="no-referrer";
         if(mediaURL.protocol!=="https:"||mediaURL.origin===window.location.origin||mediaURL.username||mediaURL.password)
           throw new Error("路线 A 返回的媒体地址不是有效的 HTTPS 上游地址。");
         emeDirectState={episodeNumber,mediaURL:mediaURL.href,mediaHost:mediaURL.hostname,encryptedEventSeen:false,initDataBytes:0,loadedMetadataSeen:false,corsProbeStarted:false};
@@ -2412,6 +2413,10 @@
               debugWrite("info","playback.cenc.eme-direct.encrypted",{episodeNumber,mediaHost:mediaURL.hostname,initDataType:event.initDataType,initDataBytes:event.initDataBytes});
             }else if(event.type==="license-error"){
               debugWrite("error","playback.cenc.eme-direct.license-error",{episodeNumber,errorName:event.errorName});
+            }else if(event.type==="init-stage"){
+              debugWrite(event.state==="started"?"debug":"info","playback.cenc.eme-direct.init-stage",{episodeNumber,mediaHost:mediaURL.hostname,stage:event.stage,state:event.state});
+            }else if(event.type==="init-error"||event.type==="encrypted-error"){
+              debugWrite("error","playback.cenc.eme-direct.init-error",{episodeNumber,mediaHost:mediaURL.hostname,stage:event.stage||"encrypted-event",errorName:event.errorName});
             }
           }
         });
@@ -2438,6 +2443,7 @@
       syncBrowserPreloads(index);
     } catch (error) {
       if (requestID !== playback.requestId) return;
+      if(playbackSettings.mediaMode==="eme-direct"&&emeDirectState&&emeDirectState.episodeNumber===episodeNumber)debugWrite("error","playback.cenc.eme-direct.initialization-failed",{episodeNumber,mediaHost:emeDirectState.mediaHost,errorName:String(error&&error.name||"Error")});
       status.textContent = error.message || "播放初始化失败";
       showToast(error.message || "播放初始化失败");
     }
