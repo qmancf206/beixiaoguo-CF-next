@@ -11,7 +11,8 @@
 - 根因校正：`HTMLVideoElement` 没有标准的 `referrerPolicy` 内容属性；给 `video.referrerPolicy = "no-referrer"` 只是 expando，不能控制原生媒体请求。Edge Network 已实证它仍发送页面 Referer。
 - `public/index.html` 在任何样式/脚本之前加入文档级 `<meta name="referrer" content="no-referrer">`。原生 video 请求现在继承文档策略，与已经可读的 Fetch Range 探测保持一致；`Origin` 仍按 CORS 规则发送。
 - 移除无效 video expando；DEBUG 改为记录 `document-no-referrer`；静态检查与浏览器客户端回归测试防止策略退化；同步缓存版本与项目版本至 0.1.39。
-- 不修改默认兼容模式、CENC WASM、媒体代理、生产仓库或正式部署。只提交开发仓库 main；CI 结果以本次 commit 的 Actions 检查为准。
+- 不修改默认兼容模式、CENC WASM、媒体代理、生产仓库或正式部署。代码提交：`0cb1f1a41e8a747d82ec8a19595011a043a4edc1`。
+- [GitHub Actions CI Run #119](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46465440816) 已全绿：Windows npm test；Linux 静态检查/SDK smoke；Cloudflare Pages Functions 构建与 WASM runtime smoke；Cloudflare Workers 构建与 WASM runtime smoke。CI 不替代 Edge 真机验证。
 
 ### 下一步（只测 Edge）
 1. 等独立测试 Pages 部署到 v0.1.39 后，用 Edge 158 播放同一集一次。

@@ -8,6 +8,7 @@
 - 同一轮 DEBUG 中的 JavaScript Range 探测使用 Fetch `referrerPolicy: "no-referrer"` 并曾成功得到 206；源码复核发现给 `<video>` 设置 `video.referrerPolicy` 只是无效 expando，并非标准媒体请求策略。
 - v0.1.39 改为在主页最早期设置文档级 `<meta name="referrer" content="no-referrer">`，让原生媒体子资源请求与 Range 探测采用一致的无 Referer 策略；不伪造 Referer、不引入媒体代理、不改变默认兼容模式。此修复仍须在独立测试 Pages 更新后由 Edge 158 实测确认。
 - Edge 的 `org.w3.clearkey` CDM 已附加（`kIsCdmAttached=true`），但此前 403 发生在媒体打开阶段，尚不能证明许可证更新、解密或视频播放成功。Firefox 161 的 EME `NotSupportedError` 暂缓处理，先完成 Edge 验收。
+- 本轮代码提交 `0cb1f1a41e8a747d82ec8a19595011a043a4edc1` 的 [CI Run #119](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46465440816) 已通过 Windows npm test、Linux 静态检查/SDK smoke、Pages Functions 与 Workers 构建及运行时 smoke；这不等于 Edge 真机播放验收通过。
 - 生产参考仓库、正式 Pages/DNS/Worker routes 与用户流量保持不变。
 ## 当前播放架构
 
