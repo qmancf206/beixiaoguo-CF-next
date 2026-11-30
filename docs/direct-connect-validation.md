@@ -14,7 +14,7 @@
 
 ### v0.1.36 诊断增量与验证状态
 
-在 EME 协商前记录逐个候选的 video.canPlayType()、MediaSource.isTypeSupported() 结果，并记录 capabilityBasis；media-open-failed 同样带这些字段。Run #69 的首轮失败来自测试正则未考虑 codecs 包装，已在当前提交修正，等待新 CI 结论。v0.1.36 尚未在浏览器中实测。
+在 EME 协商前记录逐个候选的 video.canPlayType()、MediaSource.isTypeSupported() 结果，并记录 capabilityBasis；media-open-failed 同样带这些字段。Run #69 的首轮失败来自测试正则未考虑 codecs 包装；Run #71 的第二个失败是浏览器回归测试仍硬编码 direct-app 版本 0.1.35。当前提交已修正该断言，Run #72 待验证。v0.1.36 尚未在浏览器中实测。
 
 ## 混合模式路线 A 验证流程
 

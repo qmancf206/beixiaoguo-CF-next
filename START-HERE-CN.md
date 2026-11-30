@@ -35,4 +35,4 @@ Firefox 161 / v0.1.34 使用旧配置可完成 EME 初始化，但随后 code 4�
 
 ## 下一步第一动作
 
-代码 CI Run #67 已通过；下一步确认独立测试 Pages 已部署 v0.1.35（当前尚未确认）。优先 Edge 158 重试同一受保护剧集：检查 `eme-config` 的 codec/能力声明、`requestMediaKeySystemAccess` 是否完成、是否到达 `createMediaKeys` 和 `assign-media-source`。随后 Firefox 161 用同一分集对照，检查 `topLevelBoxes` / `codecMarkersSeen` / `contentRange` 及 `encrypted` / `media-opened`。若仍 code 4，再结合 DevTools Network 中原生 video 的实际 Range/响应排查；Fetch probe 的 206 不等于 video 已成功读取。默认 CF/WASM Range 解密保持不变，生产流量不动。
+v0.1.36 代码 Run #72 全绿后，部署到独立测试 Pages，使用同一受保护分集在 Edge 158 和 Firefox 161 各试一次。首先检查新增的 playback.cenc.eme-direct.codec-support：逐个查看 videoCanPlayType、audioCanPlayType、videoMediaSourceSupport、audioMediaSourceSupport 与 capabilityBasis。若仍报 Format error，再结合 DevTools Network 中原生 video 实际请求的 Range/响应，并继续解析完整 hvcC；Range Fetch 的 206 不等于原生 video 已成功读取。默认 CF/WASM Range 解密保持不变，生产流量不动。

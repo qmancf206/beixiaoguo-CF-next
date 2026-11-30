@@ -8,7 +8,7 @@ Edge 158 与 Firefox 161 对 v0.1.35 的实测发现：上游播放模型报告 
 
 Edge 同一报告里有尝试在 EME 能力协商阶段 NotSupportedError，也有尝试通过 EME 初始化后在媒体解析阶段 Format error；Firefox 的显式 HEVC/AAC EME 候选返回 NotSupportedError。v0.1.36 增加具体 MIME 的 canPlayType 与 MediaSource.isTypeSupported 诊断，目标是定位系统能力或 codec 协商边界，尚未证明已修复播放。
 
-v0.1.35 的代码 CI Run #67 与文档更新 Run #68 已通过。v0.1.36 代码修正后的 CI 正在重新验证；测试站最新实际日志来自 v0.1.35。
+v0.1.35 的代码 CI Run #67 与文档更新 Run #68 已通过。v0.1.36 的 Run #69 因测试断言失败；Run #71 修正 MIME 断言后又发现旧的 direct-app 版本断言仍写 0.1.35。当前提交已同步更新这个断言及交接文档，Run #72 待验证；测试站最新实际日志来自 v0.1.35。
 
 ## 播放与缓存设置
 

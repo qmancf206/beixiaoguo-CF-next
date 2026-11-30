@@ -11,7 +11,7 @@
 ### v0.1.36 实现
 - 代码提交：3eefd457af1107788291faed46eb2c071ddc1d1f。
 - 新增 playback.cenc.eme-direct.codec-support，在 requestMediaKeySystemAccess 前逐项输出 video.canPlayType()、MediaSource.isTypeSupported() 结果，并标明能力来自显式 RFC 6381、别名映射或 fallback。
-- 初次 Run #69 暴露新测试正则漏掉 MIME 内的 codecs 引号包装，两个平台在同一断言失败；当前提交修正了测试断言，不改变诊断运行逻辑。修正后的 CI 需确认通过。
+- Run #69 首先暴露 codec 支持测试的正则漏掉 MIME 内 codecs 包装；修正后 Run #71 又找到浏览器回归测试仍硬编码 direct-app 缓存版本为 0.1.35。当前提交同步修正该版本断言，Run #72 需确认通过。
 - v0.1.36 尚未进行浏览器实测，也尚未部署测试站。
 
 ## 2026-11-30 — v0.1.35 CI 回归修正：保留 RFC 6381 codec 大小写

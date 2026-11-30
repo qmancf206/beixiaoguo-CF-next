@@ -3,7 +3,7 @@
 ## 当前阶段：v0.1.36 — HEVC/MIME 支持诊断
 
 - 开发仓库：xiaobei206/beixiaoguo-CF-next；代码提交 3eefd457af1107788291faed46eb2c071ddc1d1f。生产参考仓库 xiaobei206/beixiaoguo-CF 保持只读。
-- v0.1.35 代码 Run #67 与文档 Run #68 已通过。v0.1.36 初次 CI Run #69 失败，原因是新增单测的正则漏掉 MIME 的 codecs 包装；已在当前修正提交中修正，重跑结果需再确认。
+- v0.1.35 代码 Run #67 与文档 Run #68 已通过。v0.1.36 Run #69 因 MIME 支持断言漏掉 codecs 包装失败；Run #71 修复该断言后，又发现 tests/browser-client.test.mjs 仍硬编码 direct-app 的缓存版本为 0.1.35。当前提交已改为 0.1.36，Run #72 待验证。
 - Edge 158 / v0.1.35：上游 codec 为 bytevc1，候选为 hvc1.1.6.L93.B0、hev1.1.6.L93.B0 及 AAC。部分尝试 requestMediaKeySystemAccess 报 NotSupportedError；另一些通过 EME access、MediaKeys 创建/绑定、媒体源设置后，video 报 MEDIA_ELEMENT_ERROR: Format error；没有 encrypted 或 loadedmetadata。Range probe 返回 206，样本内见 hvc1、encv、sinf、schm、tenc。
 - Firefox 161 / v0.1.35：显式 HEVC/AAC EME 候选返回 NotSupportedError。通用 video/mp4 的 canPlayType 不足以证明系统支持具体 HEVC 候选。
 - MP4 样本中 ftyp 为 28 字节，moov 声明尺寸 174890–271022 字节，超过 64 KiB 采样范围；完整 hvcC profile/compatibility/level 未获取。ByteVC1 标签不能单独等同于真实的标准 HEVC 参数。
