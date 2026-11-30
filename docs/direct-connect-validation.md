@@ -1,6 +1,22 @@
 # 客户端直连分级验证计划与结果表
 
-## 当前结论（v0.1.36）
+## 当前结论（v0.1.37，自动化待最新 CI 确认）
+
+路线 A 已补齐有界的完整 `moov`/真实 `hvcC` 诊断，并将 EME 配置拆为相互独立的 A1–A7 探针；原生媒体若 18 秒未出现 `loadedmetadata` 会输出状态快照。当前**仅证实代码与自动化诊断路径已提交**，不代表 Firefox 161 或 Edge 158 的 CENC 视频真实播放成功。
+
+### v0.1.37 新增证据能力
+- `assets/cenc-probe.js` / `public/assets/cenc-probe.js` 使用 CORS Range：首段最多 64 KiB，完整 `moov` 硬上限 2 MiB；支持在大 `mdat` 后定位 `moov` 与 64 位 largesize。不会下载整集或把媒体字节写入 DEBUG。
+- 解析摘要包括 `hvcC` 得到的 RFC 6381 codec / profile / tier / level / bit depth，`frma`、`schm`、`tenc` 的保护标志和 IV 参数、`pssh` 数量/SystemID，以及常见 AAC `esds` codec。
+- A1–A7 分别调用 `requestMediaKeySystemAccess`：AAC、H.264、mapped HEVC、真实 `hvcC` HEVC、显式 `encryptionScheme:cenc`、`keyids` 与真实音视频组合。未成功解析真实 codec 时，A4–A6 标记 skipped。
+- 媒体元数据 Range 探测只要失败就保留旧路线 A codec 候选并继续尝试；这不是自动回退兼容模式。日志仅保留错误分类、状态码、Range 尺寸/offset、codec 摘要和 EME 结果，不记录完整 URL/query、Cookie、Key、KID 或媒体正文。
+- 仍需真实测试站采集 DevTools Network 原生 video 请求、事件顺序和 Edge `edge://media-internals`。CI 仅证明其覆盖的测试与构建，不证明浏览器播放。路线 B fMP4/MSE 播放原型尚未实现。
+
+### 当前仓库边界
+- 实验仓库 `xiaobei206/beixiaoguo-CF-next`；生产参考 `xiaobei206/beixiaoguo-CF` 仅只读。
+- 当前主线版本为 v0.1.37。最新提交 SHA 与 GitHub Actions 结果以 [main 分支](https://github.com/xiaobei206/beixiaoguo-CF-next/tree/main) 和 [Actions 工作流](https://github.com/xiaobei206/beixiaoguo-CF-next/actions) 实时页面为准。
+- 本轮没有部署 Cloudflare Pages / Workers，没有更改生产仓库、DNS、域名绑定或用户流量。
+
+## 历史记录：v0.1.36
 
 默认受保护 CENC 播放仍走 CF Range/WASM 兼容模式；路线 A 是已实现的显式原生 EME 实验但未验收通过；路线 B 是浏览器本地 Fetch Range + 自有 CENC WASM 的候选架构，完整解密后媒体交付管线尚未完成；/direct.html 是另一个全直连 SDK 实验，不能与路线 A/B 混为一谈。
 
