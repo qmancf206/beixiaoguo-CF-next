@@ -197,7 +197,6 @@ export async function probeDirectMediaCors(mediaURL, options = {}) {
   }finally{if(timer!==null)clearTimeout(timer);controller.abort();}
 }
 
-const metadataProbeCache = new Map();
 const emeMatrixCache = new Map();
 
 export async function startClearKeyPlayback(video, options) {
@@ -212,25 +211,19 @@ export async function startClearKeyPlayback(video, options) {
     video.referrerPolicy = "no-referrer";
     if(typeof navigator==="undefined"||typeof navigator.requestMediaKeySystemAccess!=="function"){stage="check-eme-support";throw new Error("当前浏览器不支持 EME，无法播放受保护的视频。");}
     let metadata = null;
-    const metadataKey = (() => { try { return new URL(stream.url).hostname + "|" + String(stream.codec || ""); } catch { return ""; } })();
-    if(metadataKey && metadataProbeCache.has(metadataKey)){
-      metadata=metadataProbeCache.get(metadataKey);
-      report({type:"media-metadata-probe",cacheHit:true,result:metadata});
-    }else{
-      try{metadata=await runStage("probe-initialization-metadata",()=>probeDirectMediaMetadata(stream.url,{timeoutMs:5500,maxMoovBytes:2*1024*1024}));}
-      catch(error){metadata={ok:false,failureClass:"probe-exception",errorName:String(error&&error.name||"Error"),rangeRequests:0};}
-      report({type:"media-metadata-probe",cacheHit:false,result:metadata});
-      if(metadata&&metadata.ok&&metadataKey)metadataProbeCache.set(metadataKey,metadata);
-    }
+    try{metadata=await runStage("probe-initialization-metadata",()=>probeDirectMediaMetadata(stream.url,{timeoutMs:5500,maxMoovBytes:2*1024*1024}));}
+    catch(error){metadata={ok:false,failureClass:"probe-exception",errorName:String(error&&error.name||"Error"),rangeRequests:0};}
+    report({type:"media-metadata-probe",cacheHit:false,result:metadata});
     const actualVideoCodec=metadata&&metadata.ok&&metadata.hvcCValid?metadata.videoCodecString:"";
     const actualAudioCodec=metadata&&metadata.ok?metadata.audioCodecString:"";
     const resolvedStream=actualVideoCodec?{...stream,codec:actualVideoCodec+(actualAudioCodec?","+actualAudioCodec:"")}:stream;
     if(actualVideoCodec)report({type:"codec-source-selected",source:"hvcC",videoCodec:actualVideoCodec,audioCodec:actualAudioCodec,videoScheme:metadata.videoScheme||""});
     const matrixKey=[metadata&&metadata.responseHost||"",actualVideoCodec||String(stream.codec||""),actualAudioCodec||"mp4a.40.2"].join("|");
+    const fallbackConfiguration=buildClearKeyConfiguration(stream);
     let matrix=emeMatrixCache.get(matrixKey);
     const matrixCacheHit=!!matrix;
     if(!matrix){
-      try{matrix=await runStage("eme-capability-matrix",()=>runClearKeyEmeMatrix({navigatorImpl:navigator,videoCodec:actualVideoCodec,audioCodec:actualAudioCodec||"mp4a.40.2"}));}
+      try{matrix=await runStage("eme-capability-matrix",()=>runClearKeyEmeMatrix({navigatorImpl:navigator,videoCodec:actualVideoCodec,audioCodec:actualAudioCodec||"mp4a.40.2",fallbackVideoCapabilities:fallbackConfiguration.videoCapabilities,fallbackAudioCapabilities:fallbackConfiguration.audioCapabilities}));}
       catch(error){matrix=[{caseId:"MATRIX",ok:false,errorName:String(error&&error.name||"Error"),resolvedConfigSummary:"",note:"matrix-exception"}];}
       emeMatrixCache.set(matrixKey,matrix);
     }else reportStage("eme-capability-matrix-cache","completed");
