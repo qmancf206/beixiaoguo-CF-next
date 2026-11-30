@@ -4,6 +4,13 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端实验线，保留完整 CF 应用功能，并通过明确模式对照，验证浏览器直连的可行范围。无账号登录、不建立持久用户数据库；收藏与历史在浏览器本地。生产参考仓库 xiaobei206/beixiaoguo-CF 只读，测试不能改动生产 Pages/DNS/Worker routes 或正式流量。
 
+## v0.1.37：路线 A 的有界诊断
+
+- `assets/cenc-probe.js` 和 public 发布副本执行纯内存 ISO-BMFF 诊断：先读取不超过 64 KiB 的前缀，最多读取 2 MiB 的完整 `moov`，同时支持 `largesize` 和 `moov` 位于大 `mdat` 之后。
+- 摘要字段包括 `hvcC` 得到的 RFC 6381 codec、`frma`/`schm`/`tenc`、`pssh` 数量和 SystemID、常见 AAC codec 与 Range 状态。读取采用 CORS、`credentials: omit`、`no-store`、`no-referrer`；不将完整 URL、密钥、KID 或媒体正文写入 DEBUG。
+- EME A1–A7 是相互独立的能力协商，并非真实播放验收。只在完整 `hvcC` 成功解析后运行 A4–A6；元数据探测失败时保留旧 codec 候选继续 Route A。
+- 18 秒没有 `loadedmetadata` 时记录播放器状态快照，以把“网络/解复用尚未打开”和后续解密/解码问题分开；需要与 DevTools Network 及 `edge://media-internals` 联合判读。
+
 ## 受保护 CENC 媒体的三条路径
 
 ### 默认兼容模式（基线，不随 A 失败自动变化）
