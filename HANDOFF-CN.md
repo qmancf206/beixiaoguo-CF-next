@@ -1,15 +1,45 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.36 — HEVC/MIME 支持诊断
+## 当前阶段：v0.1.36 — A/B 路线评审与真实浏览器证据校准
 
-- 开发仓库：xiaobei206/beixiaoguo-CF-next；代码提交 3eefd457af1107788291faed46eb2c071ddc1d1f。生产参考仓库 xiaobei206/beixiaoguo-CF 保持只读。
-- v0.1.35 代码 Run #67 与文档 Run #68 已通过。v0.1.36 Run #69 因 MIME 支持断言漏掉 codecs 包装失败；Run #71 修复该断言后，又发现 tests/browser-client.test.mjs 仍硬编码 direct-app 的缓存版本为 0.1.35。当前提交已改为 0.1.36，Run #72 待验证。
-- Edge 158 / v0.1.35：上游 codec 为 bytevc1，候选为 hvc1.1.6.L93.B0、hev1.1.6.L93.B0 及 AAC。部分尝试 requestMediaKeySystemAccess 报 NotSupportedError；另一些通过 EME access、MediaKeys 创建/绑定、媒体源设置后，video 报 MEDIA_ELEMENT_ERROR: Format error；没有 encrypted 或 loadedmetadata。Range probe 返回 206，样本内见 hvc1、encv、sinf、schm、tenc。
-- Firefox 161 / v0.1.35：显式 HEVC/AAC EME 候选返回 NotSupportedError。通用 video/mp4 的 canPlayType 不足以证明系统支持具体 HEVC 候选。
-- MP4 样本中 ftyp 为 28 字节，moov 声明尺寸 174890–271022 字节，超过 64 KiB 采样范围；完整 hvcC profile/compatibility/level 未获取。ByteVC1 标签不能单独等同于真实的标准 HEVC 参数。
-- v0.1.36 增加 playback.cenc.eme-direct.codec-support，在 EME access 前记录 video.canPlayType()、MediaSource.isTypeSupported() 和 capabilityBasis；media-open-failed 同样保留支持结果。不记录完整 URL、key 或媒体正文。
-- 下一步：CI 全绿后部署独立测试站 v0.1.36；对同一集分别测试 Edge 和 Firefox。若 codec 结果 unsupported，则确认系统 HEVC 解码能力或使用确实存在的 H.264 画质；若报告支持而仍 Format error，则进一步解析 hvcC 并检查 DevTools Network 的原生 video 请求。
-- 本轮未修改生产仓库、生产 Pages、DNS、Worker routes 或正式流量。
+### 仓库与 CI
+- 开发仓库：xiaobei206/beixiaoguo-CF-next；本轮开始时 main 为 40d198fbe58c0e828904b35a7fb78b337a7442be（v0.1.36）。
+- 当前主线起始提交对应的 [GitHub Actions CI Run #72](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46416511900) 已成功。它覆盖代码构建、Node/Go 测试和 smoke 契约，不代表真实 CENC 视频播放成功。
+- 最新用户提供的 Edge/Firefox 浏览器日志本身标注 v0.1.36 与独立测试站 beixiaoguo-cf-next-test.pages.dev。本轮文档更新后应核验新文档提交触发的 CI。
+- 生产参考仓库 xiaobei206/beixiaoguo-CF 保持只读；没有修改生产 Pages、DNS、Worker routes、正式 Secrets 或正式用户流量。
+
+### 产品/播放路线边界（必须保持区分）
+
+1. **默认兼容模式**：当前保留的基线。API/播放模型由同站 CF API 处理；受保护 CENC 媒体经 CF Range 会话读取并由 CF 端现有 CENC/WASM 解密。路线 A 失败不得令默认模式自动改变。
+2. **路线 A — 浏览器原生 Range + EME ClearKey**：CF 获取匿名 API/播放模型后，把上游地址和本次播放 key 交给当前页面；原生 video 直接请求上游 Range，浏览器 EME 执行 ClearKey/CENC。优点是不自建浏览器媒体管线；短板是 EME、CENC 和实际视频编码/平台支持必须同时匹配。路线 A 已实现诊断，仍未验收通过。
+3. **路线 B — 浏览器本地 Range + 自有 CENC WASM 解密**：浏览器 Fetch 直接读取上游密文 Range，浏览器中运行复用/移植的 CENC layout 与 AES-CTR 解密，然后以 MSE 或适合该 MP4 的其他方式交付给原生解码器。B 不依赖 EME，但必须自行完成合法 MP4/媒体段交付、分段调度、seek、取消、缓冲、内存约束。项目有 edge-cenc/cenc/layout.go 等服务端 Go/CENC 代码可评估复用；完整的浏览器 Range→decrypt→播放器管线尚未完成/验收。
+4. **全直连实验 /direct.html**：浏览器本地运行 openhongguo Go/WASM SDK，直接读取匿名 API/上游媒体并尝试 EME。它既不是主页混合路线 A，也不是路线 B。
+
+### v0.1.36 最新实测
+
+**Firefox 161（日志生成时间 2026-11-30T12:50:10Z，episode 3、4）：**
+- API/播放模型/设备注册成功，响应返回 codec=bytevc1、一个媒体 source。
+- 候选能力日志：hvc1 与 hev1 videoCanPlayType=probably、AAC audioCanPlayType=probably；对应 MediaSource.isTypeSupported 都是 true。
+- 但 requestMediaKeySystemAccess("org.w3.clearkey", ...) 阶段返回 NotSupportedError。此尝试没有进到 createMediaKeys/setMediaKeys/媒体打开。
+- 解释边界：这是 EME 配置协商失败的直接证据，但单凭它无法区分 ClearKey/key system、候选组合、HEVC codec/profile 或平台 EME 支持哪一项触发拒绝。
+
+**Edge 158（日志生成时间 2026-11-30T12:48:58Z，episode 4、5）：**
+- codec-support 同样报告 HEVC 两种 MIME probably，MSE true，AAC probably/true。
+- 部分播放尝试的 EME access、createMediaKeys、setMediaKeys、媒体源赋值阶段通过；采样末端可见 player.media.waiting，currentTime=0、duration=null、bufferedEnd=0、readyState=0。
+- 截取的日志中尚无能证明视频打开或播放成功的 loadedmetadata/playing。因采集窗口可能过早结束，结论限定为“尚未证实成功”，不是断言永久失败。
+
+**共同未解问题：**
+- codec 候选来自 capabilityBasis=mapped-alias：上游标签 bytevc1 被映射成 hvc1.1.6.L93.B0 / hev1.1.6.L93.B0。实际源文件的 hvcC profile/compatibility/level 未读取完整。
+- 先前有界 64 KiB Range probe 读到 HTTP 206、video/mp4 与 hvc1/encv/sinf/schm/tenc 等 marker；样本的 moov 声明尺寸约 175–271 KiB，probe 不足以涵盖完整 moov/hvcC。Fetch probe 206 不能证明原生 video request 成功。
+- 以前的测试中出现过原生媒体路径 code 4/Format error；上游对原生 video 的 Range/响应和媒体加载事件仍需要在 Network 中实证。
+- HEVC 支持是浏览器 + 操作系统 + 硬件/解码器组合属性；普通 MIME API 返回支持不表示受保护 HEVC 的 EME 完整播放链路支持。
+
+### 本轮文档变更和首个下一步
+- 新增 docs/AI-STUDIO-REVIEW-CN.md：自包含的项目介绍、A/B 设计、现有证据、当前不确定性与问题清单，可直接交给 Google AI Studio/Gemini 做独立技术评审。
+- 同步更新 README.md、START-HERE-CN.md、AGENTS.md、docs/architecture.md、docs/direct-connect-validation.md 与本交接/开发日志，纠正旧的“Run #72 待验证”描述。
+- 首先把 docs/AI-STUDIO-REVIEW-CN.md 的内容交给 AI Studio，要求对 EME 拆分诊断、HEVC RFC 6381/hvcC 校验、B 的最小 Range/WASM/MSE 原型方案给出有边界、有验证步骤的建议。
+- 决策原则：不要无止境盲改 A；也不要因为 A 的 EME 失败就断言 B 不可行。若 A 被确认受平台 EME/codec 组合限制，可经评审后做一个小型、可回滚的 B 原型，而不是直接承诺完整重构。
+- 本轮没有运行真实媒体解码验收，没有声称 v0.1.36 已在全浏览器/设备通过；生产仓库与正式部署保持未修改。
 
 ## 历史交接记录：v0.1.30 — 每设备播放缓存设置与 CF 预热参数动态化
 

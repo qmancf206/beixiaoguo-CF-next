@@ -9,14 +9,14 @@ Next 是匿名浏览器客户端的直连分级实验线。必须保留完整 CF
 - 混合兼容模式：CF Pages Functions/Worker 发起匿名 API/设备注册调用；普通非受保护媒体尽量由用户浏览器直连；CENC 受保护媒体使用 CF Range 解密。
 - 混合路线 A：同样由 CF 处理 API/播放模型，但受保护媒体正文由浏览器原生 EME ClearKey 直连上游；显式选择，失败不静默回退。
 - 全直连实验：浏览器本地运行 openhongguo Go/WASM SDK，直接访问匿名设备注册、内容 API 和媒体 CDN，浏览器本地尝试 EME ClearKey；独立 DEBUG 必须保留。
-- 路线 B（本地 Range/WASM CENC）在路线 A 完成真实设备验收后推进，不能用整段 Blob 读取冒充 Range 直连。
+- 路线 B（浏览器本地 Range/WASM CENC）与路线 A 分开评估：完整产品化前要明确 A 的可复现结论，但若 A 被浏览器 EME/编码协商明确阻塞，可经用户/技术评审推进一个范围受限、可回滚的 B 原型；不必为了满足顺序而无限修 A。B 不得用整段 Blob 下载冒充 Range 直连，也不得把现有 CENC WASM ping 当成真实解密播放成功。
 - 主页 DEBUG 一键进入全直连；全直连页 DEBUG 一键返回混合模式。不得为了省事把全直连失败藏在自动回退后面；两种模式必须可分别观察、比较。
 
 本站不设账号、不要求密码、不维护持久用户数据库。收藏/观看历史和直连 SDK 匿名档案保存在本机浏览器。混合模式的 CF 运行实例只可在内存里保留执行请求所需的暂态 SDK 状态，不写 KV、D1 或其他持久用户库。
 
 ## 2. 每轮开始前必须核验
 
-1. 阅读 START-HERE-CN.md、本文、PROTOCOL.md、HANDOFF-CN.md、DEVELOPMENT-LOG-CN.md。
+1. 阅读 START-HERE-CN.md、本文、PROTOCOL.md、HANDOFF-CN.md、DEVELOPMENT-LOG-CN.md；涉及 A/B 播放路线决策时同时阅读 docs/AI-STUDIO-REVIEW-CN.md、docs/architecture.md 与 docs/direct-connect-validation.md。
 2. 核对 Next main SHA、当前文件、CI 状态与可见的 PR/分支。
 3. 读取生产维护仓库 xiaobei206/beixiaoguo-CF 当前 SHA作为只读参考；除用户明确授权外绝不写生产仓库。
 4. 将源码确认、Mock/Node/Go 测试、GitHub CI、浏览器实测、独立测试站部署和生产部署分开记录。

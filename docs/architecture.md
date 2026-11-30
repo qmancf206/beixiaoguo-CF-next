@@ -1,42 +1,51 @@
-# 贝小果 Next 架构：混合播放路线、全直连实验与动态播放设置
+# 贝小果 Next 架构：兼容模式、路线 A/B 与全直连实验
 
-## 混合模式的两条受保护媒体路线
+## 项目目标和边界
 
-### 兼容模式（主页默认）
+xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端实验线，保留完整 CF 应用功能，并通过明确模式对照，验证浏览器直连的可行范围。无账号登录、不建立持久用户数据库；收藏与历史在浏览器本地。生产参考仓库 xiaobei206/beixiaoguo-CF 只读，测试不能改动生产 Pages/DNS/Worker routes 或正式流量。
 
-`public/assets/app.js` 调用同站 `/api/v1/*`。Cloudflare Pages Functions/Worker 处理匿名 API、SDK profile、播放模型、图片与 DEBUG。普通非受保护媒体尽量由浏览器直连；受保护 CENC 媒体使用会话 token，通过 CF Range 读取和 AES-CTR 解密。该路线保留为默认兼容基线。
+## 受保护 CENC 媒体的三条路径
 
-### 路线 A：原生 EME、媒体正文直连（显式实验）
+### 默认兼容模式（基线，不随 A 失败自动变化）
 
-用户可在主页「⚙ 设置」里切换受保护 CENC 的播放方式。匿名 API 与播放信息仍由同站 CF API 获取；播放信息响应使用 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`，短时上游地址和 ClearKey 只交给当前页面运行时。浏览器通过原生 HTMLVideoElement + EME ClearKey 直接向上游媒体主机请求正文，不走 `/api/v1/media/*`，不经 CF 中转视频流。
+前端通过同站 /api/v1/* 使用 CF Pages Functions/Worker 处理匿名 API、SDK/profile、播放模型、图片和 DEBUG。受保护 CENC 媒体由浏览器请求 CF 媒体会话的 Range 数据，CF 端使用现有 MP4 布局解析和 AES-CTR CENC 解密，按请求区间返回可读媒体。普通非保护媒体尽量让浏览器直连上游。此路线保留为当前默认兼容基线。
 
-路线 A 需要上游允许浏览器通过 CORS 读取媒体且目标浏览器支持 EME ClearKey、对应 CENC 格式和视频编码。v0.1.36 在 EME access 前记录每个候选 MIME 的 video.canPlayType() 和 MediaSource.isTypeSupported() 结果，并标明候选来自显式 RFC 6381 token、别名映射或默认 baseline；ByteVC1 映射出的 HEVC profile/level 在源文件 hvcC 未解析前不能视为已证实。`requestMediaKeySystemAccess` 必须声明非空音视频能力；实现根据所选 stream codec 传入 `videoCapabilities` / `audioCapabilities`，识别 RFC 6381 codec 字符串及 H.264、HEVC/ByteVC1、AV1、VP9、AAC 常见别名。未知 codec 的 H.264/AAC 默认项只是一项协商基线，不表示真实流一定采用该编码。配置 EME/URL 并不表示媒体已经打开；只有 `media-opened`（loadedmetadata）才算打开成功。`MEDIA_ERR_SRC_NOT_SUPPORTED` / code 4 会产生 `media-open-failed`，随后只执行一次最多 64 KiB 的 Range/MP4 前缀探测。DEBUG 以字符串输出 top-level box 顺序、box size 与 codec marker；探测只保留有界样本摘要并取消响应体，不下载整段视频。失败不会自动回退兼容模式；ClearKey 不写入 DEBUG、localStorage、观看历史或服务器日志。路线 A 不执行 CF 整段媒体预热，并跳过浏览器隐藏 video 预加载。
+### 路线 A：浏览器原生 Range + EME ClearKey（优先验证，已实现但未验收通过）
 
-### 全直连实验（/direct.html）
+- CF 仍处理匿名 API 与播放模型；播放响应使用 Cache-Control: no-store 和 Referrer-Policy: no-referrer，短时上游地址和 ClearKey 仅交给当前页面内存。
+- 将上游媒体地址交给原生 HTMLVideoElement。由浏览器原生媒体管线请求上游 Range，并使用 EME ClearKey 处理 CENC；视频正文不经过 CF 媒体代理。
+- 优点是不需要自建浏览器媒体传输与播放器交付管线。缺点是依赖上游允许浏览器媒体请求，并且目标浏览器/操作系统必须同时支持具体 EME ClearKey、CENC scheme、codec/profile 和容器组合。
+- 实现文件包括 assets/clear-key.js（源）与 public/assets/clear-key.js（发布副本）；v0.1.35 起配置中显式传递非空音视频能力，v0.1.36 在 EME access 前记录每个 MIME 候选的 video.canPlayType()、MediaSource.isTypeSupported() 及候选来源 capabilityBasis。
+- canPlayType()=probably 与 MediaSource.isTypeSupported()=true 不是 EME 协商成功或真实解码成功的证据。是否能够打开媒体，需看 EME 各阶段、媒体请求及 loadedmetadata；是否真正开始播放还要看 playing/缓冲和错误事件。
+- Route A 不进行 CF 整段媒体预热，不静默自动回退。ClearKey、完整签名媒体 URL 与设备秘密不得写入 DEBUG、localStorage、观看历史或服务器日志。
 
-页面加载本地 Go/WASM openhongguo SDK，通过浏览器 Fetch 直接请求匿名注册/API，再直接请求媒体 CDN 并尝试原生 EME ClearKey。这条路径不经过 Next API handler；注册预检失败会阻止后续推荐读取。DEBUG 记录 transport 和底层错误。credentials 默认 include，可切换 omit 做跨域 Cookie 凭据对照；omit 不消除 OPTIONS 预检。
+### 路线 B：浏览器本地 Range + 自有 CENC WASM 解密（备选架构，完整管线未完成）
 
-## 动态播放缓存设置（v0.1.32）
+目标链路：浏览器 Fetch 直接访问上游的加密 MP4 Range → 浏览器中的 CENC layout/decrypt 实现解析并解密对应区间 → 将结构正确的明文媒体交给浏览器原生解码器。视频正文同样不经过 CF，且不依赖浏览器 EME ClearKey。
 
-主页顶部「⚙ 设置」控制三种不同的工作，不是一个含糊的缓存开关：
+- 可复用/移植评估的现有代码：edge-cenc/cenc/layout.go（progressive MP4 CENC 样本布局、加密子样本范围、AES-CTR 区间解密与等长元数据改写）及相应 Go tests。仓库中的 Go/WASM 运行时或 ping 只能证明模块能启动，不能证明这条 B 播放管线已实现。
+- 浏览器 Fetch 直连要求上游 CORS 实际允许页面读取响应正文及 Range 头；原生 video 可请求媒体与 JS fetch 可读响应是不同验证点。不能根据单个 206 就宣称全程通了。
+- 核心工作不是只加载 WASM。需要设计可靠的媒体交付（优先评估 Media Source Extensions / SourceBuffer 是否适合当前 progressive MP4；不要假定把任意分段字节 append 就构成合法媒体段）、初始化与 moov 处理、跨 Range 的样本偏移与 CENC IV/子样本解密、视频 seek、分段调度、请求取消、乱序响应、ABR/切集生命周期、背压/内存上限和错误诊断。
+- 不以“下载整集到 Blob 再播放”冒充 Range 直连方案；可用很小的、有界原型验证关键假设，但不能把原型当成正式播放器。
+- B 的第一个目标应是“同一集在一个明确支持 HEVC 的浏览器里，经浏览器 Fetch + WASM 解密后出现 loadedmetadata/可见画面”，再逐步验收拖动、切集与连续播放。跨浏览器支持另行验证。
 
-1. CF 后台预解析：`edgePrefetchCount`，最多 6 集，只解析播放模型和播放地址，不拉整段媒体。
-2. CF 后台整段媒体预热：`mediaWarmCount`，最多 3 集，仅对受保护 CENC 视频执行 HEAD/GET、解密后写入边缘 Cache API；超过 32 MiB 的视频仍按既有逻辑跳过。
-3. 浏览器后台预加载：`browserPreloadCount`，最多 2 集，通过隐藏 HTMLVideoElement 提示浏览器预取媒体。Safari/iOS 可以忽略此提示，不保证完整下载。
+### 全直连实验（/direct.html，与路线 A/B 独立）
 
-`mediaMode` 与预解析/预热/预加载设置一并保存在当前浏览器 localStorage，默认值为 `edge`。Android/iOS 初始建议 2/1/0，桌面 3/1/1（预解析/媒体预热/浏览器预加载）；路线 A 会将实际 CF 媒体预热数量归零。不同浏览器或独立安装态 PWA 可能使用独立站点存储，不在 CF 端同步。
+该页面在浏览器中加载 openhongguo Go/WASM SDK，并以 Fetch 直连匿名设备注册/API，再请求媒体 CDN。其当前受保护流实现也尝试原生 EME ClearKey，故它不是路线 B，也不能与主页混合模式路线 A 混为一谈。注册预检失败时不继续做依赖注册的请求。DEBUG 记录阶段、可读响应头与底层错误，include/omit 可用于 Cookie 凭据对照；omit 不会绕过 OPTIONS 预检。不得使用 no-cors 或伪造 Host。
 
-前端把解析和媒体预热数量发送给 `/api/v1/prefetch`。服务端 `functions/playback-prefetch-options.js` 验证/去重 ID 并执行 6/3 集硬上限。解析数为0时返回空结果，不调用 SDK；媒体预热数为0时不调用 CENC 全段缓存预热；普通非保护流不做整段媒体预热。设置修改会重新生成后续预取任务；已经发出的请求不能强制取消，旧结果会因 generation 不匹配而被忽略。
+## 动态播放与缓存设置
 
-## 数据与匿名
+主页「⚙ 设置」中的预解析、CF 媒体预热、浏览器 video 预加载是三个独立设置。预解析只解析后续播放模型/地址；媒体预热只对指定受保护 CENC 媒体执行既有边缘处理并受上限约束；隐藏 video preload 是浏览器提示，不保证下载。路线 A 将 CF 媒体正文预热归零；路线 B 一旦原型启动也不应误把上游媒体正文拉到 CF。
 
-本站不提供账号或密码，不建立持久用户数据库。收藏/历史放 localStorage；全直连 SDK profile 放 IndexedDB。混合模式运行所需短期状态存在 CF runtime 内存，不写 KV/D1。
+## DEBUG 和证据等级
 
-## DEBUG 路径
+- 混合模式：前端事件、X-BXG trace 和 /api/v1/debug/logs，包含上游 API、SDK、播放模型、媒体 Range、CENC layout/decrypt、缓存和播放器状态。
+- 路线 A：EME configured/init stage、codec candidate support、encrypted、媒体打开与错误阶段；不存密钥、完整 URL 或媒体正文。
+- 路线 B：需分别记录浏览器 Range Fetch 的请求区间/可读状态/响应头/正文长度、WASM layout/decrypt 结果、输出媒体片段、SourceBuffer 状态、播放器事件和请求生命周期；同样不导出密文/明文样本、完整签名 URL 或内容密钥。
+- 全直连：浏览器 Fetch transport、credentials、SDK 生命周期、可读 CORS/Range 头与播放器状态。
 
-- 混合模式：前端日志 + 每请求 X-BXG trace + /api/v1/debug/logs；包括上游请求、WASM、图片、播放模型、解析预取、边缘 CENC 缓存、媒体 Range/解密、播放器状态。诊断包会附带当前播放设置。
-- 全直连：浏览器本地事件流，记录 Fetch request/response/error、credentials、可见 CORS/Range 头、profile、SDK 和播放状态；底层 Fetch 错误会附带到 SDK 异常。
+CI/npm/Go/WASM smoke 只证明自动化覆盖到的代码契约、构建和初始化；它们不证明目标上游跨域行为、真实 CENC 解密、播放器交付、目标操作系统解码或线上部署。浏览器实测、测试站部署和生产部署是不同证据。
 
-## 验证边界
+## 版本与安全边界
 
-CI Pages/Workers smoke 验证本地 Wrangler 的 bundle、WASM 初始化、handler 和预取配置；不会访问真实上游注册，也不验证目标 iPhone/Android/桌面浏览器媒体解码或真实 CF Pages 部署。真实播放须在独立 HTTPS 测试站验证，生产流量不随测试自动变更。
+当前 v0.1.36 主线及 A/B 技术评审状态见 HANDOFF-CN.md 与 docs/AI-STUDIO-REVIEW-CN.md。任何真实播放测试都使用独立 HTTPS 测试站。未经用户明确授权，禁止修改生产仓库、域名、Pages 绑定、DNS、Worker routes 或正式流量。

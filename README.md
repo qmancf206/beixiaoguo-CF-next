@@ -1,14 +1,28 @@
 # 贝小果 Next：匿名客户端直连分级实验
 
-贝小果 Next 是匿名浏览器客户端实验线，目标是比较不同程度的用户直连，在保持可用性的同时找到可行路径。
+贝小果 Next（xiaobei206/beixiaoguo-CF-next）是从既有贝小果 CF 应用中分离出来的匿名浏览器客户端实验线。它保留完整的发现、搜索、短剧详情、分集、收藏/历史、播放设置与 DEBUG，重点比较不同程度的浏览器直连，同时保留现有 CF 兼容播放作为基线。它不是生产仓库，也不是单纯的 CORS 检测页。
 
-## 当前版本 v0.1.36
+## 当前版本与判断（v0.1.36）
 
-Edge 158 与 Firefox 161 对 v0.1.35 的实测发现：上游播放模型报告 codec 为 bytevc1，MP4 有界样本包含 hvc1 及 encv/sinf/schm/tenc 等加密轨道标记，表现与受保护 HEVC MP4 相符。但 64 KiB 样本没有覆盖完整 moov/hvcC，不能认定猜测的 hvc1.1.6.L93.B0 profile/level 一定与源文件匹配。
+- 当前开发主线提交：40d198fbe58c0e828904b35a7fb78b337a7442be；[GitHub Actions CI Run #72 已成功](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46416511900)。
+- 用户最新在独立测试域 beixiaoguo-cf-next-test.pages.dev 实测 v0.1.36：Firefox 161 对映射得到的 HEVC/AAC ClearKey EME 配置在 requestMediaKeySystemAccess 报 NotSupportedError；同一日志中 video.canPlayType() 对候选返回 probably，MediaSource.isTypeSupported() 返回 true。
+- Edge 158 的 v0.1.36 日志中，HEVC/AAC 候选能力检查也显示支持，且部分播放尝试通过 EME 初始化、MediaKeys 绑定和媒体源赋值；收集到的日志窗口仍只显示 waiting、readyState=0、duration=null，尚没有足够证据证明进入 loadedmetadata / playing。
+- 所以路线 A 还未证实能播，但问题范围正在缩小。普通 MIME 能力检查通过，不等于 EME 接受配置，更不等于真实媒体成功解码。
+- 路线 B 的概念是浏览器 Fetch 直接读取上游 Range，并在浏览器中以自有 CENC WASM 解密；其浏览器播放交付管线尚未完成。项目已有 Go CENC 布局解析与 AES-CTR 实现，可供复用/移植评估，但不能把现有 WASM 初始化或 ping 当成真实播放验收。
+- A/B 定义、实测细节与提交给 AI Studio 的独立技术评审问题见 [AI Studio 技术评审资料](docs/AI-STUDIO-REVIEW-CN.md)。
 
-Edge 同一报告里有尝试在 EME 能力协商阶段 NotSupportedError，也有尝试通过 EME 初始化后在媒体解析阶段 Format error；Firefox 的显式 HEVC/AAC EME 候选返回 NotSupportedError。v0.1.36 增加具体 MIME 的 canPlayType 与 MediaSource.isTypeSupported 诊断，目标是定位系统能力或 codec 协商边界，尚未证明已修复播放。
+## 当前播放架构
 
-v0.1.35 的代码 CI Run #67 与文档更新 Run #68 已通过。v0.1.36 的 Run #69 因测试断言失败；Run #71 修正 MIME 断言后又发现旧的 direct-app 版本断言仍写 0.1.35。当前提交已同步更新这个断言及交接文档，Run #72 待验证；测试站最新实际日志来自 v0.1.35。
+| 模式 | 媒体正文路径 | 解密责任方 | 状态 |
+|---|---|---|---|
+| 默认兼容模式 | 浏览器 → CF Range/媒体会话 | CF 端 CENC/WASM | 保留的现有基线 |
+| 路线 A（显式实验） | 浏览器原生 video → 上游媒体 CDN | 浏览器 EME ClearKey | 已实现诊断；真实跨浏览器播放未通过验收 |
+| 路线 B（规划/原型评估） | 浏览器 Fetch Range → 本地解密 → 播放器交付 | 浏览器自有 CENC WASM | 完整 Range/MSE/seek/cancel 管线尚未实现或验收 |
+| 全直连 /direct.html | 浏览器 Go/WASM SDK → 上游 API/CDN | 当前受保护流尝试原生 EME | 独立实验，不能与混合路线 A/B 混为一谈 |
+
+## 当前开发重点
+
+优先完成 A/B 技术判断而不是继续盲目修改：针对 Firefox 的 EME 拒绝拆分测试具体 key system 与各个 codec candidate；针对 Edge 补齐媒体请求、首批数据、事件与错误阶段；评估 B 的最小可证伪原型。生产仓库 xiaobei206/beixiaoguo-CF、正式 Pages/DNS/Worker routes 和用户流量保持只读/不变，除非用户明确授权。
 
 ## 播放与缓存设置
 

@@ -2,20 +2,23 @@
 
 ## 项目定位
 
-xiaobei206/beixiaoguo-CF-next 是匿名客户端直连分级实验线。它不是只为浏览器 CORS 写的诊断器，也不能把所有内容传输默认改成 CF 代理。目标是完整保留 CF 版应用能力，并能在一处切换直连程度、收集可靠证据。
+xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端直连分级实验线。目标是完整保留贝小果 CF 版功能，同时以可切换、可诊断的方式探索浏览器直连。它不是要把全部媒体默认改成 CF 代理，也不是只为 CORS 写的诊断器。生产参考仓库 xiaobei206/beixiaoguo-CF 必须保持只读。
 
-## 当前架构 v0.1.36
+## 当前阶段：v0.1.36，A/B 技术路线重新评估
 
-- 主页保留完整 CF UI 与 Pages/Workers API；默认 CENC 仍走 CF Range/WASM 兼容模式。路线 A 显式 opt-in，失败不自动回退；全直连 /direct.html 独立保留。
-- v0.1.35 的 Edge 158 / Firefox 161 实测显示上游 codec 为 bytevc1，MP4 64 KiB 样本可见 hvc1、encv、sinf、schm、tenc。这与受保护 HEVC MP4 相符，但完整 moov/hvcC 未获取，实际 profile/level 还未知。
-- Edge 同一轮日志既有 EME NotSupportedError，也有 EME 初始化后 Format error（无 encrypted 和 loadedmetadata）；Firefox 对显式 HEVC/AAC 候选返回 NotSupportedError。因此还未证明路线 A 播放成功。
-- v0.1.36 在 EME 协商前记录逐个候选的 video.canPlayType() 与 MediaSource.isTypeSupported()，并以 capabilityBasis 区分显式 RFC 6381、别名映射和默认 baseline；媒体打开失败日志也保留同一组标量字段。
-- MP4 probe 仍最多读取 64 KiB；moov 尺寸大于样本，不能从当前日志解出完整 hvcC，也不能仅凭 bytevc1 别名确认 codec profile。
-- 路线 B 仍等待路线 A 在实际设备完成连续播放、切集和 seek 验收。没有改变默认兼容模式或生产部署边界。CI 的状态见当前交接文档。
+- 当前 main：40d198fbe58c0e828904b35a7fb78b337a7442be；CI [Run #72 通过](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46416511900)。
+- 默认 CENC 兼容模式继续经 CF Range/WASM 解密，不因路线 A 的失败而改变生产基线。
+- 路线 A：原生 HTMLVideoElement + EME ClearKey 直接访问上游媒体，不经 CF 中转正文。v0.1.36 Edge 158 与 Firefox 161 实测仍未证明实际播放成功；最新结果整理在 docs/direct-connect-validation.md。
+- 路线 B：浏览器 Fetch 直接对上游读取 Range，复用/移植仓库中现有 CENC MP4 布局解析和 AES-CTR 解密逻辑到浏览器/WASM，再把解密后的媒体交给原生播放器。B 不依赖 EME，但需要自己完成分段读取、MP4 初始化/样本处理、MSE 或等价交付、seek、取消与缓冲。完整播放管线当前尚未实现/验收。
+- 路线 A 的阻塞不自动证明 B 不可行；同样，CENC WASM ping、Fetch Range 206、CI 通过均不等同于实际视频播放成功。
+- 供外部技术评审的独立、可直接转交文档：[docs/AI-STUDIO-REVIEW-CN.md](docs/AI-STUDIO-REVIEW-CN.md)。下一步是在确认本轮日志后请 AI Studio 重点评审 EME 配置分层诊断、真实 codec 识别及 B 的最小可行播放器架构，再决定要实现的原型边界。
 
-## 当前故障背景
+## 最新浏览器证据摘要
 
-Firefox 161 / v0.1.34 使用旧配置可完成 EME 初始化，但随后 code 4；v0.1.35 显式声明 HEVC 候选后，Firefox 的 requestMediaKeySystemAccess 返回 NotSupportedError。Edge 158 / v0.1.35 有些尝试在 EME 协商阶段失败，另一些通过 EME 初始化后报 MEDIA_ELEMENT_ERROR: Format error，均没有确认 encrypted / loadedmetadata。Edge 的 Range probe 返回 206，样本内见 hvc1 与加密标记。这些证据还不足以把根因唯一归于 CORS、密钥或某个 profile。
+- Firefox 161 / v0.1.36：候选 hvc1、hev1 与 AAC 的 videoCanPlayType/audioCanPlayType 均为 probably，MediaSource.isTypeSupported 均为 true；但 episode 3、4 的 requestMediaKeySystemAccess 返回 NotSupportedError，后续 EME/播放阶段未运行。
+- Edge 158 / v0.1.36：候选能力检查也显示支持。episode 4、5 的一些尝试通过 EME access、createMediaKeys、setMediaKeys 和媒体源赋值，但采集窗口只证明播放器处于 waiting（readyState=0、duration=null、无缓冲）；未见可以确认播放成功的 loadedmetadata/playing 证据。不可把这条等待日志断言为永久失败，也不可说已成功。
+- 所有别名推导出来的 HEVC profile/level 尚未用完整 MP4 hvcC 确认；先前 64 KiB probe 中 moov 声明尺寸约 175–271 KiB，样本不足以含完整 hvcC。
+- 独立测试站日志使用的是 v0.1.36，但 CI 通过并不证明所有最新资源在每次部署都已刷新；测试站/浏览器实际运行版本应按 DEBUG 和资源缓存标识确认。
 
 ## 每轮强制动作
 

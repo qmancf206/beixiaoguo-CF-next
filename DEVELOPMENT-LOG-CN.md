@@ -1,5 +1,26 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.1.36：更新 Edge/Firefox 实测，准备 A/B 技术评审
+
+### CI 与提交
+- 本轮开始时当前 main 为 40d198fbe58c0e828904b35a7fb78b337a7442be（v0.1.36）。
+- [GitHub Actions CI Run #72](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46416511900) 已成功；旧交接文档中写“Run #72 待验证”的状态已过期。这个 CI 只证明自动化测试通过，不等于浏览器真实媒体播放通过。
+- 根据用户当日补充的 Edge 158 / Firefox 161 v0.1.36 日志，更新 README、START-HERE、架构、验证方案和 HANDOFF；新建 docs/AI-STUDIO-REVIEW-CN.md，供独立技术评审。保留生产仓库只读边界。
+
+### 最新用户实测
+- Firefox 161：播放 API/设备注册成功；上游 codec 标记 bytevc1。hvc1/hev1 候选的 canPlayType 为 probably、MSE isTypeSupported 为 true，AAC 候选也显示 probably/true。但 episode 3、4 的 requestMediaKeySystemAccess 立即以 NotSupportedError 失败，没有进入 createMediaKeys/setMediaKeys/媒体打开。
+- Edge 158：同样报告候选 MIME supported；部分 episode 4、5 运行通过 EME access、MediaKeys 创建/绑定和媒体源赋值。日志窗口结束前播放器仍为 waiting（currentTime 0、duration null、bufferedEnd 0、readyState 0），没有证明出现 loadedmetadata 或 playing。不能仅因此断言永久失败，也不能宣称成功。
+- codec 候选来自 bytevc1 别名映射为 hvc1.1.6.L93.B0 与 hev1.1.6.L93.B0；完整 MP4 hvcC 尚未读取。先前 64 KiB Range probe 中 moov box 声明尺寸约 175–271 KiB，故当前 sample 不足以确认实际 RFC 6381 参数。
+- 这组日志把 A 的阻塞进一步拆成 Firefox 的 EME 配置协商失败，以及 Edge 已通过部分 EME 初始化但媒体尚未证实打开。它们没有证明根因是 CORS、key 不匹配或 codec profile 中任何单独一项。
+
+### A/B 路线决策说明
+- A = 浏览器原生 video/Range + EME ClearKey 直连上游，避免自建媒体传输管线；弱点是 EME/CENC/真实 codec/操作系统支持组合。
+- B = 浏览器 Fetch 直连上游的加密 Range，由浏览器本地/自有 CENC WASM 做 MP4 layout + AES-CTR 解密，再用 MSE 或经验证的其他媒体交付方式送给原生解码器；不依赖 EME，但必须实现分段、seek、请求取消、媒体初始化与内存/缓冲生命周期。
+- 仓库已有 edge-cenc/cenc/layout.go 等 progressive MP4 CENC layout/AES-CTR 处理，可评估复用/移植；B 完整 browser Range→decrypt→native player 管线尚未实现和实测。现有 WASM ping 不等于真实播放。
+- 更新 AGENTS.md：B 的完整产品化仍需明确 A 的可复现结论，但如果 A 被 EME/codec 平台边界明确阻塞，可经用户/技术评审推进范围受限、可回滚的 B 原型，不应无限期盲修 A。B 不得以整集 Blob 冒充 Range 方案。
+- 下一步第一动作：把 docs/AI-STUDIO-REVIEW-CN.md 交给 AI Studio，获取关于 EME 配置分层、hvcC/codec 验证和 B 最小架构的意见，再决定下一段开发范围。未部署生产、未改生产路由/域名/流量。
+
+
 ## 2026-11-30 — v0.1.36：HEVC/MIME 支持诊断与单测修正
 
 ### 用户实测证据（v0.1.35）

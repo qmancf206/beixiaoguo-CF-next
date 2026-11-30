@@ -2,19 +2,41 @@
 
 ## 当前结论（v0.1.36）
 
-默认 CENC 仍走 CF Range/WASM 兼容模式；路线 A 为显式实验，失败不静默回退，全直连实验保持独立。
+默认受保护 CENC 播放仍走 CF Range/WASM 兼容模式；路线 A 是已实现的显式原生 EME 实验但未验收通过；路线 B 是浏览器本地 Fetch Range + 自有 CENC WASM 的候选架构，完整解密后媒体交付管线尚未完成；/direct.html 是另一个全直连 SDK 实验，不能与路线 A/B 混为一谈。
 
-### v0.1.35 实测
+### 最新实测：Edge 158 与 Firefox 161 / v0.1.36
 
-**Edge 158：** 上游 codec 为 bytevc1；EME 候选为 hvc1.1.6.L93.B0、hev1.1.6.L93.B0 与 AAC。同一份日志存在 EME NotSupportedError，也存在 EME 初始化完成后媒体元素 Format error；没有 encrypted / loadedmetadata。Range probe 返回 206，样本内见 hvc1、encv、sinf、schm、tenc。
+**Firefox 161（用户日志生成于 2026-11-30 12:50:10，episode 3、4）：**
+- 播放模型/API、设备注册与上游响应均成功；上游 codec 标签为 bytevc1，来源数量为 1。
+- playback.cenc.eme-direct.codec-support 记录 videoCanPlayType：hvc1 和 hev1 候选均为 probably；AAC 为 probably。videoMediaSourceSupport 中 hvc1/hev1 均为 true，AAC 为 true。
+- 但对 episode 3 和 4，requestMediaKeySystemAccess 在启动后立即以 NotSupportedError 失败；因此该尝试还未创建/绑定 MediaKeys，也未进入后续原生媒体解析。
+- 此现象说明常规 MIME/MSE 能力结果与 EME 配置协商结果不同，不能仅据此断定 Firefox 完全不支持 EME；可能是 ClearKey/配置/codec 候选或平台组合不被接受，需要拆分候选验证。
 
-**Firefox 161：** 显式 HEVC/AAC EME 候选返回 NotSupportedError。通用 video/mp4 的支持结果不足以确定浏览器/操作系统是否支持 HEVC 候选。
+**Edge 158（用户日志生成于 2026-11-30 12:48:58，episode 4、5）：**
+- hvc1/hev1 与 AAC 的 canPlayType 结果均为 probably，MSE support 均为 true。
+- 部分尝试报告 EME access、createMediaKeys、setMediaKeys 与媒体源赋值阶段完成；随后日志出现 player.media.waiting，currentTime=0、duration=null、bufferedEnd=0、readyState=0。该采集窗口未出现可证明打开/开始播放的 loadedmetadata/playing 证据。
+- 这份日志并不能证明 Edge 永久失败（采集窗口可能不够长），但也绝不能称为播放成功。需确认原生 video 实际 Range 请求、事件、错误和响应阶段。
 
-采样只有 64 KiB，moov box 声明尺寸约 175–271 KiB，完整 hvcC 还未知。因此尚不能确认 profile/level 与源文件精确匹配，也不能将 Range Fetch 206 视作原生 video 播放成功。
+**共同限制：**
+- codec 来源是 capabilityBasis=mapped-alias；上游标签 bytevc1 被映射为 hvc1.1.6.L93.B0 / hev1.1.6.L93.B0 候选。该映射尚未通过完整 MP4 hvcC 元数据确认。
+- 先前的 64 KiB Range probe 可见 ftyp、hvc1、encv、sinf、schm、tenc 等标记，单个样本的 moov 声明尺寸约 175–271 KiB，超过 64 KiB probe。不能仅靠该样本计算/证实实际 RFC 6381 profile/compatibility/level。
+- HTTP 206 的 JS Range Fetch probe 不等于原生 video 元素实际成功请求或解码；可读 CORS 也不保证目标播放器的整个管线成功。
 
-### v0.1.36 诊断增量与验证状态
+### 版本、代码与 CI
 
-在 EME 协商前记录逐个候选的 video.canPlayType()、MediaSource.isTypeSupported() 结果，并记录 capabilityBasis；media-open-failed 同样带这些字段。Run #69 的首轮失败来自测试正则未考虑 codecs 包装；Run #71 的第二个失败是浏览器回归测试仍硬编码 direct-app 版本 0.1.35。当前提交已修正该断言，Run #72 待验证。v0.1.36 尚未在浏览器中实测。
+- 当前 main 起始提交：40d198fbe58c0e828904b35a7fb78b337a7442be，v0.1.36。
+- [GitHub Actions CI Run #72 成功](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46416511900)：修正 codec support 单测和 direct-app 0.1.36 缓存版本断言后的构建/测试通过。
+- 这轮 CI 成功不等于 A 实测播放成功；最新浏览器实测还没有证明任一受保护视频进入稳定播放。
+- 用户最新日志来自 beixiaoguo-cf-next-test.pages.dev；这证明该测试会话加载了报告版本 0.1.36，但后续资源/CDN 缓存仍应以实际 DEBUG/Network 确认。本轮没有修改生产仓库、正式站点配置或正式流量。
+
+### A/B 决策建议
+
+不要继续盲目调整同一套 EME 参数，也不要因 A 受阻就宣布 B 失败。先获取独立评审（例如 AI Studio）后，做一次范围明确的对照：
+
+1. A：同一剧集依次测试 org.w3.clearkey 的最小配置、video-only、audio-only、具体 hvc1/hev1 候选与完整音视频配置；不要用 canPlayType 代替 EME 协商结果。
+2. A：Edge 通过 EME access 的尝试补齐原生 video Network 的 Range 请求、HTTP 状态/重定向、首个媒体事件、loadedmetadata 与完整错误阶段。
+3. B：仅在技术评审认可的前提下做一个可回滚、范围受限的原型，目标是 browser Fetch Range → CENC WASM 解密 → MSE/合适的媒体交付 → 首个 loadedmetadata，不先承诺全功能播放器。
+4. 先验证真实 MP4 hvcC / codec；如果源流编码实际超出该系统能力，改变解密位置不能解决解码问题。
 
 ## 混合模式路线 A 验证流程
 
@@ -23,7 +45,19 @@
 3. 浏览器 Network 应显示：API/播放信息走测试站同源 `/api/v1/*`，视频的 Range/正文请求直接到上游媒体 Host，而不是 `/api/v1/media/:token`；检查播放信息响应带 `Cache-Control: no-store`。
 4. 验证连续播放、切集、暂停/恢复、拖动进度、锁屏/全屏与画质切换。目标设备必须支持 EME ClearKey、对应 CENC 与视频编码。
 5. 出错时检查 `player.cenc.eme.*`、`player.media.waiting/stalled/error` 和播放器错误码。路线 A 不静默切回兼容模式；比较时需手动切回兼容模式，并使用同一剧集、同一设备记录差异。
-6. 路线 A 通过真实设备验证后，再单独推进路线 B（本地 Range/WASM CENC）。本版本没有声称路线 B 已实现。
+6. 当前 A 尚未完成真实播放验收。若 EME 配置拆分仍能明确定位阻塞，则按结果决定是否修复 A；若确认是目标浏览器/系统 EME 兼容边界，可先经技术评审做范围受限的 B 原型，而不必无限期等待 A 完整通过。B 的完整播放器管线仍未实现/验收。
+
+## 路线 B 本地 Range/WASM CENC 验证方案（规划中，尚未验收）
+
+**目标链路**：浏览器 Fetch 直接向上游请求密文 Range → 浏览器/WASM 解析 progressive MP4 的 CENC layout 并对对应 sample bytes 做 AES-CTR 解密 → 将结构正确的明文媒体交给原生解码器。CF 不代理视频正文，B 不依赖 EME ClearKey。
+
+1. **重用范围**：检查 edge-cenc/cenc/layout.go 和其 Go 单测，明确哪些 MP4 box/layout/decrypt 能直接编译到 browser WASM、哪些依赖服务端 Fetch 回调或需改造；不要把“WASM 能启动/ping 成功”写成“B 已可播放”。
+2. **跨域读取**：在浏览器端对真实上游媒体进行单次、有界的 Range Fetch，确认 JS 能读取状态、Content-Range 和实际正文。上游 CORS 失败时 B 的 Fetch 读取同样会受阻；不能使用 no-cors 规避。
+3. **媒体交付方案评审**：优先评估 MSE/SourceBuffer 的合法初始化段与媒体段要求。当前目标是 progressive MP4；不能把任意范围字节当成可直接 append 的完整分段。评估是生成/规范化 fMP4 段，还是构造支持按 Range 返回解密后字节的受控本地媒体响应方案，以及每种方式的浏览器限制。
+4. **正确性**：校验 moov、stsd、encv/enca、sinf/schm/tenc、样本表/偏移、IV、subsample encryption 与 AAC/HEVC 样本；等长元数据变换是否足够必须由当前实现和真实样本证明。
+5. **生命周期**：支持拖动 seek、取消旧 Range 请求、切集/换清晰度时使旧任务失效、乱序网络返回、播放缓冲与内存上限；不下载整集 Blob 作为伪 Range 解法。
+6. **最小验收**：先同一上游、同一集、同一浏览器验证读取区间、WASM 解密后的有限输出、原生播放器 loadedmetadata 与实际画面；再逐步增加连续播放/seek/切集，并分别验证 Edge/Chrome 与 Firefox。
+7. **安全**：内容密钥仅留在当前页面内存，不写日志/持久存储；DEBUG 不导出完整签名 URL、明文/密文媒体片段或 key。
 
 ## 混合模式验证流程
 
@@ -42,7 +76,7 @@
 4. 对首次设备注册，查看 transport.request/transport.error：method、target host/path、query key 名、请求头名称、body 字节数、credentialsMode、耗时、errorName/errorMessage。若浏览器返回了可读 response，还应查看 status、Content-Type、Content-Range 和 Access-Control-Allow-*。
 5. 如果 include 失败而 omit 成功，怀疑上游的凭据 CORS 配置与 include 模式不匹配，仍需保存 Network 证据确认。如果两种模式都 TypeError: Failed to fetch，记录为“浏览器 Fetch 未拿到脚本可读 Response”，在 DevTools Network 检查 OPTIONS、Allow-Origin/Methods/Headers、TLS/DNS/连接；在没有证据前不能直接认定 CORS。
 6. 若设备注册通过，再看 discover/search/detail/episode/playback 每个 SDK 方法的 start/success/failed 阶段。
-7. 播放时观察媒体 loadstart、loadedmetadata、canplay、playing、waiting、stalled、error、encrypted，以及 video readyState/networkState/尺寸/错误码。全直连 CENC 依赖浏览器 EME ClearKey，不等于 CF 渐进解密方案。
+7. 播放时观察媒体 loadstart、loadedmetadata、canplay、playing、waiting、stalled、error、encrypted，以及 video readyState/networkState/尺寸/错误码。全直连 /direct.html 当前受保护流依赖浏览器 EME ClearKey；它不等于路线 B 的浏览器本地 CENC WASM 解密方案。
 8. 复制全直连 DEBUG 包与混合模式 DEBUG 包对照。不要以一个模式失败就自动切回另一个模式，避免掩盖失败阶段。
 
 ## DEBUG 字段与限制
