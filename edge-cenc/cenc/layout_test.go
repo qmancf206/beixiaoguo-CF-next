@@ -5,8 +5,11 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"math/rand"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -25,6 +28,10 @@ type fixture struct {
 }
 
 func makeFixture(kind infoKind, moovLast bool, sampleCount int) fixture {
+	return makeFixtureWithIV(kind, moovLast, sampleCount, 8)
+}
+
+func makeFixtureWithIV(kind infoKind, moovLast bool, sampleCount, ivSize int) fixture {
 	rng := rand.New(rand.NewSource(42))
 	key := make([]byte, 16)
 	for i := range key { key[i] = byte(i*7+3) }
@@ -36,7 +43,7 @@ func makeFixture(kind infoKind, moovLast bool, sampleCount int) fixture {
 		sizes[i] = 3000 + rng.Intn(9000)
 		plain[i] = make([]byte, sizes[i])
 		_, _ = rng.Read(plain[i])
-		ivs[i] = make([]byte, 8)
+		ivs[i] = make([]byte, ivSize)
 		_, _ = rng.Read(ivs[i])
 		if kind == infoSENCSubsamples {
 			subs[i] = []subsample{{clear: 100, encrypted: 1000}, {clear: 37, encrypted: int64(sizes[i]-100-1000-37-50)}, {clear: 50, encrypted: 0}}
@@ -100,7 +107,7 @@ func encryptSample(plain, rawIV []byte, subs []subsample, key []byte, hasSubsamp
 		streamPlain = append(streamPlain, plain[r[0]:r[0]+r[1]]...)
 	}
 	var iv16 [16]byte
-	copy(iv16[:8], rawIV)
+	copy(iv16[:], rawIV)
 	block, _ := aes.NewCipher(key)
 	ctr := cipher.NewCTR(block, iv16[:])
 	streamCipher := make([]byte,len(streamPlain))
@@ -115,7 +122,9 @@ func encryptSample(plain, rawIV []byte, subs []subsample, key []byte, hasSubsamp
 
 func makeMoov(clear bool, kind infoKind, sizes []int, ivs [][]byte, subs [][]subsample, chunkAt, auxAt int64) []byte {
 	n := len(sizes)
-	tenc := fullBox("tenc", append([]byte{0,0,1,8}, bytesRepeat(0xab,16)...))
+	ivSize := 8
+	if len(ivs) > 0 { ivSize = len(ivs[0]) }
+	tenc := fullBox("tenc", append([]byte{0,0,1,byte(ivSize)}, bytesRepeat(0xab,16)...))
 	sinf := makeBox("sinf", concat([][]byte{
 		makeBox("frma",ascii("hvc1")),
 		fullBox("schm",append(ascii("cenc"),u32(0x10000)...)),
@@ -131,6 +140,10 @@ func makeMoov(clear bool, kind infoKind, sizes []int, ivs [][]byte, subs [][]sub
 	stszBody := append(u32(0),u32(int64(n))...)
 	for _,size := range sizes { stszBody=append(stszBody,u32(int64(size))...) }
 	stsz := fullBox("stsz",stszBody)
+	cttsBody := append(u32(1), u32(int64(n))...)
+	cttsBody = append(cttsBody, u32(-2)...)
+	ctts := fullBox("ctts", cttsBody)
+	ctts[8] = 1 // version 1 stores signed composition offsets
 	first:=min(5,n)
 	chunkCount:=1
 	if n>first { chunkCount=2 }
@@ -171,12 +184,12 @@ func makeMoov(clear bool, kind infoKind, sizes []int, ivs [][]byte, subs [][]sub
 		if kind==infoSENCSubsamples { flags=2 }
 		protection=fullBoxFlags(name,flags,body)
 	case infoSAIO:
-		saiz:=fullBox("saiz",append([]byte{8},u32(int64(n))...))
+		saiz:=fullBox("saiz",append([]byte{byte(ivSize)},u32(int64(n))...))
 		saio:=fullBox("saio",append(u32(1),u32(auxAt)...))
 		if clear { saiz=replaceType(saiz,"free"); saio=replaceType(saio,"free") }
 		protection=append(saiz,saio...)
 	}
-	stbl:=makeBox("stbl",concat([][]byte{stsd,stsz,stsc,makeBox("stco",stco[8:]),protection}))
+	stbl:=makeBox("stbl",concat([][]byte{stsd,stsz,ctts,stsc,makeBox("stco",stco[8:]),protection}))
 	trak:=makeBox("trak",makeBox("mdia",makeBox("minf",stbl)))
 	pssh:=fullBox("pssh",bytesRepeat(0x11,20))
 	if clear { pssh=replaceType(pssh,"free") }
@@ -196,6 +209,56 @@ func u16(v int) []byte { return []byte{byte(v>>8),byte(v)} }
 func u32(v int64) []byte { return []byte{byte(v>>24),byte(v>>16),byte(v>>8),byte(v)} }
 func bytesRepeat(v byte,n int) []byte { b:=make([]byte,n); for i:=range b {b[i]=v}; return b }
 func concat(parts [][]byte) []byte { var out []byte; for _,p:=range parts {out=append(out,p...)}; return out }
+
+func TestExportWASMFixtures(t *testing.T) {
+	dir := os.Getenv("CENC_WASM_FIXTURE_DIR")
+	if dir == "" {
+		t.Skip("set CENC_WASM_FIXTURE_DIR to export temporary browser-WASM equivalence fixtures")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		kind infoKind
+		moovLast bool
+		ivSize int
+	}{
+		{name: "senc-iv8", kind: infoSENC, ivSize: 8},
+		{name: "subsamples-iv8", kind: infoSENCSubsamples, ivSize: 8},
+		{name: "saio-tail-moov-iv8", kind: infoSAIO, moovLast: true, ivSize: 8},
+		{name: "senc-iv16", kind: infoSENC, ivSize: 16},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := makeFixtureWithIV(tc.kind, tc.moovLast, 12, tc.ivSize)
+			layout, err := Open(int64(len(f.file)), f.key, func(offset, count int64) ([]byte, error) {
+				if offset < 0 || count < 0 || offset+count > int64(len(f.file)) {
+					return nil, fmt.Errorf("fixture range out of bounds: %d + %d", offset, count)
+				}
+				return append([]byte(nil), f.file[offset:offset+count]...), nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			native := append([]byte(nil), f.file...)
+			layout.Decrypt(native, 0)
+			if !bytes.Equal(native, f.clear) {
+				t.Fatal("native Go CENC output differs from expected clear fixture")
+			}
+			files := map[string][]byte{
+				tc.name + ".encrypted.mp4": f.file,
+				tc.name + ".native.mp4": native,
+				tc.name + ".key.hex": []byte(hex.EncodeToString(f.key)),
+			}
+			for name, data := range files {
+				if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
 
 func TestDecryptWholeFile(t *testing.T) {
 	for _,kind:=range []infoKind{infoSENC,infoSENCSubsamples,infoSAIO} {
