@@ -259,7 +259,7 @@ export async function probeDirectMediaMetadata(mediaURL, options = {}) {
 export async function runClearKeyEmeMatrix(options = {}) {
   const nav = options.navigatorImpl || (typeof navigator !== "undefined" ? navigator : null);
   const actualVideo = String(options.videoCodec || "").trim();
-  const actualAudio = String(options.audioCodec || "mp4a.40.2").trim();
+  const actualAudio = String(options.audioCodec || "").trim();
   const type = (codec) => ({ contentType: 'video/mp4; codecs="' + codec + '"' });
   const audio = (codec) => ({ contentType: 'audio/mp4; codecs="' + codec + '"' });
   const fallbackVideos = Array.isArray(options.fallbackVideoCapabilities) && options.fallbackVideoCapabilities.length
