@@ -8,7 +8,7 @@ public/assets/app.js 调用同站 /api/v1/*。Cloudflare Pages Functions/独立 
 
 ### 全直连实验（/direct.html）
 
-页面加载本地 Go/WASM 版 openhongguo SDK，通过浏览器 Fetch 直接请求上游匿名注册/API，再直接请求媒体 CDN 并尝试原生 EME ClearKey。这条路径不经过 Next API handler；若浏览器阻挡注册预检，推荐就不会到达 API 阶段。实验页 DEBUG 会记录真实 transport 事件而不是只显示 SDK 最外层错误。
+页面加载本地 Go/WASM 版 openhongguo SDK，通过浏览器 Fetch 直接请求上游匿名注册/API，再直接请求媒体 CDN 并尝试原生 EME ClearKey。这条路径不经过 Next API handler；若浏览器阻挡注册预检，推荐就不会到达 API 阶段。实验页 DEBUG 会记录真实 transport 事件而不是只显示 SDK 最外层错误。v0.1.29 默认 Fetch credentials=include，可切换 omit 诊断；omit 仍受 OPTIONS 预检约束，且可能失去上游 Cookie 会话。
 
 ## 数据与匿名
 
@@ -16,8 +16,8 @@ public/assets/app.js 调用同站 /api/v1/*。Cloudflare Pages Functions/独立 
 
 ## DEBUG 路径
 
-- 混合模式：前端本地日志 + X-BXG-Trace-ID/X-BXG-Debug 每请求 trace + /api/v1/debug/logs 运行实例事件；覆盖上游请求/响应、Go/WASM 运行状态、图片、播放模型、预取、媒体、CENC Range/解密、媒体会话 Secret/失效错误。
-- 全直连：浏览器本地事件流；覆盖 Fetch 请求/响应/错误、可读的 CORS 和 Range 头、profile store、SDK 方法调用、浏览器异常、video 状态及能力信息。
+- 混合模式：前端本地日志 + X-BXG-Trace-ID/X-BXG-Debug 每请求 trace + /api/v1/debug/logs 运行实例事件；覆盖上游请求/响应、Go/WASM 运行状态、图片、播放模型、媒体、CENC Range/解密、媒体会话 Secret/失效错误。v0.1.29 诊断阶段关闭多集 edge prefetch，后端入口返回 410，不能再触发多集 SDK 解析或整段媒体预热；单集播放解析和按需 Range 仍可用。
+- 全直连：浏览器本地事件流；覆盖 Fetch 请求/响应/错误、credentials 模式、可读的 CORS 和 Range 头、profile store、SDK 方法调用、浏览器异常、video 状态及能力信息。桥接会在 SDK 调用失败信息中附加该调用捕获的底层 Fetch 错误。
 
 ## 验证边界
 

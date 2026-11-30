@@ -1,5 +1,19 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.1.29：关闭 CF 多集预取并增加全直连凭据诊断
+
+- 用户授权同时排查混合模式后续集 503/运行时异常和全直连长期无法加载。仅修改 Next 实验仓库；生产参考仓库及生产 Pages/DNS/Worker route 均未触碰。
+- CF 端双重关闭：浏览器端 EDGE_PREFETCH_COUNT=0，播放时写入 `playback.edge.prefetch.disabled`；Pages/Workers 共用的 `/api/v1/prefetch` 入口立即 fail-closed，POST 返回 410 `PREFETCH_DISABLED`，非 POST 返回 405。入口不读取 episodeIds，不调用 SDK resolvePlayback，不执行 CENC 整段媒体缓存预热。
+- 保留正常单集 `/api/v1/play/:episodeId`、CENC 媒体会话、按需 Range 解密和媒体缓存读取。预热函数/缓存填充 helper 保留，但当前多集预取入口不可达它们。
+- 全直连 Fetch 增加显式 `include` / `omit` 模式；默认仍为 include，DEBUG 切换后更新 sessionStorage、重新创建 SDK client 并重试推荐。omit 不发送/接收跨域 Cookie，但并不绕过 OPTIONS。设备注册的二进制 Content-Type、自定义协议头不删除，避免破坏 SDK 协议。
+- JS Go/WASM bridge 捕获调用过程的底层 Fetch transport error，并将错误文本附到 SDK 调用异常，方便判断设备注册是否仍卡在浏览器 Fetch。
+- 回归测试：浏览器 client tests 覆盖 prefetch=0、凭据模式 include/omit 和非法输入默认 include；静态检查确保后端分支 410、没有 SDK resolve/prewarm 调用；Pages 与 Workers 本地 runtime smoke 对预取 endpoint 实测 410。
+- CI Run #41 成功（commit `ec70c23410d69a2b42fa325a6aeab98a9f9461cd`）：Linux build-and-smoke 与 Windows npm test 均通过，包括 Pages Functions bundle/runtime、Workers bundle/runtime。详情：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46355286858。
+- Run #40 的代码先行提交只包含核心实现，静态检查器仍处于旧版并要求 EDGE_PREFETCH_COUNT=6，因此失败；随后补充新的静态检查和 smoke 后，Run #41 完整通过。Run #40 不代表当前最终提交失败。
+- 独立 Pages 测试站当前实际部署 SHA 未核实；当前外部检查未能读到测试站内容。CI 通过不等于 Pages 已部署，也不证明真实浏览器 CORS、匿名设备注册、媒体 CDN/EME 播放成功。下一步真实验收应对同一浏览器先测 include，再测 omit，并检查 Network OPTIONS 与 DNS/TLS。
+
+# 开发日志 — 贝小果 Next
+
 ## 2026-11-30 — v0.1.27：全直连自动尝试与分层 DEBUG
 
 - 用户提供 v0.1.26 全直连诊断包：WASM 初始化与 IndexedDB 读取成功，设备注册 POST 两次都以 TypeError: Failed to fetch 结束，SDK 的 discover 随后失败。日志没有暴露 HTTP Response，因此不能仅据此断言 CORS。

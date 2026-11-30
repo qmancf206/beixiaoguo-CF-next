@@ -1,6 +1,6 @@
 # 客户端直连分级验证计划与结果表
 
-## 当前结论（v0.1.26）
+## 当前结论（v0.1.29）
 
 Next 当前提供两个可切换模式，用相同作品/操作对比网络路径。主页 DEBUG 一键切入 /direct.html，全直连页 DEBUG 可返回混合模式。
 
@@ -29,18 +29,23 @@ openhongguo: transport failure: https://log5-applog-lq.fqnovel.com/service/2/dev
 ## 全直连验证流程
 
 1. 从主页打开 DEBUG，选择全直连试验，进入 /direct.html。
-2. 打开 DEBUG 以便先看到事件，再点“加载推荐”。页面初始化本身不触发匿名注册；用户主动读取时按真实 SDK 协议运行。
-3. 对首次设备注册，查看 transport.request/transport.error：method、target host/path、query key 名、请求头名称、body 字节数、耗时、errorName/errorMessage。若浏览器返回了可读 response，还应查看 status、Content-Type、Content-Range 和 Access-Control-Allow-*。
-4. 如果错误为 TypeError: Failed to fetch，记录为“浏览器 Fetch 未拿到脚本可读 Response”。在 DevTools Network 检查是否发出 OPTIONS、OPTIONS 是否有响应、GET/POST 是否随后发送、TLS/DNS/连接是否失败；在没有此证据之前不直接认定 CORS。
-5. 若设备注册通过，再看 discover/search/detail/episode/playback 每个 SDK 方法的 start/success/failed 阶段。
-6. 播放时观察媒体 loadstart、loadedmetadata、canplay、playing、waiting、stalled、error、encrypted，以及 video readyState/networkState/尺寸/错误码。全直连 CENC 依赖浏览器 EME ClearKey，不等于 CF 渐进解密方案。
-7. 复制全直连 DEBUG 包与混合模式 DEBUG 包对照。不要以一个模式失败就自动切回另一个模式，避免掩盖失败阶段。
+2. 打开 DEBUG。默认 credentials=include，先记录一次“加载推荐”的设备注册结果。
+3. 若失败，在 DEBUG 的“跨域 Cookie 凭据”选项中切到 omit，点击“应用并重试推荐”。它会重建 SDK client 并重新请求；omit 不发送或接收跨域 Cookie，但不会免除 OPTIONS 预检。
+4. 对首次设备注册，查看 transport.request/transport.error：method、target host/path、query key 名、请求头名称、body 字节数、credentialsMode、耗时、errorName/errorMessage。若浏览器返回了可读 response，还应查看 status、Content-Type、Content-Range 和 Access-Control-Allow-*。
+5. 如果 include 失败而 omit 成功，怀疑上游的凭据 CORS 配置与 include 模式不匹配，仍需保存 Network 证据确认。如果两种模式都 TypeError: Failed to fetch，记录为“浏览器 Fetch 未拿到脚本可读 Response”，在 DevTools Network 检查 OPTIONS、Allow-Origin/Methods/Headers、TLS/DNS/连接；在没有证据前不能直接认定 CORS。
+6. 若设备注册通过，再看 discover/search/detail/episode/playback 每个 SDK 方法的 start/success/failed 阶段。
+7. 播放时观察媒体 loadstart、loadedmetadata、canplay、playing、waiting、stalled、error、encrypted，以及 video readyState/networkState/尺寸/错误码。全直连 CENC 依赖浏览器 EME ClearKey，不等于 CF 渐进解密方案。
+8. 复制全直连 DEBUG 包与混合模式 DEBUG 包对照。不要以一个模式失败就自动切回另一个模式，避免掩盖失败阶段。
 
 ## DEBUG 字段与限制
 
 全直连事件记录目标 host/path 和 query 参数名称，不记录 query 参数值、Cookie 值、完整签名 URL、签名头或内容密钥；记录已暴露的 CORS/Range/内容类型头、HTTP 状态、请求/响应耗时、浏览器错误名和错误文本。浏览器无法读取的预检响应不会显示虚构的状态/头。
 
 混合模式的前端日志与 CF edge trace 记录 API/上游、Go/WASM、图片、预取、媒体会话、Range、CENC 和播放器状态。两种 DEBUG 的覆盖不同，诊断包需注明连接模式。
+
+## v0.1.29 已通过的自动化结果
+
+GitHub Actions Run #41（commit `ec70c23410d69a2b42fa325a6aeab98a9f9461cd`）Linux/Windows 均通过。Pages/Workers runtime smoke 验证多集预取入口返回 HTTP 410 / `PREFETCH_DISABLED`。这只证明本地 Wrangler 运行时和代码契约，不证明外部 Pages 测试站或真实浏览器上游请求。
 
 ## 自动化和真实验收边界
 

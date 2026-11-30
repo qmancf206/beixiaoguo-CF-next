@@ -1,6 +1,27 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.27 — 全直连自动加载与可判读 DEBUG
+## 当前阶段：v0.1.29 — CF 多集预取已关闭，全直连凭据对照已加入
+
+本节为当前有效状态；下面 v0.1.27 及更早的描述是历史记录。
+
+### 本轮代码
+- 提交 `e31474df6ad4eb99c040e6fbce350b8d15e330b3`：前端 EDGE_PREFETCH_COUNT=0；后端 `/api/v1/prefetch` 对 POST 返回 410 `PREFETCH_DISABLED`，其他方法返回 405，入口在读取请求体、创建 SDK 调用之前结束。
+- 保留单集 `/api/v1/play/:episodeId`、CENC 媒体会话、按需 Range 解密和媒体缓存读取。预热 helper 仍在源码中，但当前 prefetch 路由不可达它。
+- 提交 `ec70c23410d69a2b42fa325a6aeab98a9f9461cd`：补充前端/后端断言、Pages/Workers 运行时 410 smoke，以及全直连凭据模式测试。
+- 全直连默认 Fetch `credentials: include`；DEBUG 中可切到 `omit` 并重新创建浏览器 SDK、重试推荐。omit 不发送或接收跨域 Cookie，但仍须通过 OPTIONS。桥接层会把 transport 捕获的底层 Fetch 错误附加到 SDK 外层错误中。
+- 未使用 `no-cors`，没有删除设备注册所需的二进制 Content-Type 或自定义请求头，也没有静默回退 CF。
+
+### CI 与部署证据
+- GitHub Actions Run #41：**成功**。commit `ec70c23410d69a2b42fa325a6aeab98a9f9461cd`；Linux `build-and-smoke` 与 Windows `npm test` 均通过，包含 Pages Functions / Workers bundle 与运行时 smoke。
+- Run #41 的 Pages 与 Workers 本地 smoke 都验证了 `POST /api/v1/prefetch` 返回 HTTP 410、错误码 `PREFETCH_DISABLED`。详情：[Run #41](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46355286858)。
+- Run #40 对应代码先行提交 `e31474d...`，旧版静态检查器仍要求 EDGE_PREFETCH_COUNT=6，因此在静态检查处失败；Run #41 的完整代码与更新后的检查器通过。不要把 Run #40 当成当前提交的最终测试结果。
+- 本轮无法从当前外部检查环境确认 Pages 测试站部署到了哪个 SHA；CI 通过不等于 Pages 已部署。真实浏览器上游 OPTIONS/CORS、匿名注册和媒体播放尚未验收。
+- 生产参考仓库 `xiaobei206/beixiaoguo-CF`、生产 Pages、域名及 Worker route 未修改。
+
+### 真实直连的剩余验证
+设备注册发出的 `application/octet-stream` 与自定义协议头仍需浏览器 OPTIONS 预检。若 include 失败、omit 成功，重点检查凭据 CORS；若两者都在相同注册 endpoint 报 Fetch failed，必须查看 Network 中 OPTIONS 的状态和响应头，并同时排除 DNS/TLS/网络。不能据 TypeError 单独认定 CORS，也不能声称全直连已修好。
+
+## 历史交接状态：v0.1.27 — 全直连自动加载与可判读 DEBUG
 
 用户明确要求 Next 仍以“用户直连”为初衷，但需要比较不同程度的直连，不应因为全直连失败就放弃完整功能。当前实现把两种链路放在同一个 Next 测试站：
 
