@@ -260,6 +260,10 @@ export async function runClearKeyEmeMatrix(options = {}) {
   const nav = options.navigatorImpl || (typeof navigator !== "undefined" ? navigator : null);
   const actualVideo = String(options.videoCodec || "").trim();
   const actualAudio = String(options.audioCodec || "mp4a.40.2").trim();
+  const fallbackVideos = Array.isArray(options.fallbackVideoCapabilities) && options.fallbackVideoCapabilities.length
+    ? options.fallbackVideoCapabilities : [type("hvc1.1.6.L93.B0")];
+  const fallbackAudios = Array.isArray(options.fallbackAudioCapabilities) && options.fallbackAudioCapabilities.length
+    ? options.fallbackAudioCapabilities : [audio("mp4a.40.2")];
   const type = (codec) => ({ contentType: 'video/mp4; codecs="' + codec + '"' });
   const audio = (codec) => ({ contentType: 'audio/mp4; codecs="' + codec + '"' });
   const config = (initDataTypes, videos = [], audios = []) => ({
@@ -284,7 +288,7 @@ export async function runClearKeyEmeMatrix(options = {}) {
     cases.push(["A5", config(["cenc"], [{ ...type(actualVideo), encryptionScheme: "cenc" }], []), "hvcC-HEVC-explicit-cenc"]);
     cases.push(["A6", config(["keyids"], [type(actualVideo)], []), "hvcC-HEVC-keyids"]);
   } else for (const id of ["A4", "A5", "A6"]) cases.push([id, null, "hvcC-unavailable"]);
-  cases.push(["A7", config(["cenc"], [type(actualVideo || "hvc1.1.6.L93.B0")], [audio(actualAudio)]), actualVideo ? "hvcC-audio-video" : "mapped-audio-video"]);
+  cases.push(["A7", config(["cenc"], actualVideo ? [type(actualVideo)] : fallbackVideos, actualAudio ? [audio(actualAudio)] : fallbackAudios), actualVideo ? "hvcC-audio-video" : "current-alias-audio-video"]);
   const out = [];
   for (const [caseId, cfg, note] of cases) {
     if (!cfg) out.push({ caseId, ok: null, skipped: true, errorName: "", resolvedConfigSummary: "", note });
