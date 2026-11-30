@@ -1,5 +1,12 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.0.6 CI 通过：匿名客户端构建与测试全部成功
+
+- 提交 `46d4d5f0267cc9bc91f25e2805bf656b7765d024` 的 GitHub Actions Run #46334370660 完整成功。
+- 已通过 go vet ./...、go test ./...、npm run build、所有 JS 语法检查、openhongguo SDK WASM smoke test、CENC WASM smoke test 与 npm test（7/7 tests）。
+- 这证明构建与自动化测试通过，不代表真实浏览器的匿名 API/CORS/Cookie、实际上游播放模型、媒体 Range 或 EME/CENC 连续播放已经验证；尚未部署独立测试站。
+
+
 ## 2026-11-30 — v0.0.6 CI 修复：修正 IndexedDB 注入式实现断言
 
 - 第二轮 CI 的 Go vet/test、静态构建、SDK WASM 编译、CENC WASM 编译及两项 WASM smoke test 均通过。

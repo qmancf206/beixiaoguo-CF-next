@@ -23,7 +23,7 @@
 
 ### 自动化
 
-CI 第一轮的 Go vet/test 通过但 SDK WASM 构建缺少 go.sum，已在 WASM 构建前增加 go mod tidy；第二轮 CI 的 Go 检查、构建、SDK/CENC WASM smoke test 全部通过，Node 测试仅有一条 IndexedDB 注入式实现的断言路径写错，已修正并等待第三轮 CI：Go vet/test、静态构建、openhongguo SDK WASM 构建与 bridge smoke test、CENC WASM 构建与 smoke test、JS 语法检查及 Node 测试。只有实际取得 GitHub Actions 结果后才能更新为“通过”。
+最新代码提交 46d4d5f 的 CI 已完整成功（Run #46334370660）：Go vet/test、npm run build、JS 语法检查、SDK WASM smoke test、CENC WASM smoke test、npm test 全部通过。Go vet/test、静态构建、openhongguo SDK WASM 构建与 bridge smoke test、CENC WASM 构建与 smoke test、JS 语法检查及 Node 测试。只有实际取得 GitHub Actions 结果后才能更新为“通过”。
 
 ### 下一步
 
