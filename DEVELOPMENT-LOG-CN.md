@@ -1,5 +1,14 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.1.34：Edge EME 初始化阶段与 MP4 首段诊断
+
+- 用户提供 Edge 158 / v0.1.33 日志：有 `playback.cenc.eme-direct.start`，后续却没有 `configured`、`media-open-failed` 或 probe 事件；当前日志没区分 Key System / MediaKeys 初始化的各个 await 阶段。
+- v0.1.34 对 `requestMediaKeySystemAccess`、`createMediaKeys`、`setMediaKeys`、媒体源设置和可选初次播放分别记录 started/completed；失败时记录阶段名与异常名称，应用层补 initialization-failed，避免初始化错误只显示 toast、不进入 DEBUG。
+- code 4 后的 probe 扩为 `Range: bytes=0-65535`，最多读取 64 KiB 并取消余下正文，输出 Content-Range、长度、首个 ISO-BMFF box、major brand、top-level box 与常见 CENC box marker 摘要，不保存视频片段、完整 URL 或签名参数。
+- 开始播放日志前即设置 `crossOrigin=anonymous` / `referrerPolicy=no-referrer`。两个 ClearKey JS 镜像同步，新增头部样本与 EME 阶段日志回归断言。
+- v0.1.32 Run #57 和 v0.1.33 Run #46397664623 之前已通过；v0.1.34 代码提交 `fcf77263657880a18d7859e70ea747099416eade` 的 [CI](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46400062564) 正在运行。生产仓库、生产 Pages、DNS 和 Worker routes 未修改。
+- 下一步：CI/测试站版本确认后在 Edge 复测，找出最后一个完整的 EME stage；若进入媒体源阶段，再读 MP4 头部摘要。默认 CF/WASM Range 解密继续作为稳定模式；路线 B 与全直连保留为独立实验。
+
 - 本轮 CI 首次发现 `tests/browser-client.test.mjs` 仍有一个转义正则硬编码 v0.1.32（检查 `/direct.html` 的 `direct-app.js` 缓存版本）。该断言已对齐 v0.1.33；之前的失败不是应用代码或运行时 smoke 失败。
 
 ## 2026-11-30 — v0.1.33：追查路线 A 的上游 HTTP 403

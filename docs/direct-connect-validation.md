@@ -1,6 +1,6 @@
 # 客户端直连分级验证计划与结果表
 
-## 当前结论（v0.1.33）
+## 当前结论（v0.1.34）
 
 Next 保留完整全直连实验，并在混合模式内新增可选路线 A。主页 DEBUG 仍可进入 `/direct.html`，全直连页 DEBUG 仍可返回主页；三条路径相互独立，不做静默回退。
 
@@ -14,7 +14,9 @@ Next 保留完整全直连实验，并在混合模式内新增可选路线 A。�
 
 2026-11-30，用户在 Firefox 161 / Windows 的 0.1.31 测试站中切换到路线 A：CF 的 `/api/v1/play/:episodeId` 返回 200，事件记录媒体 host 为 `v3-reading-video.qznovelvod.com`，`contentKeyPresent=true`；前端随后记录 `configured`（旧版为 `ready`）和 `player.media.waiting`，接着 `player.media.error` 的 code 为 4、message 为 `Failed to open media`，且失败前未见 `encrypted` initData 事件。该证据将故障缩小到浏览器打开上游媒体/暴露 EME 初始化数据的阶段；CORS、CDN 网络、Content-Type、容器/编码兼容性仍需区分。
 
-v0.1.32 对 code 4 增加 `playback.cenc.eme-direct.cors-probe`：用 `Range: bytes=0-0` 的 CORS GET，只等到响应头就 abort/cancel。若探测返回 `corsAccessible=false`，这可能是 CORS 或网络错误，仍须结合浏览器 Network 面板判定；若为 true，需继续看状态码、Range 是否返回 206、Content-Type 与 EME initData 阶段。
+v0.1.32 的 Firefox 161 实测在路线 A 的单字节 Range probe 返回 HTTP 403；v0.1.33 设置 `referrerPolicy=no-referrer` 后 probe 恢复为 HTTP 206，但原生 `<video>` 仍没有 `encrypted` 或 `loadedmetadata`，最终报 `MEDIA_ERR_SRC_NOT_SUPPORTED`。Edge 158 的 v0.1.33 日志中出现 `.eme-direct.start` 后没有 `.configured`、`.media-open-failed` 或 probe，因此要先分辨 EME 初始化阶段是否失败。
+
+v0.1.34 对 `requestMediaKeySystemAccess`、`createMediaKeys`、`setMediaKeys`、媒体源设置和初次播放记录 started/completed/init-error；只有媒体 code 4 才执行有界 `Range: bytes=0-65535` 探测，最多读取 64 KiB，只记录 ISO-BMFF/MP4 box 摘要、Content-Range 与长度，不保存正文或签名 URL。
 
 2026-11-30 的 v0.1.32 实测已返回 `corsAccessible=true`，但 HTTP 状态为 403、Content-Type 为 `video/mp4`、Range 没有返回 206；第 3–6 集重复得到相同模式。说明 CORS 探测响应可读，实际请求被上游拒绝，不能再把它描述为纯 CORS 失败。v0.1.33 尝试对 HTMLMediaElement 和 probe 统一设置 `referrerPolicy=no-referrer`，并只记录最终响应 host（不含 URL/path/query）、HTTP 错误分类。该假设仍需真实测试。
 
@@ -26,8 +28,8 @@ openhongguo: transport failure: https://log5-applog-lq.fqnovel.com/service/2/dev
 
 ## v0.1.32 自动化验证状态
 
-- v0.1.32 的 GitHub Actions [Run #57](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46393712263) 全部通过：Windows npm test、静态检查、Pages Functions / Workers 构建和运行时 smoke；这些结果不覆盖真实上游播放。
-- v0.1.33 的 no-referrer 诊断补丁当前 CI 状态待核验，测试站是否已部署仍待确认。
+- v0.1.32 Run #57 和 v0.1.33 Run #46397664623 已通过 CI；v0.1.34 诊断补丁 [CI 正在运行](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46400062564)。
+- 用户实测仍未通过真实 EME/CENC 播放；测试站实际部署 SHA 需独立确认。
 
 ## 混合模式路线 A 验证流程
 
