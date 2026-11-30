@@ -4,15 +4,14 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端直连分级实验线。目标是完整保留贝小果 CF 版功能，同时以可切换、可诊断的方式探索浏览器直连。它不是要把全部媒体默认改成 CF 代理，也不是只为 CORS 写的诊断器。生产参考仓库 xiaobei206/beixiaoguo-CF 必须保持只读。
 
-## 当前阶段：v0.1.36，A/B 技术路线重新评估
+## 当前阶段：v0.1.37 — 路线 A 元数据与 EME 诊断
 
-- v0.1.36 应用代码基线：40d198fbe58c0e828904b35a7fb78b337a7442be；A/B 文档汇总提交：1253482c5225de5c98d7f3719f77ea1106640768；CI [Run #73 通过](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46429653963)。
-- 默认 CENC 兼容模式继续经 CF Range/WASM 解密，不因路线 A 的失败而改变生产基线。
-- 路线 A：原生 HTMLVideoElement + EME ClearKey 直接访问上游媒体，不经 CF 中转正文。v0.1.36 Edge 158 与 Firefox 161 实测仍未证明实际播放成功；最新结果整理在 docs/direct-connect-validation.md。
-- 路线 B：浏览器 Fetch 直接对上游读取 Range，复用/移植仓库中现有 CENC MP4 布局解析和 AES-CTR 解密逻辑到浏览器/WASM，再把解密后的媒体交给原生播放器。B 不依赖 EME，但需要自己完成分段读取、MP4 初始化/样本处理、MSE 或等价交付、seek、取消与缓冲。完整播放管线当前尚未实现/验收。
-- 路线 A 的阻塞不自动证明 B 不可行；同样，CENC WASM ping、Fetch Range 206、CI 通过均不等同于实际视频播放成功。
-- 供外部技术评审的独立、可直接转交文档：[docs/AI-STUDIO-REVIEW-CN.md](docs/AI-STUDIO-REVIEW-CN.md)。下一步是在确认本轮日志后请 AI Studio 重点评审 EME 配置分层诊断、真实 codec 识别及 B 的最小可行播放器架构，再决定要实现的原型边界。
-
+- 本轮在 v0.1.36 实测基线上增加有界完整 `moov` 读取、真实 `hvcC`/RFC 6381 codec 解析、`frma/schm/tenc/pssh` 摘要，以及独立 EME A1–A7 配置矩阵。
+- 主页面路线 A 在 18 秒仍无 `loadedmetadata` 时会留下原生媒体状态快照。探测失败时继续原有路线 A 尝试；这不是默认 CF 兼容播放成功，也不构成真实浏览器验收。
+- 回归测试加入 `tests/cenc-probe.test.mjs`，覆盖尾部 `moov`、Range 语义和 EME 逐项隔离。新版本必须同时同步 `VERSION`、`package.json`、API VERSION、前端版本和 HTML 缓存标识。
+- 当前仍未完成路线 A 的 Firefox/Edge 实际出画与 seek 验收；路线 B 的解密→fMP4/MSE 完整媒体管线仍未实现/验收。默认 CF/WASM CENC 播放保持原样。
+- 开发/实验仓库：`xiaobei206/beixiaoguo-CF-next`；生产参考仓库 `xiaobei206/beixiaoguo-CF` 仅只读。本轮未部署测试站或生产环境。
+- 浏览器实测历史与验证步骤见 [docs/direct-connect-validation.md](docs/direct-connect-validation.md)，A/B 技术背景见 [docs/AI-STUDIO-REVIEW-CN.md](docs/AI-STUDIO-REVIEW-CN.md)。
 ## 最新浏览器证据摘要
 
 - Firefox 161 / v0.1.36：候选 hvc1、hev1 与 AAC 的 videoCanPlayType/audioCanPlayType 均为 probably，MediaSource.isTypeSupported 均为 true；但 episode 3、4 的 requestMediaKeySystemAccess 返回 NotSupportedError，后续 EME/播放阶段未运行。
