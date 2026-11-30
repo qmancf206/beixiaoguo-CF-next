@@ -53,7 +53,7 @@ test("playback settings are persisted per browser and wired to all three prefetc
   assert.match(mainHTML, /id="playback-settings-edge-count"/);
   assert.match(mainHTML, /id="playback-settings-media-warm"/);
   assert.match(mainHTML, /id="playback-settings-browser-count"/);
-  assert.match(mainApp, /const APP_VERSION = "0.1.31";/);
+  assert.match(mainApp, /const APP_VERSION = "0.1.32";/);
 });
 
 test("mixed playback exposes Route A while compatibility and full-direct remain independent", async () => {
