@@ -25,13 +25,13 @@ class MemoryStorage {
 }
 
 test("direct-media CORS probe checks one-byte Range in CORS mode and cancels the body", async () => {
-  let receivedURL="",receivedOptions=null;
+  let receivedURL="",receivedOptions=null,canceled=false;
   const probe=await probeDirectMediaCors("https://media.example.test/video.mp4?signature=must-not-be-logged",{
     timeoutMs:1000,
     fetchImpl:async (url,options)=>{
       receivedURL=url;receivedOptions=options;
       const sample=Uint8Array.from([0,0,0,24,102,116,121,112,105,115,111,109,0,0,0,0,105,115,111,50,109,112,52,49]);
-      let read=false;let canceled=false;
+      let read=false;
       return {status:206,type:"cors",url:"https://media.example.test/video.mp4?signature=must-not-be-logged",headers:{get:name=>({"content-type":"video/mp4","content-range":"bytes 0-23/24","content-length":"24","accept-ranges":"bytes"}[String(name).toLowerCase()]||null)},body:{getReader:()=>({read:async()=>{if(read)return {done:true};read=true;return {done:false,value:sample};},cancel:async()=>{canceled=true;}}),cancel:async()=>{canceled=true;}}};
     }
   });
@@ -93,7 +93,7 @@ test("CF-compatible main client exposes a one-click switch to full-direct mode",
 
 test("full-direct page uses the browser SDK and exposes its own detailed DEBUG surface", () => {
   assert.match(directHTML, /贝小果 Next · 全直连实验/);
-  assert.match(directHTML, /\/assets\/direct-app\.js\?v=0\.1\.33/);
+  assert.match(directHTML, /\/assets\/direct-app\.js\?v=0\.1\.34/);
   assert.match(directHTML, /id="direct-debug-dialog"/);
   assert.match(directHTML, /id="direct-debug-copy"/);
   assert.match(directHTML, /id="direct-mode-select"/);
