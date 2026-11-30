@@ -4,20 +4,18 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名客户端直连分级实验线。它不是只为浏览器 CORS 写的诊断器，也不能把所有内容传输默认改成 CF 代理。目标是完整保留 CF 版应用能力，并能在一处切换直连程度、收集可靠证据。
 
-## 当前架构 v0.1.35
+## 当前架构 v0.1.36
 
-- 主页：完整 CF UI 和 Pages/Workers API，保留发现、搜索、详情、收藏、历史、播放与前端/边缘 DEBUG。
-- 混合模式的 CENC 默认路线仍为 CF Range/WASM 解密；路线 A 由 CF 提供播放信息，浏览器原生 EME ClearKey 直连媒体正文，显式 opt-in，失败不自动回退。
-- v0.1.35 的 EME 配置按所选流 codec 声明 `videoCapabilities` / `audioCapabilities`；支持 RFC 6381 标记及 H.264、HEVC/ByteVC1、AV1、VP9、AAC 常见别名。未知编码使用保守 H.264/AAC 协商基线；它只提供协商候选项，不证明实际流采用该编码或浏览器能解码。
-- MP4 有界采样最多读取 64 KiB，DEBUG 保存 `topLevelBoxTypes`、`topLevelBoxes`、`boxMarkersSeen`、`codecMarkersSeen` 等标量摘要，不记录媒体字节、签名 URL 或密钥。
-- 全直连实验 `/direct.html` 继续独立，使用浏览器 Go/WASM SDK 直连匿名 API；主页 DEBUG 可进入，全直连 DEBUG 可返回主页。
-- 路线 B（本地 Range/WASM CENC）待路线 A 在真实设备完成连续播放、切集、seek 验收后再推进。任何路径失败都不静默切换。
-- 匿名资料在本机 IndexedDB；收藏/历史在本地 localStorage；本站无账号和持久用户数据库。
-- CI：v0.1.35 最终代码提交 `0ac7d91d5a682f6d27e524da2dee3e1937454f3c` 的 [Run #67](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46405658488) 已全绿，Windows npm test 与 Linux build-and-smoke 均通过。用户日志中的测试站版本仍为 0.1.34，v0.1.35 部署尚未确认。用户提供的测试站日志为 v0.1.34；v0.1.35 尚未确认部署。
+- 主页保留完整 CF UI 与 Pages/Workers API；默认 CENC 仍走 CF Range/WASM 兼容模式。路线 A 显式 opt-in，失败不自动回退；全直连 /direct.html 独立保留。
+- v0.1.35 的 Edge 158 / Firefox 161 实测显示上游 codec 为 bytevc1，MP4 64 KiB 样本可见 hvc1、encv、sinf、schm、tenc。这与受保护 HEVC MP4 相符，但完整 moov/hvcC 未获取，实际 profile/level 还未知。
+- Edge 同一轮日志既有 EME NotSupportedError，也有 EME 初始化后 Format error（无 encrypted 和 loadedmetadata）；Firefox 对显式 HEVC/AAC 候选返回 NotSupportedError。因此还未证明路线 A 播放成功。
+- v0.1.36 在 EME 协商前记录逐个候选的 video.canPlayType() 与 MediaSource.isTypeSupported()，并以 capabilityBasis 区分显式 RFC 6381、别名映射和默认 baseline；媒体打开失败日志也保留同一组标量字段。
+- MP4 probe 仍最多读取 64 KiB；moov 尺寸大于样本，不能从当前日志解出完整 hvcC，也不能仅凭 bytevc1 别名确认 codec profile。
+- 路线 B 仍等待路线 A 在实际设备完成连续播放、切集和 seek 验收。没有改变默认兼容模式或生产部署边界。CI 的状态见当前交接文档。
 
 ## 当前故障背景
 
-Firefox 161 / v0.1.34：`requestMediaKeySystemAccess`、`createMediaKeys`、`setMediaKeys`、`assign-media-source` 全部完成，但媒体元素在 `encrypted` 与 `loadedmetadata` 前报 code 4；四个分集的 Fetch Range probe 返回 206、`video/mp4`、`ftyp/isom`。Edge 158 / v0.1.34：在 `requestMediaKeySystemAccess` 阶段报 `NotSupportedError`。源码当时的 EME config 只含 `initDataTypes` / `sessionTypes`，没有 audio/video capabilities；Chromium 对两组能力同时为空的配置会拒绝。v0.1.35 已补能力声明并强化 MP4 摘要，但尚无新浏览器实测。全直连旧问题与路线 B 仍独立。
+Firefox 161 / v0.1.34 使用旧配置可完成 EME 初始化，但随后 code 4；v0.1.35 显式声明 HEVC 候选后，Firefox 的 requestMediaKeySystemAccess 返回 NotSupportedError。Edge 158 / v0.1.35 有些尝试在 EME 协商阶段失败，另一些通过 EME 初始化后报 MEDIA_ELEMENT_ERROR: Format error，均没有确认 encrypted / loadedmetadata。Edge 的 Range probe 返回 206，样本内见 hvc1 与加密标记。这些证据还不足以把根因唯一归于 CORS、密钥或某个 profile。
 
 ## 每轮强制动作
 

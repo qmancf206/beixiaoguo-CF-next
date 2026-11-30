@@ -1,5 +1,19 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.1.36：HEVC/MIME 支持诊断与单测修正
+
+### 用户实测证据（v0.1.35）
+- Edge 158：同一轮尝试既有 EME NotSupportedError，也有初始化后 MEDIA_ELEMENT_ERROR: Format error；后者没有 encrypted 或 loadedmetadata。
+- Firefox 161：对显式 HEVC/AAC EME 候选返回 NotSupportedError。
+- Edge 64 KiB Range probe 返回 206、video/mp4；样本有 ftyp:28、moov:174890/234310、hvc1、encv、sinf、schm、tenc。完整 moov/hvcC 未覆盖。
+- 这些线索指向 codec 能力/格式解析阶段，但尚不足以把根因唯一归结为 CORS、密钥或缺少 HEVC 扩展。
+
+### v0.1.36 实现
+- 代码提交：3eefd457af1107788291faed46eb2c071ddc1d1f。
+- 新增 playback.cenc.eme-direct.codec-support，在 requestMediaKeySystemAccess 前逐项输出 video.canPlayType()、MediaSource.isTypeSupported() 结果，并标明能力来自显式 RFC 6381、别名映射或 fallback。
+- 初次 Run #69 暴露新测试正则漏掉 MIME 内的 codecs 引号包装，两个平台在同一断言失败；当前提交修正了测试断言，不改变诊断运行逻辑。修正后的 CI 需确认通过。
+- v0.1.36 尚未进行浏览器实测，也尚未部署测试站。
+
 ## 2026-11-30 — v0.1.35 CI 回归修正：保留 RFC 6381 codec 大小写
 
 - Run #65 新增单测发现显式 codec `hvc1.1.6.L93.B0` 被转小写；原因是解析 codec 字符串时过早调用 `.toLowerCase()`。

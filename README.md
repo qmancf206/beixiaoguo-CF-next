@@ -2,20 +2,13 @@
 
 贝小果 Next 是匿名浏览器客户端实验线，目标是比较不同程度的用户直连，在保持可用性的同时找到可行路径。
 
-## 当前版本 v0.1.35
+## 当前版本 v0.1.36
 
-路线 A 现为 EME 协商声明非空的 `videoCapabilities` / `audioCapabilities`，并将所选流的 codec 传入能力配置。Edge 158 的 v0.1.34 `NotSupportedError` 已定位到旧配置没有声明音视频能力：Chromium 会拒绝音视频能力同时为空的 EME 配置。v0.1.35 已修正，但仍待 Edge 实测确认能否越过协商阶段。
+Edge 158 与 Firefox 161 对 v0.1.35 的实测发现：上游播放模型报告 codec 为 bytevc1，MP4 有界样本包含 hvc1 及 encv/sinf/schm/tenc 等加密轨道标记，表现与受保护 HEVC MP4 相符。但 64 KiB 样本没有覆盖完整 moov/hvcC，不能认定猜测的 hvc1.1.6.L93.B0 profile/level 一定与源文件匹配。
 
-Firefox 161 / v0.1.34 已完成 EME access、MediaKeys 创建/绑定和媒体源设置，但原生 video 在 `encrypted` 与 `loadedmetadata` 前仍报 code 4。Range Fetch 探测为 HTTP 206、`video/mp4`，前缀可识别 `ftyp/isom`。v0.1.35 将 MP4 box 顺序、box size 与 codec marker 改为 DEBUG 可保存的标量字段，便于继续分析媒体容器与编码。
+Edge 同一报告里有尝试在 EME 能力协商阶段 NotSupportedError，也有尝试通过 EME 初始化后在媒体解析阶段 Format error；Firefox 的显式 HEVC/AAC EME 候选返回 NotSupportedError。v0.1.36 增加具体 MIME 的 canPlayType 与 MediaSource.isTypeSupported 诊断，目标是定位系统能力或 codec 协商边界，尚未证明已修复播放。
 
-主页默认仍是 CF Range 兼容模式；路线 A 显式 opt-in、失败不自动回退，全直连 `/direct.html` 保持独立。路线 B（本地 Range/WASM CENC）待 A 完成真实设备验证后再推进。v0.1.34 CI Run #64 已通过；v0.1.35 最终代码提交 `0ac7d91d5a682f6d27e524da2dee3e1937454f3c` 的 [Run #67](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46405658488) 已全绿（Windows npm test、Linux build-and-smoke）。Run #65/#66 暴露的 RFC 6381 大小写问题已修复并由 Run #67 验证。测试站是否部署 v0.1.35 仍需单独确认。自动化测试不等于真实播放成功，测试站是否部署 v0.1.35 也需单独确认。
-
-| 模式 | 匿名 API / 设备注册 | 普通媒体 | CENC 受保护媒体 |
-|---|---|---|---|
-| 混合模式（主页默认） | Cloudflare Pages Functions / Worker | 尽量由浏览器直接访问媒体 CDN | Cloudflare 边缘 Range 解密后播放 |
-| 全直连实验（/direct.html） | 浏览器 Go/WASM SDK 直接请求上游 | 浏览器直接播放 | 浏览器本地尝试 EME ClearKey |
-
-主页保留完整功能：发现、排行榜、新剧、热搜、收藏、搜索、详情、分集、倍速/连播、图片兼容、播放和 CENC 按需 Range 解密。
+v0.1.35 的代码 CI Run #67 与文档更新 Run #68 已通过。v0.1.36 代码修正后的 CI 正在重新验证；测试站最新实际日志来自 v0.1.35。
 
 ## 播放与缓存设置
 

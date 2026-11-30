@@ -1,28 +1,20 @@
 # 客户端直连分级验证计划与结果表
 
-## 当前结论（v0.1.35）
+## 当前结论（v0.1.36）
 
-Next 保留完整全直连实验，并在混合模式内保留可选路线 A。主页 DEBUG 可以进入 `/direct.html`，全直连页 DEBUG 可以返回主页；各路线独立，不做静默回退。默认 CENC 仍走 CF Range/WASM 解密。
+默认 CENC 仍走 CF Range/WASM 兼容模式；路线 A 为显式实验，失败不静默回退，全直连实验保持独立。
 
-| 路线 | API / 播放信息 | 受保护媒体正文 | 用途 |
-|---|---|---|---|
-| 混合兼容模式（默认） | 同站 CF Pages Functions/Worker | CF 按 Range 读取并解密 | 稳定兼容基线 |
-| 混合路线 A | 同站 CF Pages Functions/Worker | 浏览器直连上游 + 原生 EME ClearKey | 实验绕过 CF 媒体正文 |
-| 全直连实验 | 浏览器 Go/WASM SDK 直接访问匿名 API | 浏览器直连上游 + 尝试 EME ClearKey | 独立测量设备注册/API 直连边界 |
+### v0.1.35 实测
 
-### 用户已提供的真实证据
+**Edge 158：** 上游 codec 为 bytevc1；EME 候选为 hvc1.1.6.L93.B0、hev1.1.6.L93.B0 与 AAC。同一份日志存在 EME NotSupportedError，也存在 EME 初始化完成后媒体元素 Format error；没有 encrypted / loadedmetadata。Range probe 返回 206，样本内见 hvc1、encv、sinf、schm、tenc。
 
-**Edge 158 / v0.1.34：** `requestMediaKeySystemAccess` 在开始后直接抛 `NotSupportedError`；尚未创建 MediaKeys、设置媒体源或读取媒体。旧源码只声明 `initDataTypes` 与 `sessionTypes`，两组媒体能力为空。Chromium 会拒绝 audio/video capabilities 均为空的 EME config；v0.1.35 已补齐音视频能力与选中流 codec 传递。
+**Firefox 161：** 显式 HEVC/AAC EME 候选返回 NotSupportedError。通用 video/mp4 的支持结果不足以确定浏览器/操作系统是否支持 HEVC 候选。
 
-**Firefox 161 / v0.1.34：** EME access、MediaKeys 创建/绑定及媒体源设置均成功，随后 native video 在 `encrypted` initData 和 `loadedmetadata` 前报 code 4。第 3–6 集 Fetch Range 探测均返回 HTTP 206、`video/mp4`、`Content-Range: bytes 0-65535/<total>`，首 box `ftyp`、major brand `isom`；文件总长度约 5.38–8.61 MB。该结果仅证明浏览器 Fetch 能读取一段 Range，不证明原生 video 的网络读取、容器完整性或 codec 解码成功。
+采样只有 64 KiB，moov box 声明尺寸约 175–271 KiB，完整 hvcC 还未知。因此尚不能确认 profile/level 与源文件精确匹配，也不能将 Range Fetch 206 视作原生 video 播放成功。
 
-**v0.1.35 诊断变化：** 增加 `playback.cenc.eme-direct.eme-config`，记录 codec 和 EME video/audio capability 字符串；MP4 64 KiB 样本摘要将 box 顺序、box size、box markers、codec markers 以标量字符串形式写入 DEBUG，修复旧版数组字段被前端诊断器忽略的问题。探测不保存视频字节、完整 URL、签名参数或内容密钥。
+### v0.1.36 诊断增量与验证状态
 
-### 自动化状态与边界
-
-- v0.1.34 CI Run #64 已通过：[Run #64](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46400556038)。
-- v0.1.35 Run #65/#66 的 RFC 6381 大小写断言失败已修复；最终代码提交的 [Run #67](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46405658488) 全绿，Windows npm test 与 Linux build-and-smoke 均通过。
-- 用户最新日志为测试站 v0.1.34；v0.1.35 测试站部署尚未确认。路线 A 仍未取得真实 EME/CENC 播放成功证据。
+在 EME 协商前记录逐个候选的 video.canPlayType()、MediaSource.isTypeSupported() 结果，并记录 capabilityBasis；media-open-failed 同样带这些字段。Run #69 的首轮失败来自测试正则未考虑 codecs 包装，已在当前提交修正，等待新 CI 结论。v0.1.36 尚未在浏览器中实测。
 
 ## 混合模式路线 A 验证流程
 
