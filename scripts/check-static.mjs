@@ -22,7 +22,7 @@ if (js.includes("按需 Range 解密尚未迁移到边缘函数") || js.includes
 if (!js.includes("当前后端返回了受保护标记，但没有返回边缘媒体地址")) throw new Error("播放器必须为缺少边缘媒体地址的旧后端提供明确部署诊断。");
 if (!js.includes("player.media.error") || !js.includes("player.media.stalled") || !js.includes("mediaElementDiagnostics(video)")) throw new Error("Browser media-state diagnostics are missing.");
 if (!js.includes("PLAYBACK_SETTINGS_STORAGE_KEY") || !js.includes("normalizePlaybackSettings") ||
-    !js.includes("playbackSettings.edgePrefetchCount") || !js.includes("playbackSettings.browserPreloadCount") ||
+    !js.includes("settings.edgePrefetchCount") || !js.includes("playbackSettings.browserPreloadCount") ||
     !html.includes('id="playback-settings-open"') || !html.includes('id="playback-settings-dialog"') ||
     !html.includes('id="playback-settings-edge-count"') || !html.includes('id="playback-settings-media-warm"') ||
     !html.includes('id="playback-settings-browser-count"')) {
