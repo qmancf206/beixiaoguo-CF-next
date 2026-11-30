@@ -1,5 +1,15 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.1.37 真机前源码精审修复
+
+- 修正 assets/cenc-probe.js 与 public/assets/cenc-probe.js 的 tenc 字段偏移；修正 HEVC constraint flags 的点号分隔，并补充正确 tenc 夹具与多字节约束回归测试。
+- startClearKeyPlayback() 不再等待 video.play() Promise 后才返回 cleanup；将 EME A1–A7 矩阵从播放关键路径移至后台，元数据探测上限改为 2.5 秒。
+- 新增 EME key status / message / license-updated / waitingforkey 事件日志，并对重复 initData 去重。
+- API DEBUG 现在按敏感字段名统一脱敏，并在限深、限量条件下保留数组和嵌套字段，避免关键诊断信息被丢弃。
+- 本轮修改须以对应 GitHub Actions CI 结果验收；CI 不等于 Edge/Firefox 真机播放通过。独立测试站部署与实测尚未执行。
+
+
+
 ## 2026-11-30 — v0.1.37：路线 A 诊断补齐
 
 - 新增有界 Range/完整 moov 探测和 ISO-BMFF 元数据摘要，解析实际 hvcC/RFC 6381、frma、schm、tenc、pssh 与常见 AAC esds；不跨分集缓存 moov。

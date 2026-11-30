@@ -2,6 +2,12 @@
 
 ## 当前阶段：v0.1.37 — 路线 A 的有界媒体元数据与 EME 诊断
 
+### 真机前精审修复（v0.1.37，2026-11-30）
+- 修正 tenc 的固定字段边界、default_isProtected、IV 大小及 constant-IV-size 偏移，并把测试夹具改为规范布局；增加多字节 HEVC constraint flags 的 codec string 回归用例。
+- 将七组 EME 能力矩阵改为后台诊断，不再阻塞实际播放配置；元数据 Range 探测总超时收紧至 2.5 秒。video.play() 采用非阻塞观察，清理函数不等待播放 Promise；增加 keystatuseschange、message、license-updated、waitingforkey、重复 initData 去重。
+- API DEBUG 对敏感键（包括 clearKeyHex、keyHex、KID、sign/signature）统一脱敏，并保留受限长度的安全数组/嵌套字段，避免 PSSH/状态数组被静默丢弃。
+- 上述为源码与自动化回归修复；不代表真实浏览器已成功解密出画。须核验本次代码提交的最新 CI 后，再部署独立测试站；不改生产仓库或正式流量。
+
 ### 本轮代码与证据边界
 - 新增 `assets/cenc-probe.js`（发布副本为 `public/assets/cenc-probe.js`）：以 CORS Range 定位顶层 Box、读取完整 moov（硬上限 2 MiB），解析 hvcC/RFC 6381、frma、schm、tenc、moov 中的 pssh 及常见 AAC esds 摘要。只保留脱敏标量，不输出媒体 URL、Key、KID 或正文。
 - Route A 启动前逐项运行 EME A1–A7；如果读到了有效 hvcC，实际播放配置改用真实视频 codec，否则保留之前的候选配置。元数据 Range 失败会记录失败类别并继续旧播放尝试，不把诊断失败当成播放失败。

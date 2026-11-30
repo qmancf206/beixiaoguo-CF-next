@@ -26,21 +26,33 @@ function sanitizeDebugMessage(value) {
     .replace(/https?:\/\/[^\s"'<>]+/gi, (raw) => {
       try { const u = new URL(raw); return u.origin + u.pathname; } catch (_) { return "[URL]"; }
     })
-    .replace(/(authorization|cookie|set-cookie|token|secret|password|session)(\s*[:=]\s*)[^\s,;]+/gi, "$1$2[REDACTED]")
+    .replace(/(authorization|cookie|set-cookie|token|secret|password|session|clear[_-]?key(?:[_-]?hex)?|key[_-]?hex|kids?|sign(?:ature)?)(\s*[:=]\s*)[^\s,;]+/gi, "$1$2[REDACTED]")
     .replace(/[A-Za-z0-9_-]{48,}/g, "[LONG_TOKEN]")
     .slice(0, 420);
+}
+function isSensitiveDebugKey(key) {
+  const normalized = String(key || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return ["authorization", "cookie", "setcookie", "token", "secret", "password", "session",
+    "clearkey", "clearkeyhex", "key", "keyhex", "kid", "kids", "sign", "signature", "license",
+    "licenseresponse"].includes(normalized);
+}
+function sanitizeDebugDetail(key, value, depth = 0) {
+  if (isSensitiveDebugKey(key)) return "[REDACTED]";
+  if (typeof value === "string") return sanitizeDebugMessage(value);
+  if (value == null || typeof value === "number" || typeof value === "boolean") return value;
+  if (Array.isArray(value)) return value.slice(0, 12).map((item) => sanitizeDebugDetail("", item, depth + 1));
+  if (typeof value === "object") {
+    if (depth >= 2) return "[object]";
+    return Object.fromEntries(Object.entries(value).slice(0, 12).map(([nestedKey, nestedValue]) =>
+      [nestedKey, sanitizeDebugDetail(nestedKey, nestedValue, depth + 1)]
+    ));
+  }
+  return "[object]";
 }
 function debugRecord(session, level, event, detail = {}, trace = null) {
   const now = Date.now();
   const cleanDetail = {};
-  for (const [key, value] of Object.entries(detail || {})) {
-    if (typeof value === "string") cleanDetail[key] = sanitizeDebugMessage(value);
-    else if (value && typeof value === "object" && !Array.isArray(value)) {
-      cleanDetail[key] = Object.fromEntries(Object.entries(value).slice(0, 12).map(([k, v]) =>
-        [k, typeof v === "string" ? sanitizeDebugMessage(v) : (v == null || ["number","boolean"].includes(typeof v) ? v : "[object]")]
-      ));
-    } else if (value == null || ["number","boolean"].includes(typeof value)) cleanDetail[key] = value;
-  }
+  for (const [key, value] of Object.entries(detail || {})) cleanDetail[key] = sanitizeDebugDetail(key, value);
   const entry = { time: new Date(now).toISOString(), level, event, ...cleanDetail };
   if (Array.isArray(trace)) {
     trace.push(entry);

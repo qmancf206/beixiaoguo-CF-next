@@ -202,7 +202,7 @@ const emeMatrixCache = new Map();
 export async function startClearKeyPlayback(video, options) {
   const stream=options&&options.stream;const keyHex=options&&options.keyHex;
   const report=(detail)=>{try{if(typeof options.onDiagnostic==="function")options.onDiagnostic(detail);}catch{}};
-  let stage="validate-options";let mediaKeys=null;let onEncrypted=null;let disposed=false;const sessions=new Set();
+  let stage="validate-options";let mediaKeys=null;let onEncrypted=null;let onWaitingForKey=null;let disposed=false;const sessions=new Set();const seenInitData=new Set();
   const reportStage=(name,state)=>report({type:"init-stage",stage:name,state});
   const runStage=async(name,operation)=>{stage=name;reportStage(name,"started");const value=await operation();reportStage(name,"completed");return value;};
   try{
@@ -211,7 +211,7 @@ export async function startClearKeyPlayback(video, options) {
     video.referrerPolicy = "no-referrer";
     if(typeof navigator==="undefined"||typeof navigator.requestMediaKeySystemAccess!=="function"){stage="check-eme-support";throw new Error("当前浏览器不支持 EME，无法播放受保护的视频。");}
     let metadata = null;
-    try{metadata=await runStage("probe-initialization-metadata",()=>probeDirectMediaMetadata(stream.url,{timeoutMs:5500,maxMoovBytes:2*1024*1024}));}
+    try{metadata=await runStage("probe-initialization-metadata",()=>probeDirectMediaMetadata(stream.url,{timeoutMs:2500,maxMoovBytes:2*1024*1024}));}
     catch(error){metadata={ok:false,failureClass:"probe-exception",errorName:String(error&&error.name||"Error"),rangeRequests:0};}
     report({type:"media-metadata-probe",cacheHit:false,result:metadata});
     const actualVideoCodec=metadata&&metadata.ok&&metadata.hvcCValid?metadata.videoCodecString:"";
@@ -220,15 +220,23 @@ export async function startClearKeyPlayback(video, options) {
     if(actualVideoCodec)report({type:"codec-source-selected",source:"hvcC",videoCodec:actualVideoCodec,audioCodec:actualAudioCodec,videoScheme:metadata.videoScheme||""});
     const matrixKey=[metadata&&metadata.responseHost||"",actualVideoCodec||String(stream.codec||""),actualAudioCodec||"mp4a.40.2"].join("|");
     const fallbackConfiguration=buildClearKeyConfiguration(stream);
-    let matrix=emeMatrixCache.get(matrixKey);
-    const matrixCacheHit=!!matrix;
-    if(!matrix){
-      try{matrix=await runStage("eme-capability-matrix",()=>runClearKeyEmeMatrix({navigatorImpl:navigator,videoCodec:actualVideoCodec,audioCodec:actualAudioCodec,fallbackVideoCapabilities:fallbackConfiguration.videoCapabilities,fallbackAudioCapabilities:fallbackConfiguration.audioCapabilities}));}
-      catch(error){matrix=[{caseId:"MATRIX",ok:false,errorName:String(error&&error.name||"Error"),resolvedConfigSummary:"",note:"matrix-exception"}];}
-      emeMatrixCache.set(matrixKey,matrix);
-    }else reportStage("eme-capability-matrix-cache","completed");
-    for(const item of matrix)report({type:"eme-probe-case",...item,cacheHit:matrixCacheHit});
-    report({type:"eme-probe-summary",caseCount:matrix.length,passed:matrix.filter(x=>x.ok===true).length,rejected:matrix.filter(x=>x.ok===false).length,skipped:matrix.filter(x=>x.skipped).length,cacheHit:matrixCacheHit});
+    const reportMatrixResults=(items,cacheHit)=>{
+      for(const item of items)report({type:"eme-probe-case",...item,cacheHit});
+      report({type:"eme-probe-summary",caseCount:items.length,passed:items.filter(x=>x.ok===true).length,rejected:items.filter(x=>x.ok===false).length,skipped:items.filter(x=>x.skipped).length,cacheHit});
+    };
+    const startMatrixDiagnostic=()=>{
+      const cached=emeMatrixCache.get(matrixKey);
+      if(cached){reportStage("eme-capability-matrix-cache","completed");reportMatrixResults(cached,true);return;}
+      reportStage("eme-capability-matrix","started");
+      runClearKeyEmeMatrix({navigatorImpl:navigator,videoCodec:actualVideoCodec,audioCodec:actualAudioCodec,fallbackVideoCapabilities:fallbackConfiguration.videoCapabilities,fallbackAudioCapabilities:fallbackConfiguration.audioCapabilities}).then((items)=>{
+        emeMatrixCache.set(matrixKey,items);
+        if(disposed)return;
+        reportMatrixResults(items,false);
+        reportStage("eme-capability-matrix","completed");
+      }).catch((error)=>{
+        if(!disposed)report({type:"eme-probe-error",errorName:String(error&&error.name||"Error")});
+      });
+    };
     const emeConfiguration=buildClearKeyConfiguration(resolvedStream);
     const capabilityBasis=actualVideoCodec?"hvcC-derived":codecCapabilityBasis(stream.codec);
     const codecSupport=summarizeCodecSupport(video,emeConfiguration,typeof MediaSource!=="undefined"?MediaSource:null);
@@ -243,13 +251,40 @@ export async function startClearKeyPlayback(video, options) {
     const access=await runStage("requestMediaKeySystemAccess",()=>navigator.requestMediaKeySystemAccess("org.w3.clearkey",[emeConfiguration]));
     mediaKeys=await runStage("createMediaKeys",()=>access.createMediaKeys());
     await runStage("setMediaKeys",()=>video.setMediaKeys(mediaKeys));
+    const kidCountFromMessage=(message)=>{
+      try{
+        const text=typeof message==="string"?message:new TextDecoder().decode(message);
+        const request=JSON.parse(text);
+        return Array.isArray(request&&request.kids)?request.kids.length:0;
+      }catch{return null;}
+    };
     const encrypted=async(event)=>{
       if(disposed)return;
-      report({type:"encrypted",initDataType:String(event.initDataType||""),initDataBytes:event.initData?event.initData.byteLength:0});
+      const initDataType=String(event.initDataType||"");
+      const initData=event.initData?new Uint8Array(event.initData):new Uint8Array(0);
+      const initDataKey=initDataType+":"+bytesToBase64URL(initData);
+      if(seenInitData.has(initDataKey)){
+        report({type:"encrypted-duplicate",initDataType,initDataBytes:initData.byteLength});
+        return;
+      }
+      seenInitData.add(initDataKey);
+      report({type:"encrypted",initDataType,initDataBytes:initData.byteLength});
       const session=mediaKeys.createSession("temporary");sessions.add(session);
+      session.addEventListener("keystatuseschange",()=>{
+        if(disposed)return;
+        const statusNames=[];
+        for(const [,status] of session.keyStatuses){const name=String(status);if(!statusNames.includes(name))statusNames.push(name);}
+        report({type:"eme-keystatuseschange",keyCount:session.keyStatuses.size,statusNames:statusNames.slice(0,8)});
+      });
       session.addEventListener("message",(messageEvent)=>{
         if(disposed)return;
-        Promise.resolve().then(async()=>{const license=buildClearKeyResponse(messageEvent.message,keyHex);await session.update(license);}).catch((error)=>{
+        const kidCount=kidCountFromMessage(messageEvent.message);
+        report({type:"eme-message",messageType:String(messageEvent.messageType||""),kidCount});
+        Promise.resolve().then(async()=>{
+          const license=buildClearKeyResponse(messageEvent.message,keyHex);
+          await session.update(license);
+          report({type:"eme-license-updated",kidCount});
+        }).catch((error)=>{
           report({type:"license-error",errorName:String(error&&error.name||"Error")});
           video.dispatchEvent(new CustomEvent("bxg-playback-error",{detail:String(error&&error.message?error.message:error)}));
         });
@@ -261,10 +296,32 @@ export async function startClearKeyPlayback(video, options) {
       video.dispatchEvent(new CustomEvent("bxg-playback-error",{detail:String(error&&error.message?error.message:error)}));
     });};
     video.addEventListener("encrypted",onEncrypted);
+    onWaitingForKey=()=>{if(!disposed)report({type:"waitingforkey"});};
+    video.addEventListener("waitingforkey",onWaitingForKey);
+    startMatrixDiagnostic();
     await runStage("assign-media-source",async()=>{video.src=stream.url;video.load();});
-    if(options.playOnStart!==false)await runStage("initial-play",()=>video.play());
+    if(options.playOnStart!==false){
+      reportStage("initial-play","started");
+      try{
+        const playPromise=video.play();
+        if(playPromise&&typeof playPromise.then==="function"){
+          Promise.resolve(playPromise).then(()=>{
+            if(!disposed)reportStage("initial-play","completed");
+          }).catch((error)=>{
+            if(disposed)return;
+            report({type:"initial-play-error",errorName:String(error&&error.name||"Error")});
+            if(!error||error.name!=="AbortError")video.dispatchEvent(new CustomEvent("bxg-playback-error",{detail:String(error&&error.message?error.message:error)}));
+          });
+        }else reportStage("initial-play","completed");
+      }catch(error){
+        report({type:"initial-play-error",errorName:String(error&&error.name||"Error")});
+        if(!error||error.name!=="AbortError")video.dispatchEvent(new CustomEvent("bxg-playback-error",{detail:String(error&&error.message?error.message:error)}));
+      }
+    }
     return async()=>{
       disposed=true;if(onEncrypted)video.removeEventListener("encrypted",onEncrypted);
+      if(onWaitingForKey)video.removeEventListener("waitingforkey",onWaitingForKey);
+      seenInitData.clear();
       for(const session of sessions){try{await session.close();}catch{}}
       sessions.clear();try{await video.setMediaKeys(null);}catch{}
       video.pause();video.removeAttribute("src");video.load();
@@ -272,6 +329,8 @@ export async function startClearKeyPlayback(video, options) {
   }catch(error){
     report({type:"init-error",stage,errorName:String(error&&error.name||"Error")});
     if(onEncrypted)video.removeEventListener("encrypted",onEncrypted);
+    if(onWaitingForKey&&video)video.removeEventListener("waitingforkey",onWaitingForKey);
+    seenInitData.clear();
     for(const session of sessions){try{await session.close();}catch{}}
     sessions.clear();if(mediaKeys&&video){try{await video.setMediaKeys(null);}catch{}}
     throw error;

@@ -54,7 +54,7 @@ function codecFromHvcC(b, box, original) {
   const tier = flags & 32 ? "H" : "L", level = b[p + 12];
   const constraints = Array.from(b.subarray(p + 6, p + 12));
   while (constraints.length && constraints[constraints.length - 1] === 0) constraints.pop();
-  const tail = constraints.map((v) => v.toString(16).padStart(2, "0").toUpperCase()).join("");
+  const tail = constraints.map((v) => v.toString(16).padStart(2, "0").toUpperCase()).join(".");
   return {
     hvcCValid: true,
     videoCodecString: (original || "hvc1") + "." + ["", "A", "B", "C"][space] + profile + "." + compat + "." + tier + level + (tail ? "." + tail : ""),
@@ -65,9 +65,9 @@ function codecFromHvcC(b, box, original) {
 }
 function tencSummary(b, box) {
   const p = box.start + box.header + 4;
-  if (p + 19 > box.end) return { tencPresent: true, tencValid: false, defaultIsProtected: null, defaultPerSampleIvSize: null, constantIvSize: null };
-  const protectedFlag = b[p + 1], iv = b[p + 2];
-  return { tencPresent: true, tencValid: protectedFlag <= 1 && [0, 8, 16].includes(iv), defaultIsProtected: protectedFlag, defaultPerSampleIvSize: iv, constantIvSize: iv === 0 && p + 20 <= box.end ? b[p + 19] : null };
+  if (p + 20 > box.end) return { tencPresent: true, tencValid: false, defaultIsProtected: null, defaultPerSampleIvSize: null, constantIvSize: null };
+  const protectedFlag = b[p + 2], iv = b[p + 3];
+  return { tencPresent: true, tencValid: protectedFlag <= 1 && [0, 8, 16].includes(iv), defaultIsProtected: protectedFlag, defaultPerSampleIvSize: iv, constantIvSize: iv === 0 && p + 21 <= box.end ? b[p + 20] : null };
 }
 function descriptorLen(b, p, end) {
   let size = 0;

@@ -18,12 +18,12 @@ function join(...chunks) {
 function u32(value) { return new Uint8Array([value >>> 24, value >>> 16, value >>> 8, value]); }
 function ascii(value) { return new TextEncoder().encode(value); }
 function fullBox(type, body) { return box(type, join(new Uint8Array([0, 0, 0, 0]), body)); }
-function fixtureMoov(withPssh = true) {
+function fixtureMoov(withPssh = true, constraints = [0xB0, 0, 0, 0, 0, 0]) {
   const record = new Uint8Array(23);
-  record[0] = 1; record[1] = 1; record[2] = 0x60; record[6] = 0xB0;
+  record[0] = 1; record[1] = 1; record[2] = 0x60; record.set(constraints, 6);
   record[12] = 93; record[17] = 2; record[18] = 2;
   const hvcC = box("hvcC", record);
-  const tenc = fullBox("tenc", join(new Uint8Array([0, 1, 8]), new Uint8Array(16).fill(0xab)));
+  const tenc = fullBox("tenc", join(new Uint8Array([0, 0, 1, 8]), new Uint8Array(16).fill(0xab)));
   const sinf = box("sinf", join(
     box("frma", ascii("hvc1")),
     fullBox("schm", join(ascii("cenc"), u32(0x00010000))),
@@ -71,6 +71,19 @@ test("complete moov parser derives HEVC RFC 6381 and CENC metadata without expos
   assert.equal(result.hasPssh, true);
   assert.equal(result.psshCount, 1);
   assert.deepEqual(result.psshSystemIds, ["11111111111111111111111111111111"]);
+});
+
+test("HEVC codec string separates each non-trailing-zero constraint byte", () => {
+  const result = parseIsoBmffInitializationMetadata(fixtureMoov(true, [0xB0, 0, 0, 0, 0, 1]));
+  assert.equal(result.ok, true);
+  assert.equal(result.videoCodecString, "hvc1.1.6.L93.B0.00.00.00.00.01");
+});
+
+test("tenc parser reads protected flag and per-sample IV size after both reserved/pattern bytes", () => {
+  const result = parseIsoBmffInitializationMetadata(fixtureMoov());
+  assert.equal(result.tencValid, true);
+  assert.equal(result.defaultIsProtected, 1);
+  assert.equal(result.defaultPerSampleIvSize, 8);
 });
 
 test("bounded Range probe locates moov after mdat exceeds the 64 KiB prefix", async () => {

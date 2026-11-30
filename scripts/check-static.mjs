@@ -64,6 +64,16 @@ if (clearKey !== publicClearKey ||
     !js.includes("playback.cenc.eme-direct.media-open-timeout")) {
   throw new Error("Route A must pass the selected codec, declare EME audio/video capabilities, and expose scalar MP4 diagnostics.");
 }
+if (clearKey.includes('await runStage("initial-play"') ||
+    !clearKey.includes('type:"eme-keystatuseschange"') ||
+    !clearKey.includes('type:"eme-license-updated"') ||
+    !clearKey.includes('waitingforkey') ||
+    !worker.includes("function sanitizeDebugDetail") ||
+    !worker.includes("Array.isArray(value)") ||
+    !worker.includes("clear[_-]?key") ||
+    !worker.includes("key[_-]?hex")) {
+  throw new Error("ClearKey playback must not await play() before returning cleanup; EME state and secret-safe nested DEBUG must remain observable.");
+}
 if (!worker.includes("normalizePlaybackMediaMode") ||
     !worker.includes("buildEmeDirectPlaybackInfo") ||
     !worker.includes("EME_DIRECT_NO_STORE_HEADERS") ||
