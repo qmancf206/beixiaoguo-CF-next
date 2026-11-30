@@ -1,5 +1,14 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — 接通主站 DEBUG 的 EME 会话事件
+
+- 主站 public/assets/app.js 原先只接收 encrypted、EME 配置、codec 能力和 license-error；新增的 message、key status、license-updated、waitingforkey、重复 initData、后台矩阵异常等事件没有进入可导出的 DEBUG。
+- 已补齐这些事件的脱敏标量转发，并记录主站 video.play() 最终 resolve/reject 与错误名，便于区分 EME 配置完成和用户激活/自动播放拒绝。
+- scripts/check-static.mjs 增加静态门禁，防止后续只增加事件源而忘记主站接收端。
+- 本轮尚未进行真机播放验证；等待最新 CI 通过后再部署独立测试站。
+
+
+
 ## 2026-11-30 — 补齐 tenc constant-IV 保护条件
 
 - 再次核对 tenc 条件字段：仅当 default_isProtected 为 1 且 default_Per_Sample_IV_Size 为 0 时，才读取 default_constant_IV_Size。

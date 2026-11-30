@@ -2466,6 +2466,28 @@
               debugWrite("info","playback.cenc.eme-direct.codec-support",{
                 episodeNumber,mediaHost:mediaURL.hostname,codec:event.codec||"",...support
               });
+            }else if(event.type==="eme-message"){
+              debugWrite("info","playback.cenc.eme-direct.eme-message",{
+                episodeNumber,mediaHost:mediaURL.hostname,messageType:event.messageType||"",kidCount:event.kidCount??null
+              });
+            }else if(event.type==="eme-keystatuseschange"){
+              debugWrite("info","playback.cenc.eme-direct.eme-keystatuseschange",{
+                episodeNumber,mediaHost:mediaURL.hostname,keyCount:event.keyCount??0,statusNames:Array.isArray(event.statusNames)?event.statusNames.slice(0,8):[]
+              });
+            }else if(event.type==="eme-license-updated"){
+              debugWrite("info","playback.cenc.eme-direct.eme-license-updated",{
+                episodeNumber,mediaHost:mediaURL.hostname,kidCount:event.kidCount??null
+              });
+            }else if(event.type==="waitingforkey"){
+              debugWrite("warn","playback.cenc.eme-direct.waitingforkey",{episodeNumber,mediaHost:mediaURL.hostname});
+            }else if(event.type==="encrypted-duplicate"){
+              debugWrite("debug","playback.cenc.eme-direct.encrypted-duplicate",{
+                episodeNumber,mediaHost:mediaURL.hostname,initDataType:event.initDataType||"",initDataBytes:event.initDataBytes??0
+              });
+            }else if(event.type==="eme-probe-error"){
+              debugWrite("warn","playback.cenc.eme-direct.eme-probe-error",{episodeNumber,errorName:event.errorName||"Error"});
+            }else if(event.type==="initial-play-error"){
+              debugWrite("warn","playback.cenc.eme-direct.initial-play-error",{episodeNumber,errorName:event.errorName||"Error"});
             }else if(event.type==="license-error"){
               debugWrite("error","playback.cenc.eme-direct.license-error",{episodeNumber,errorName:event.errorName});
             }else if(event.type==="init-stage"){
@@ -2493,10 +2515,12 @@
       try {
         await video.play();
         if (requestID === playback.requestId) {
+          if(emeDirectState)debugWrite("info","playback.cenc.eme-direct.play-request-resolved",{episodeNumber});
           syncPlaybackStatus("正在播放");
         }
-      } catch (_) {
+      } catch (playError) {
         if (requestID === playback.requestId) {
+          if(emeDirectState)debugWrite("warn","playback.cenc.eme-direct.play-request-rejected",{episodeNumber,errorName:String(playError&&playError.name||"Error")});
           status.textContent = "播放地址已就绪，点击视频播放键开始。";
           setMediaSessionPlaybackState("paused");
         }
