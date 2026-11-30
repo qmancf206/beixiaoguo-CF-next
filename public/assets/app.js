@@ -21,7 +21,7 @@
   let clearKeyPlaybackDisposer = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.34";
+  const APP_VERSION = "0.1.35";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -2402,15 +2402,21 @@
         if(mediaURL.protocol!=="https:"||mediaURL.origin===window.location.origin||mediaURL.username||mediaURL.password)
           throw new Error("路线 A 返回的媒体地址不是有效的 HTTPS 上游地址。");
         emeDirectState={episodeNumber,mediaURL:mediaURL.href,mediaHost:mediaURL.hostname,encryptedEventSeen:false,initDataBytes:0,loadedMetadataSeen:false,corsProbeStarted:false};
-        debugWrite("info","playback.cenc.eme-direct.start",{episodeNumber,mediaHost:mediaURL.hostname,contentKeyPresent:!!clearKeyHex,mediaBodyVia:"browser-to-upstream",cfMediaProxy:false,referrerPolicy:String(video.referrerPolicy||"")});
+        debugWrite("info","playback.cenc.eme-direct.start",{episodeNumber,mediaHost:mediaURL.hostname,codec:String(info.codec||""),contentKeyPresent:!!clearKeyHex,mediaBodyVia:"browser-to-upstream",cfMediaProxy:false,referrerPolicy:String(video.referrerPolicy||"")});
         const clearKeyModule=await import("/assets/clear-key.js?v="+APP_VERSION);
         if(requestID!==playback.requestId)return;
         const cleanup=await clearKeyModule.startClearKeyPlayback(video,{
-          stream:{url:mediaURL.href},keyHex:clearKeyHex,playOnStart:false,
+          stream:{url:mediaURL.href,codec:String(info.codec||"")},keyHex:clearKeyHex,playOnStart:false,
           onDiagnostic:event=>{
             if(event.type==="encrypted"){
               emeDirectState.encryptedEventSeen=true;emeDirectState.initDataBytes=event.initDataBytes;
               debugWrite("info","playback.cenc.eme-direct.encrypted",{episodeNumber,mediaHost:mediaURL.hostname,initDataType:event.initDataType,initDataBytes:event.initDataBytes});
+            }else if(event.type==="eme-config"){
+              debugWrite("info","playback.cenc.eme-direct.eme-config",{
+                episodeNumber,codec:event.codec||"",
+                videoCapabilities:event.videoCapabilities||"",
+                audioCapabilities:event.audioCapabilities||""
+              });
             }else if(event.type==="license-error"){
               debugWrite("error","playback.cenc.eme-direct.license-error",{episodeNumber,errorName:event.errorName});
             }else if(event.type==="init-stage"){

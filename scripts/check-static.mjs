@@ -5,7 +5,7 @@ const required = [
   "public/index.html", "public/assets/app.js", "public/assets/app.css",
   "public/direct.html", "public/assets/direct-app.js", "public/assets/direct-client.css",
   "public/assets/openhongguo-runtime.js", "public/assets/local-data.js", "public/assets/clear-key.js",
-  "functions/playback-mode.js", "tests/playback-mode.test.mjs",
+  "functions/playback-mode.js", "tests/playback-mode.test.mjs", "tests/clear-key.test.mjs",
   "public/assets/openhongguo.wasm", "public/assets/wasm_exec.js",
   "assets/app.js", "assets/client.css", "assets/openhongguo-runtime.js", "assets/local-data.js", "assets/clear-key.js",
   "scripts/build-direct-client.mjs", "scripts/smoke-openhongguo-wasm.mjs",
@@ -37,6 +37,19 @@ if (!js.includes("PLAYBACK_SETTINGS_STORAGE_KEY") || !js.includes("normalizePlay
 }
 const worker = await readFile("functions/api/v1/[[path]].js", "utf8");
 const playbackMode = await readFile("functions/playback-mode.js", "utf8");
+const clearKey = await readFile("assets/clear-key.js", "utf8");
+const publicClearKey = await readFile("public/assets/clear-key.js", "utf8");
+if (clearKey !== publicClearKey ||
+    !clearKey.includes("buildClearKeyConfiguration") ||
+    !clearKey.includes("videoCapabilities") ||
+    !clearKey.includes("audioCapabilities") ||
+    !clearKey.includes("topLevelBoxes") ||
+    !clearKey.includes("codecMarkersSeen") ||
+    !worker.includes('codec: selected.codec || ""') ||
+    !js.includes('codec:String(info.codec||"")') ||
+    !js.includes("playback.cenc.eme-direct.eme-config")) {
+  throw new Error("Route A must pass the selected codec, declare EME audio/video capabilities, and expose scalar MP4 diagnostics.");
+}
 if (!worker.includes("normalizePlaybackMediaMode") ||
     !worker.includes("buildEmeDirectPlaybackInfo") ||
     !worker.includes("EME_DIRECT_NO_STORE_HEADERS") ||

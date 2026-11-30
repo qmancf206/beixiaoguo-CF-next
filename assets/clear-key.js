@@ -30,14 +30,16 @@ function asciiAt(bytes, offset, length = 4) {
   if (offset < 0 || offset + length > bytes.length) return "";
   return Array.from(bytes.subarray(offset, offset + length), (value) => String.fromCharCode(value)).join("");
 }
-function summarizeIsoBmff(bytes) {
+export function summarizeIsoBmff(bytes) {
   const topLevelBoxTypes = [];
+  const topLevelBoxes = [];
   let offset = 0;
   for (let count = 0; count < 12 && offset + 8 <= bytes.length; count++) {
     const size = readUint32BE(bytes, offset);
     const type = asciiAt(bytes, offset + 4, 4);
     if (type.length !== 4 || !Array.from(type).every((value) => value.charCodeAt(0) >= 32 && value.charCodeAt(0) <= 126)) break;
     topLevelBoxTypes.push(type);
+    topLevelBoxes.push(type + ":" + (size === 1 ? "extended" : size === 0 ? "to-eof" : String(size)));
     if (size === 0 || size === 1 || size < 8 || offset + size > bytes.length) break;
     offset += size;
   }
@@ -52,7 +54,63 @@ function summarizeIsoBmff(bytes) {
     }
     return false;
   });
-  return {sampleBytes:bytes.length,firstBoxType:topLevelBoxTypes[0]||"",majorBrand,topLevelBoxTypes,boxMarkersSeen,isoBmffLikely:topLevelBoxTypes[0]==="ftyp"||topLevelBoxTypes[0]==="styp"};
+  const codecMarkers = ["avc1","avc3","hvc1","hev1","av01","vp09","mp4a","mp4v"];
+  const codecMarkersSeen = codecMarkers.filter((name) => {
+    const needle = Array.from(name, (value) => value.charCodeAt(0));
+    for (let start = 0; start <= bytes.length - needle.length; start++) {
+      let match = true;
+      for (let index = 0; index < needle.length; index++) if (bytes[start + index] !== needle[index]) { match = false; break; }
+      if (match) return true;
+    }
+    return false;
+  });
+  return {
+    sampleBytes: bytes.length,
+    firstBoxType: topLevelBoxTypes[0] || "",
+    majorBrand,
+    topLevelBoxTypes: topLevelBoxTypes.join(","),
+    topLevelBoxes: topLevelBoxes.join(","),
+    boxMarkersSeen: boxMarkersSeen.join(","),
+    codecMarkersSeen: codecMarkersSeen.join(","),
+    isoBmffLikely: topLevelBoxTypes[0] === "ftyp" || topLevelBoxTypes[0] === "styp"
+  };
+}
+
+const VIDEO_CODECS = {
+  h264: ["avc1.42E01E", "avc1.4D401F", "avc1.640028"],
+  avc: ["avc1.42E01E", "avc1.4D401F", "avc1.640028"],
+  h265: ["hvc1.1.6.L93.B0", "hev1.1.6.L93.B0"],
+  hevc: ["hvc1.1.6.L93.B0", "hev1.1.6.L93.B0"],
+  bytevc1: ["hvc1.1.6.L93.B0", "hev1.1.6.L93.B0"],
+  av1: ["av01.0.04M.08"],
+  vp9: ["vp09.00.10.08"]
+};
+const DEFAULT_VIDEO_CODECS = ["avc1.42E01E"];
+const DEFAULT_AUDIO_CODECS = ["mp4a.40.2"];
+export function buildClearKeyConfiguration(stream = {}) {
+  const rawCodec = String(stream && stream.codec || "").trim().toLowerCase();
+  const tokens = rawCodec.replace(/["']/g, "").split(/[,\s;]+/).filter(Boolean);
+  const videoCodecs = [];
+  const audioCodecs = [];
+  for (const token of tokens) {
+    if (/^(avc1|avc3|hvc1|hev1|av01|vp09|mp4v)\./i.test(token)) {
+      videoCodecs.push(token);
+    } else if (/^(mp4a|ac-3|ec-3|ac-4|alac)\./i.test(token)) {
+      audioCodecs.push(token);
+    } else if (VIDEO_CODECS[token]) {
+      videoCodecs.push(...VIDEO_CODECS[token]);
+    } else if (token === "aac") {
+      audioCodecs.push("mp4a.40.2");
+    }
+  }
+  const uniqueVideo = [...new Set(videoCodecs.length ? videoCodecs : DEFAULT_VIDEO_CODECS)];
+  const uniqueAudio = [...new Set(audioCodecs.length ? audioCodecs : DEFAULT_AUDIO_CODECS)];
+  return {
+    initDataTypes: ["cenc"],
+    sessionTypes: ["temporary"],
+    videoCapabilities: uniqueVideo.map((codec) => ({contentType: 'video/mp4; codecs="' + codec + '"'})),
+    audioCapabilities: uniqueAudio.map((codec) => ({contentType: 'audio/mp4; codecs="' + codec + '"'}))
+  };
 }
 async function readBoundedPrefix(response, maxBytes) {
   if (!response.body || typeof response.body.getReader !== "function") return new Uint8Array(0);
@@ -119,7 +177,14 @@ export async function startClearKeyPlayback(video, options) {
     video.crossOrigin = "anonymous";
     video.referrerPolicy = "no-referrer";
     if(typeof navigator==="undefined"||typeof navigator.requestMediaKeySystemAccess!=="function"){stage="check-eme-support";throw new Error("当前浏览器不支持 EME，无法播放受保护的视频。");}
-    const access=await runStage("requestMediaKeySystemAccess",()=>navigator.requestMediaKeySystemAccess("org.w3.clearkey",[{initDataTypes:["cenc"],sessionTypes:["temporary"]}]));
+    const emeConfiguration=buildClearKeyConfiguration(stream);
+    report({
+      type:"eme-config",
+      codec:String(stream.codec||"").slice(0,80),
+      videoCapabilities:emeConfiguration.videoCapabilities.map((item)=>item.contentType).join("|"),
+      audioCapabilities:emeConfiguration.audioCapabilities.map((item)=>item.contentType).join("|")
+    });
+    const access=await runStage("requestMediaKeySystemAccess",()=>navigator.requestMediaKeySystemAccess("org.w3.clearkey",[emeConfiguration]));
     mediaKeys=await runStage("createMediaKeys",()=>access.createMediaKeys());
     await runStage("setMediaKeys",()=>video.setMediaKeys(mediaKeys));
     const encrypted=async(event)=>{

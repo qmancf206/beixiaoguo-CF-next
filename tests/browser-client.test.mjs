@@ -42,7 +42,7 @@ test("direct-media CORS probe checks one-byte Range in CORS mode and cancels the
   const forbidden=await probeDirectMediaCors("https://media.example.test/video.mp4",{fetchImpl:async()=>({status:403,type:"cors",url:"https://edge-cdn.example.test/error.mp4?signature=secret",headers:{get:name=>name==="content-type"?"video/mp4":null},body:{cancel:async()=>{}}})});
   assert.equal(forbidden.corsAccessible,true);assert.equal(forbidden.httpStatus,403);assert.equal(forbidden.httpFailureClass,"upstream-forbidden");assert.equal(forbidden.responseHost,"edge-cdn.example.test");assert.equal(forbidden.rangeHonored,false);assert.equal(JSON.stringify(forbidden).includes("signature"),false);
   assert.match(clearKeySource,/video[.]referrerPolicy = "no-referrer"/);
-  assert.match(clearKeySource,/requestMediaKeySystemAccess/);assert.match(clearKeySource,/createMediaKeys/);assert.match(clearKeySource,/setMediaKeys/);
+  assert.match(clearKeySource,/requestMediaKeySystemAccess/);assert.match(clearKeySource,/buildClearKeyConfiguration/);assert.match(clearKeySource,/videoCapabilities/);assert.match(clearKeySource,/createMediaKeys/);assert.match(clearKeySource,/setMediaKeys/);
   assert.match(mainApp,/playback[.]cenc[.]eme-direct[.]init-stage/);assert.match(mainApp,/playback[.]cenc[.]eme-direct[.]initialization-failed/);
   const failed=await probeDirectMediaCors("https://media.example.test/video.mp4",{fetchImpl:async()=>{throw new TypeError("Failed to fetch");}});
   assert.equal(failed.corsAccessible,false);assert.equal(failed.failureClass,"cors-or-network-failure");
@@ -61,7 +61,7 @@ test("playback settings are persisted per browser and wired to all three prefetc
   assert.match(mainHTML, /id="playback-settings-edge-count"/);
   assert.match(mainHTML, /id="playback-settings-media-warm"/);
   assert.match(mainHTML, /id="playback-settings-browser-count"/);
-  assert.match(mainApp, /const APP_VERSION = "0.1.34";/);
+  assert.match(mainApp, /const APP_VERSION = "0.1.35";/);
 });
 
 test("mixed playback exposes Route A while compatibility and full-direct remain independent", async () => {
@@ -93,7 +93,7 @@ test("CF-compatible main client exposes a one-click switch to full-direct mode",
 
 test("full-direct page uses the browser SDK and exposes its own detailed DEBUG surface", () => {
   assert.match(directHTML, /贝小果 Next · 全直连实验/);
-  assert.match(directHTML, /\/assets\/direct-app\.js\?v=0\.1\.34/);
+  assert.match(directHTML, /\/assets\/direct-app\.js\?v=0\.1\.35/);
   assert.match(directHTML, /id="direct-debug-dialog"/);
   assert.match(directHTML, /id="direct-debug-copy"/);
   assert.match(directHTML, /id="direct-mode-select"/);

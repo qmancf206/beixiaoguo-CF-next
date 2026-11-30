@@ -6,7 +6,7 @@ import { resolveMediaSourceForDiagnostic } from "../../media-source-diagnostic.j
 import { normalizePlaybackPrefetchOptions } from "../../playback-prefetch-options.js";
 import { buildEmeDirectPlaybackInfo, EME_DIRECT_NO_STORE_HEADERS, normalizePlaybackMediaMode } from "../../playback-mode.js";
 
-const VERSION = "0.1.34";
+const VERSION = "0.1.35";
 const MAX_CLIENTS = 128;
 const MAX_PROFILES = 256;
 const clients = new Map();
@@ -588,6 +588,7 @@ function selectStream(result, requestedQuality) {
     .filter((value, index, items) => typeof value === "string" && value.trim() && items.indexOf(value) === index);
   return {
     quality: selected.label,
+    codec: selected.codec || "",
     available_qualities: list.map((entry) => ({ label: entry.label, codec: entry.codec })),
     src: protectedStream ? "" : (mediaSources[0] || ""),
     protected: protectedStream,
