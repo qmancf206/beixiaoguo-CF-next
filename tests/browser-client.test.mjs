@@ -27,7 +27,7 @@ test("playback settings are persisted per browser and wired to all three prefetc
   assert.match(mainApp, /PLAYBACK_SETTINGS_STORAGE_KEY/);
   assert.match(mainApp, /recommendedPlaybackSettings\(\)/);
   assert.match(mainApp, /playbackSettings\.browserPreloadCount/);
-  assert.match(mainApp, /mediaWarmCount:settings\.edgeMediaWarmCount/);
+  assert.match(mainApp, /mediaWarmCount:settings\.mediaMode==="eme-direct"\?0:settings\.edgeMediaWarmCount/);
   assert.match(mainApp, /function savePlaybackSettings\(\)/);
   assert.match(mainApp, /function resetPlaybackSettings\(\)/);
   assert.match(mainHTML, /id="playback-settings-open"/);
