@@ -116,7 +116,8 @@ export async function startClearKeyPlayback(video, options) {
   const runStage=async(name,operation)=>{stage=name;reportStage(name,"started");const value=await operation();reportStage(name,"completed");return value;};
   try{
     if(!video||!stream||!stream.url)throw new TypeError("播放元素或媒体地址缺失。");
-    video.crossOrigin="anonymous";video.referrerPolicy="no-referrer";
+    video.crossOrigin = "anonymous";
+    video.referrerPolicy = "no-referrer";
     if(typeof navigator==="undefined"||typeof navigator.requestMediaKeySystemAccess!=="function"){stage="check-eme-support";throw new Error("当前浏览器不支持 EME，无法播放受保护的视频。");}
     const access=await runStage("requestMediaKeySystemAccess",()=>navigator.requestMediaKeySystemAccess("org.w3.clearkey",[{initDataTypes:["cenc"],sessionTypes:["temporary"]}]));
     mediaKeys=await runStage("createMediaKeys",()=>access.createMediaKeys());
