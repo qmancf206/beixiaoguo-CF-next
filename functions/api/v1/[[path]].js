@@ -859,7 +859,7 @@ export async function onRequest(context) {
         }
         const secret=context.env?.BXG_MEDIA_SECRET;
         if(typeof secret!=="string"||secret.length<32){
-          debugRecord(session,"error","media.secret.missing",{runtime:runtimeName,host:url.hostname,secretBound:typeof secret==="string",secretLengthValid:typeof secret==="string"&&secret.length>=32},requestTrace);
+          debugRecord(session, "error", "media.secret.missing", {runtime:runtimeName,host:url.hostname,secretBound:typeof secret==="string",secretLengthValid:typeof secret==="string"&&secret.length>=32}, requestTrace);
           return sendError(503,"MEDIA_SECRET_REQUIRED",mediaSecretSetupMessage(runtimeName));
         }
         let mediaToken;
