@@ -6,7 +6,8 @@
 - 播放诊断由单一 `eme-direct.ready` 改为阶段化事件：`configured` 只代表 EME/URL 配置完成；`encrypted` 代表收到 initData；`media-opened` 代表收到 loadedmetadata；`media-open-failed` 记录错误码、crossOrigin、canPlayType、initData 与 metadata 状态。
 - code 4 触发一次单字节 Range CORS 探测：`GET Range: bytes=0-0`、`mode=cors`、`credentials=omit`、`no-store`；拿到响应头后立即 abort/cancel，不读取视频正文。只输出媒体 host、HTTP 状态、Content-Type、Range 是否返回 206 和泛化失败类别，不保留签名 URL。
 - 新增无网络单测，验证探测使用 CORS + 单字节 Range、响应后取消、成功/失败诊断不泄露 URL 或 Fetch 错误文本。版本统一到 0.1.32。
-- Run #54（诊断功能提交）和 #55（测试版本同步）正在执行；真实浏览器探测结果尚未产生。生产仓库、正式 Pages/DNS/Worker route 未修改。
+- GitHub Actions [Run #57](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46393712263) 已全部通过：Windows npm test、静态检查、Pages Functions / Workers 构建与两边运行时 smoke。此前 Run #54–#56 的失败都由旧测试断言造成，现已修复。
+- 本轮仍未拿到真实浏览器的 0.1.32 CORS-probe 结果，也未验证新版本测试站的实际播放。CI 成功不能代替 EME/CENC 实机验收。生产仓库与正式路由未修改。
 
 ## 2026-11-30 — v0.1.31：增加 CENC 路线 A（原生 EME 直连媒体）
 

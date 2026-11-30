@@ -22,6 +22,10 @@ openhongguo: transport failure: https://log5-applog-lq.fqnovel.com/service/2/dev
 
 这表明 SDK 卡在真实匿名读取前的设备注册传输阶段，没有到推荐数据解析。旧桥接将底层 Fetch error 包成通用 transport failure。仅凭此字符串不能判断究竟是 CORS/OPTIONS、TLS、DNS 或网络错误，必须读取当前版本全直连 DEBUG 的 transport.error，并在独立 HTTPS 浏览器中验证。
 
+## v0.1.32 自动化验证状态
+
+GitHub Actions [Run #57](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46393712263) 在代码/测试提交 `64feb521ccbbc9c3ba03e41d9f7df6ad835860d5` 上全部通过：Windows npm test、静态检查、Pages Functions / Workers 构建和运行时 smoke。该结果只覆盖自动化验证；用户在 v0.1.31 的真实媒体失败仍需用加载了 v0.1.32 的独立测试站重新验证。
+
 ## 混合模式路线 A 验证流程
 
 1. 在独立 HTTPS 测试站主页打开「⚙ 设置」，将「受保护 CENC 视频模式」切换到「路线 A · 原生 EME，视频正文直连（实验）」。

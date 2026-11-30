@@ -12,6 +12,7 @@ xiaobei206/beixiaoguo-CF-next 是匿名客户端直连分级实验线。它不�
 - 路线 B（本地 Range/WASM CENC）在路线 A 完成真实设备验证后再推进。任何路径失败都保持可见，不自动切换，避免污染实验结论。
 - 主页 DEBUG 里可一键切到全直连；全直连 DEBUG 可切回混合模式。
 - 匿名资料使用本地 IndexedDB，收藏与历史使用本地 localStorage；本站无账号和持久用户数据库。
+- 自动化状态：v0.1.32 代码/测试提交 `64feb521ccbbc9c3ba03e41d9f7df6ad835860d5` 的 [Run #57 全部通过](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46393712263)。真实 CORS probe、目标浏览器媒体打开和独立测试站实际版本仍待验证；不要把 CI 通过当成部署或播放成功。
 
 ## 当前故障背景
 
