@@ -260,12 +260,12 @@ export async function runClearKeyEmeMatrix(options = {}) {
   const nav = options.navigatorImpl || (typeof navigator !== "undefined" ? navigator : null);
   const actualVideo = String(options.videoCodec || "").trim();
   const actualAudio = String(options.audioCodec || "mp4a.40.2").trim();
+  const type = (codec) => ({ contentType: 'video/mp4; codecs="' + codec + '"' });
+  const audio = (codec) => ({ contentType: 'audio/mp4; codecs="' + codec + '"' });
   const fallbackVideos = Array.isArray(options.fallbackVideoCapabilities) && options.fallbackVideoCapabilities.length
     ? options.fallbackVideoCapabilities : [type("hvc1.1.6.L93.B0")];
   const fallbackAudios = Array.isArray(options.fallbackAudioCapabilities) && options.fallbackAudioCapabilities.length
     ? options.fallbackAudioCapabilities : [audio("mp4a.40.2")];
-  const type = (codec) => ({ contentType: 'video/mp4; codecs="' + codec + '"' });
-  const audio = (codec) => ({ contentType: 'audio/mp4; codecs="' + codec + '"' });
   const config = (initDataTypes, videos = [], audios = []) => ({
     initDataTypes, sessionTypes: ["temporary"], ...(videos.length ? { videoCapabilities: videos } : {}),
     ...(audios.length ? { audioCapabilities: audios } : {})
