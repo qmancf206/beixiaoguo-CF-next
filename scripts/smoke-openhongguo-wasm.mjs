@@ -6,9 +6,9 @@ import { webcrypto } from "node:crypto";
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
 async function main() {
-  await import(pathToFileURL(resolve("dist/assets/wasm_exec.js")).href);
+  await import(pathToFileURL(resolve("public/assets/wasm_exec.js")).href);
   if (typeof globalThis.Go !== "function") throw new Error("wasm_exec.js did not expose Go");
-  const bytes = await readFile(resolve("dist/assets/openhongguo.wasm"));
+  const bytes = await readFile(resolve("public/assets/openhongguo.wasm"));
   let readyResolve;
   let readyReject;
   const ready = new Promise((resolve, reject) => { readyResolve = resolve; readyReject = reject; });

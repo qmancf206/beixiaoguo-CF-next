@@ -1,36 +1,33 @@
-# PROTOCOL.md — 匿名浏览器客户端实现与验收协议
+# PROTOCOL.md — Next 连接分级与验收协议
 
-## 1. 产品原则
+## 1. 默认架构
 
-贝小果 Next 是匿名的浏览器客户端：不要求用户登录、不创建本站账号、不维护本站用户数据库。收藏、播放历史与 SDK 匿名设备档案保存在浏览器本地。清除站点数据可以清掉这些状态。不要把主要操作设计成手工粘贴播放 URL 或导出诊断报告。
+Next 同时保留完整 CF 应用和全直连实验。主页默认进入混合模式，避免由于浏览器跨域限制而失去完整功能；主页 DEBUG 提供“全直连试验”，直接打开 /direct.html。全直连页 DEBUG 可以返回混合模式。这是对比实验设计，不是悄悄自动回退。
 
-静态站负责分发 HTML、CSS、JS 和 WASM。浏览器运行 openhongguo Go SDK，读取匿名目录/搜索/详情/分集/播放模型，再直接访问上游媒体源。只有真实证据证明某个具体 API 无法被浏览器读取时，才评估该 API 的最小回退；不能由此推断媒体也必须代理。
+## 2. 两种真实链路
 
-## 2. 匿名协议状态
+### 混合模式（主页）
 
-- sdk.NewClient 初始化本身不发送请求；首次实际读取可能会向上游注册匿名设备。
-- SDK 的设备标识、上游分配的 device_id/install_id 与可能存在的匿名票据存于 IndexedDB，仅供浏览器端后续请求复用，不上传到贝小果自己的后端。
-- 本项目显式关闭 SDK 自动更换设备，避免错误重试时自动更换匿名设备。只有以后增加用户明确触发的重置操作，才可以调用 SDK 的 resetDevice。
-- 浏览器 Fetch 不能手动设置 Cookie 请求头，也不能读取未被暴露的 Set-Cookie。transport 依赖浏览器自有 cookie jar，并将响应体按 Fetch 实际提供的已解压内容交给 SDK。
-- 跨站 Cookie、CORS 的 Access-Control-Allow-Origin/Access-Control-Allow-Credentials、自定义请求头预检都必须在目标 HTTPS 浏览器中验证。纯 JS 不能替代真实浏览器 Network 证据。
+浏览器 → 同站 /api/v1/* → Cloudflare Pages Functions/Worker → openhongguo SDK/上游 API。常规非受保护媒体尽可能由 HTMLVideoElement 直接播放上游 URL；CENC 受保护媒体由 CF 按 Range 从上游读取、逐段解密并返回浏览器。保留原有边缘解析预取、浏览器视频预加载、图片 HEIC 回退、收藏/搜索/榜单/热搜与 DEBUG。
 
-## 3. SDK 与播放
+### 全直连实验（/direct.html）
 
-- 固定依赖 github.com/beilunyang/openhongguo v0.4.1，下一次修改前核对上游版本与匿名协议实现。
-- 当前 WASM bridge 覆盖发现、搜索、搜索提示、短剧详情、分集列表、播放模型和显式设备重置。
-- 播放模型中的 URL 只在内存中传递给播放器；CENC 内容密钥从 SDK 的本地推导结果传到临时 ClearKey EME 会话，不写入收藏/历史、URL、日志或长期存储。
-- 非加密流先交给 HTMLVideoElement。加密流尝试 org.w3.clearkey EME；这条路径不是对所有浏览器/容器均有效的保证。必须使用真实媒体验证 codec、init data、KID、解密、暂停、seek 和连续播放。
-- CENC WASM parser/bridge 目前已有构建 smoke test，但还没有替代 EME 成为所有流的完整解密与渐进播放管线。
+浏览器 Go/WASM SDK 直接请求 log5-applog-lq.fqnovel.com/service/2/device_register/ 等上游端点，再进行发现/搜索/详情/分集/播放模型读取，媒体 URL 交给浏览器播放器。浏览器无法控制自定义 Cookie 请求头，也无法从脚本读取所有 Set-Cookie；CORS/OPTIONS、跨站 Cookie、签名头与媒体 codec/EME 是这条实验链路需验证的真实边界。
 
-## 4. 本地数据
+全直连 DEBUG 的 transport.request / transport.response / transport.error 事件记录方法、host/path、query key 名、请求头名、body 字节数、耗时、浏览器实际暴露的相关响应头、错误名和错误文本。它不会把浏览器不可读的预检状态或响应头编造成已知结果。
 
-- assets/local-data.js 负责浏览器 localStorage 中的收藏和最近观看记录；只保存作品/分集元数据，不保存播放 URL、访问签名或内容密钥。
-- assets/openhongguo-runtime.js 把 SDK 的匿名协议档案存入 IndexedDB。
-- 这些状态不经过本站服务端。普通页面刷新不等于清除浏览器存储；清除站点数据或在应用内清空记录才会删除对应数据。
+## 3. 匿名与本地数据
 
-## 5. 构建与验收
+不创建本站账号/密码或持久用户数据库。全直连 SDK 档案放浏览器 IndexedDB；收藏和播放历史放 localStorage。混合模式的 CF SDK/profile 只在运行实例内存暂存，不写 KV/D1。用户主动加载或搜索才开始真实匿名 SDK 流程；页面初始加载不注册设备，任何失败都不自动重置或轮换匿名档案。
 
-- npm run build：静态白名单构建、openhongguo SDK WASM 构建、CENC WASM 构建。
-- go vet ./...、go test ./...、JS 语法检查、npm test、两套 WASM smoke tests 都必须通过。
-- 自动化通过只证明源代码/构建/协议辅助逻辑；它不代表上游跨域、匿名读取成功、测试站部署或真实视频播放成功。
-- 每个逻辑提交更新 HANDOFF-CN.md 和 DEVELOPMENT-LOG-CN.md。生产仓库、生产 Pages、域名、Worker route 默认禁止改动。
+## 4. 调试和验收纪律
+
+- DEBUG 事件必须能区分：SDK/WASM init，匿名设备注册，API HTTP 状态/浏览器 Fetch，响应 JSON，播放模型，媒体加载、waiting/stalled/error，CENC layout/Range/解密和播放器状态。
+- TypeError: Failed to fetch 只能说明 Fetch 未返回脚本可读的 Response。除非拥有 Network/服务器证据，不得声称一定是 CORS、DNS、TLS 或上游封禁。
+- 不记录完整签名 URL、Cookie 值、签名头、匿名档案和内容密钥。诊断时保留有用的 host/path、query key 名、状态码与错误信息。
+- GitHub CI 只证明其覆盖的编译、静态断言、Mock 和运行时 smoke。真实上游读取、目标浏览器直连、实际媒体解码和独立测试站部署要分别验收。
+- 生产仓库、生产域名、Pages 绑定与 Worker route 未经用户明确授权不得更改。
+
+## 5. 构建
+
+npm test 完成 SDK/JS/WASM 构建与测试。CI 同时构建 Pages Functions 并启动本地 smoke、Workers dry-run 并启动本地 smoke。发布版本时同步 VERSION、package.json、API 版本、前端缓存 query 与所有文档。

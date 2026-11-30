@@ -1,16 +1,20 @@
 # 新对话接手入口：贝小果 Next
 
-新对话接手前，必须以 GitHub 当前状态为准，直接读取源码并继续实现，不要让用户重复介绍项目，也不要只给建议。
-
 ## 项目定位
 
-xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端重构线，不是服务端用户产品。页面、JavaScript 和 Go/WASM 由独立静态站交付；浏览器本地运行 openhongguo 匿名 SDK，读取内容与播放模型，直接访问媒体源。收藏、观看记录和 SDK 匿名设备状态均留在用户浏览器，不创建本站账号或自建用户数据库。
+xiaobei206/beixiaoguo-CF-next 是匿名客户端直连分级实验线。它不是只为浏览器 CORS 写的诊断器，也不能把所有内容传输默认改成 CF 代理。目标是完整保留 CF 版应用能力，并能在一处切换直连程度、收集可靠证据。
 
-生产仓库 xiaobei206/beixiaoguo-CF、现有域名、Pages 和 Worker route 未经用户明确授权绝不修改。
+## 当前架构 v0.1.26
 
-## 当前状态
+- 主页：从维护仓库迁入的完整 CF UI 和 Pages/Workers API，保留全功能以及前端+边缘 DEBUG。
+- 默认混合模式：匿名 API/设备注册由同站 CF 函数执行；普通非受保护媒体由浏览器直连；CENC 保护媒体由 CF Range 解密。
+- 全直连实验：/direct.html，浏览器运行 Go/WASM SDK，直接请求设备注册、匿名读取和播放模型，媒体由浏览器直接请求。全直连页带独立 DEBUG。
+- 主页 DEBUG 里可一键切到全直连；全直连 DEBUG 可切回混合模式。
+- 匿名资料使用本地 IndexedDB，收藏与历史使用本地 localStorage；本站无账号和持久用户数据库。
 
-v0.0.6 已把主页面从旧的手工诊断器转成实际客户端入口，接入上游 openhongguo Go SDK v0.4.1。已有匿名推荐/搜索/详情/分集/播放模型调用桥、本地 IndexedDB 档案、localStorage 收藏历史、直接媒体播放与 EME ClearKey 尝试。自动化通过不能替代真实浏览器上游请求/媒体播放验证。
+## 当前故障背景
+
+用户在 v0.0.6 点“加载推荐”时得到 openhongguo: transport failure: https://log5-applog-lq.fqnovel.com/service/2/device_register/。SDK 错误信息掩盖了底层浏览器 Fetch 错误。v0.1.26 全直连 DEBUG 新增实际 transport 请求/错误事件，以主机路径、方法、状态/响应头、错误名文字和耗时定位真实失败；不能未经证据就把原因定为 CORS。
 
 ## 每轮强制动作
 
@@ -20,14 +24,14 @@ v0.0.6 已把主页面从旧的手工诊断器转成实际客户端入口，接�
 4. 尽量一次完成一组相关实现，补齐单元测试、构建和交接文档；不要每做一小步就要求用户来回测试。
 5. CI、真实浏览器、独立测试站部署、生产部署是不同证据，不能混为一谈。
 
-## v0.0.6 核心文件
+## 核心文件
 
-- cmd/openhongguo-wasm/：浏览器 SDK 的 Go/WASM bridge。
-- assets/openhongguo-runtime.js：Fetch transport、IndexedDB 匿名档案与 WASM 初始化。
-- assets/local-data.js：本地收藏/历史。
-- assets/clear-key.js：原生视频与临时 ClearKey 路径。
-- assets/cenc-runtime.js、cmd/cenc-wasm/：既有 CENC WASM 原型。
+- public/index.html、public/assets/app.js、public/assets/app.css：迁入的完整 CF 版应用。
+- functions/api/v1/[[path]].js、functions/media-session.js、functions/cenc-runtime.js：匿名 API、DEBUG、媒体会话与 CENC 边缘处理。
+- assets/app.js、assets/openhongguo-runtime.js：全直连试验页的源码。
+- cmd/openhongguo-wasm/ 与 scripts/build-openhongguo.mjs：用当前 SDK 源码构建浏览器桥接 WASM 与 CF/Worker SDK。
+- scripts/check-static.mjs、scripts/smoke-pages-runtime.mjs、scripts/smoke-worker-runtime.mjs、tests/browser-client.test.mjs：构建、运行时与直连诊断回归。
 
-## 下一步
+## 下一步第一动作
 
-查看最新 CI 和当前浏览器实际表现。优先把真实匿名 API 请求的 CORS、浏览器 Cookie、播放模型、媒体编码与 CENC 解密问题分层验证；针对真实证据修复整个链路。若出现 API 跨域失败，不可凭一次 Fetch TypeError 就认定所有 API 或媒体都必须经 Worker。不要再次将手工粘贴媒体 URL 的诊断页作为产品主流程。
+确认本轮完整 CI，然后只在独立 HTTPS 测试站实测混合模式与全直连模式，比较真实注册/API/媒体阶段与 DEBUG 包；不要把用户流量切换到生产版本。

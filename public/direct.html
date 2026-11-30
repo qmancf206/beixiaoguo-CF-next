@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111116">
+  <meta name="description" content="贝小果 Next 全直连实验：浏览器本地 SDK、匿名 API 与媒体 CDN 直接访问。">
+  <title>贝小果 Next · 全直连实验</title>
+  <link rel="stylesheet" href="/assets/direct-client.css?v=0.1.26">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <a href="/direct.html" class="brand" aria-label="贝小果全直连实验首页">
+        <span class="brand-mark">果</span><span><strong>贝小果 Next</strong><small>全直连实验 · 浏览器本地 SDK</small></span>
+      </a>
+      <div class="direct-header-actions">
+        <button id="direct-debug-button" class="secondary-button" type="button">DEBUG <span id="direct-debug-count">0</span></button>
+        <a class="direct-back-link" href="/">切换混合模式</a>
+      </div>
+    </header>
+
+    <section class="welcome-band">
+      <div><p class="eyebrow">FULL DIRECT CONNECT</p><h1>浏览器直连上游。</h1><p>页面、SDK、匿名设备档案都在浏览器运行，API 和媒体请求不经过贝小果 CF API 代理。</p></div>
+      <div class="welcome-fruit" aria-hidden="true">直</div>
+    </section>
+
+    <div id="app-status" class="app-status" role="status" aria-live="polite">全直连试验模式。点击加载推荐后，浏览器会尝试执行真实匿名 SDK 请求。</div>
+    <nav class="main-nav" aria-label="主导航">
+      <button type="button" data-view="discover" class="active">推荐</button>
+      <button type="button" data-view="search">搜索</button>
+      <button type="button" data-view="library">本地书架 <span id="favorite-count" class="nav-count">0</span></button>
+    </nav>
+
+    <main>
+      <section id="discover-view" class="view-panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">DIRECT DISCOVER</p><h2>为你推荐</h2><p class="section-description">直接从浏览器调用匿名发现接口；注册或请求失败时，DEBUG 会记录目标主机、方法、浏览器错误与已暴露响应头。</p></div>
+          <button id="load-discover" class="primary-button" type="button">加载推荐 ↗</button>
+        </div>
+        <div id="catalog-results" class="results-area"><div class="empty-state"><span class="empty-icon">✦</span><h3>开始全直连验证</h3><p>点击“加载推荐”开始真实的匿名 SDK 请求。</p></div></div>
+      </section>
+
+      <section id="search-view" class="view-panel" hidden>
+        <div class="section-heading"><div><p class="eyebrow">DIRECT SEARCH</p><h2>搜索短剧</h2><p class="section-description">搜索 API 也由浏览器直接访问上游。</p></div></div>
+        <form id="search-form" class="search-form"><label for="search-input" class="sr-only">短剧关键词</label><input id="search-input" name="q" type="search" placeholder="输入短剧名称或关键词" autocomplete="off" required><button class="primary-button" type="submit">搜索</button></form>
+        <div id="search-results" class="results-area"><div class="empty-state">输入关键词开始搜索。</div></div>
+      </section>
+
+      <section id="library-view" class="view-panel" hidden>
+        <div class="section-heading"><div><p class="eyebrow">LOCAL ONLY</p><h2>本地书架</h2><p class="section-description">收藏与观看历史只存在当前浏览器。</p></div></div>
+        <div id="shelf-view" class="results-area"></div>
+      </section>
+
+      <section id="detail-view" class="detail-panel" hidden></section>
+      <section id="player-panel" class="player-panel" hidden></section>
+    </main>
+    <footer class="app-footer"><span>贝小果 Next <strong>0.1.26</strong></span><span>全直连模式 · 无本站账号 · 本地收藏与历史</span></footer>
+  </div>
+
+  <dialog id="direct-debug-dialog" class="direct-debug-dialog">
+    <div class="direct-debug-inner">
+      <div class="direct-debug-head">
+        <div><p class="eyebrow">BROWSER TRANSPORT TRACE</p><h2>全直连 DEBUG</h2><p class="section-description">包含 SDK 阶段、真实请求主机/路径、方法、查询参数名称、请求头名称、响应状态、CORS 响应头、耗时、浏览器错误、媒体状态与能力信息。</p></div>
+        <button id="direct-debug-close" class="icon-action" type="button">关闭</button>
+      </div>
+      <div id="direct-debug-summary" class="direct-debug-summary"></div>
+      <div class="direct-mode-picker">
+        <label for="direct-mode-select">连接等级</label>
+        <select id="direct-mode-select">
+          <option value="full-direct" selected>全直连：浏览器请求匿名 API + 媒体 CDN</option>
+          <option value="edge-hybrid">混合模式：切回 CF API + 普通媒体直连 + CENC 边缘解密</option>
+        </select>
+        <button id="direct-mode-apply" class="secondary-button" type="button">应用连接等级</button>
+      </div>
+      <div class="direct-debug-actions">
+        <button id="direct-debug-refresh" class="secondary-button" type="button">刷新事件</button>
+        <button id="direct-debug-copy" class="primary-button" type="button">复制完整诊断包</button>
+        <button id="direct-debug-clear" class="secondary-button" type="button">清空本会话 DEBUG</button>
+      </div>
+      <pre id="direct-debug-output" class="direct-debug-output">等待请求事件…</pre>
+    </div>
+  </dialog>
+  <script type="module" src="/assets/direct-app.js?v=0.1.26"></script>
+</body>
+</html>

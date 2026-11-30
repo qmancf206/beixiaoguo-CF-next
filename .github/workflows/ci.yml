@@ -4,32 +4,52 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  build-and-smoke:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: 1.27.4
-      - run: go vet ./...
-      - run: go test ./...
-      - run: npm run build
-      - run: node --check scripts/build-static.mjs
-      - run: node --check scripts/build-openhongguo-wasm.mjs
-      - run: node --check scripts/build-cenc-wasm.mjs
-      - run: node --check assets/app.js
-      - run: node --check assets/local-data.js
-      - run: node --check assets/openhongguo-runtime.js
-      - run: node --check assets/clear-key.js
-      - run: node scripts/smoke-openhongguo-wasm.mjs
-      - run: node scripts/smoke-cenc-wasm.mjs
-      - run: npm test
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Static checks and SDK smoke test
+        run: npm test
+      - name: Build Cloudflare Pages Function bundle
+        run: npx --yes wrangler@latest pages functions build --outdir .wrangler/functions-build
+      - name: Pages Functions runtime smoke test (including WASM)
+        run: node scripts/smoke-pages-runtime.mjs
+      - name: Build Cloudflare Workers bundle
+        run: npx --yes wrangler@latest deploy --dry-run --config wrangler.worker.jsonc
+      - name: Workers runtime smoke test (including WASM)
+        run: node scripts/smoke-worker-runtime.mjs
+
+  windows-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: 1.27.4
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Windows npm test
+        run: npm test

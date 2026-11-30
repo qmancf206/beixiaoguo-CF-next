@@ -11,7 +11,7 @@ import (
 	"syscall/js"
 	"time"
 
-	"example.com/beixiaoguo-cf-next/internal/cenc"
+	"example.com/beixiaoguo-cf/edge-cenc/cenc"
 )
 
 type layoutEntry struct { layout *cenc.Layout; expiresAt int64; lastUsed int64 }

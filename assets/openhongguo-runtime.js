@@ -30,27 +30,55 @@ function openProfileDB(indexedDBImpl = globalThis.indexedDB) {
 
 export function createIndexedDBProfileStore(options = {}) {
   const indexedDBImpl = options.indexedDBImpl || globalThis.indexedDB;
+  const onEvent = typeof options.onEvent === "function" ? options.onEvent : () => {};
+  const emit = (level, event, detail = {}) => {
+    try { onEvent({ level, event, detail }); } catch {}
+  };
   let dbPromise;
   const db = () => dbPromise || (dbPromise = openProfileDB(indexedDBImpl));
   return {
     load: async () => {
+      const startedAt = Date.now();
       const handle = await db();
       return new Promise((resolve, reject) => {
         const tx = handle.transaction(PROFILE_STORE, "readonly");
         const req = tx.objectStore(PROFILE_STORE).get(PROFILE_KEY);
-        req.onsuccess = () => resolve(req.result ? req.result.value : null);
-        req.onerror = () => reject(req.error || new Error("读取本地匿名状态失败。"));
+        req.onsuccess = () => {
+          const value = req.result ? req.result.value : null;
+          emit("info", "profile.load", { found: !!value, durationMs: Date.now() - startedAt });
+          resolve(value);
+        };
+        req.onerror = () => {
+          emit("error", "profile.load.failed", { message: String(req.error || "IndexedDB read failed") });
+          reject(req.error || new Error("读取本地匿名状态失败。"));
+        };
       });
     },
     save: async (rawProfile) => {
       const handle = await db();
       const value = normalizeBrowserProfile(rawProfile);
+      const parsed = JSON.parse(value);
+      const startedAt = Date.now();
       return new Promise((resolve, reject) => {
         const tx = handle.transaction(PROFILE_STORE, "readwrite");
         tx.objectStore(PROFILE_STORE).put({ key: PROFILE_KEY, value });
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error || new Error("保存本地匿名状态失败。"));
-        tx.onabort = () => reject(tx.error || new Error("保存本地匿名状态失败。"));
+        tx.oncomplete = () => {
+          emit("info", "profile.save", {
+            durationMs: Date.now() - startedAt,
+            hasDeviceId: !!parsed.device_id_str,
+            hasInstallId: !!parsed.install_id_str,
+            hasTicket: !!parsed.ttreq
+          });
+          resolve();
+        };
+        tx.onerror = () => {
+          emit("error", "profile.save.failed", { message: String(tx.error || "IndexedDB write failed") });
+          reject(tx.error || new Error("保存本地匿名状态失败。"));
+        };
+        tx.onabort = () => {
+          emit("error", "profile.save.aborted", { message: String(tx.error || "IndexedDB write aborted") });
+          reject(tx.error || new Error("保存本地匿名状态失败。"));
+        };
       });
     },
     reset: async () => {
@@ -58,7 +86,10 @@ export function createIndexedDBProfileStore(options = {}) {
       return new Promise((resolve, reject) => {
         const tx = handle.transaction(PROFILE_STORE, "readwrite");
         tx.objectStore(PROFILE_STORE).delete(PROFILE_KEY);
-        tx.oncomplete = () => resolve();
+        tx.oncomplete = () => {
+          emit("warn", "profile.reset", {});
+          resolve();
+        };
         tx.onerror = () => reject(tx.error || new Error("清除本地匿名状态失败。"));
         tx.onabort = () => reject(tx.error || new Error("清除本地匿名状态失败。"));
       });
@@ -78,7 +109,7 @@ async function readResponseLimited(response, maxBytes) {
       total += part.value.byteLength;
       if (total > maxBytes) {
         await reader.cancel("API response size limit exceeded").catch(() => {});
-        throw new Error("上游接口返回超过 16 MiB，已中止读取。");
+        throw new Error("上游接口返回超过 " + maxBytes + " 字节，已中止读取。");
       }
       chunks.push(part.value);
     }
@@ -98,8 +129,27 @@ export function createBrowserTransport(fetchImpl = globalThis.fetch, options = {
   const timeoutMs = options.timeoutMs || 30000;
   const maxBytes = options.maxResponseBytes || MAX_RESPONSE_BYTES;
   if (typeof fetchImpl !== "function") throw new TypeError("Fetch is unavailable");
+  const onEvent = typeof options.onEvent === "function" ? options.onEvent : () => {};
+  const emit = (level, event, detail) => {
+    try { onEvent({ level, event, detail: detail || {} }); } catch {}
+  };
   return async function transport(request) {
     const controller = new AbortController();
+    const startedAt = Date.now();
+    let target = "invalid-url";
+    let queryKeys = [];
+    try {
+      const parsed = new URL(String(request.url || ""));
+      target = parsed.origin + parsed.pathname;
+      queryKeys = Array.from(new Set(Array.from(parsed.searchParams.keys())));
+    } catch {}
+    const requestedHeaders = Object.keys(request.headers || {});
+    emit("debug", "transport.request", {
+      method: String(request.method || "GET").toUpperCase(),
+      target, queryKeys, headerNames: requestedHeaders,
+      bodyBytes: request.body && Number(request.body.byteLength || request.body.length) || 0,
+      credentials: "include", cache: "no-store"
+    });
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const headers = {};
@@ -120,16 +170,35 @@ export function createBrowserTransport(fetchImpl = globalThis.fetch, options = {
       };
       if (method !== "GET" && method !== "HEAD") init.body = request.body || new Uint8Array(0);
       const response = await fetchImpl(request.url, init);
-      const body = await readResponseLimited(response, maxBytes);
       const responseHeaders = {};
       response.headers.forEach((value, name) => { responseHeaders[name.toLowerCase()] = value; });
+      emit(response.ok ? "info" : "warn", "transport.response", {
+        method, target, status: response.status, ok: response.ok,
+        durationMs: Date.now() - startedAt,
+        responseHeaders: Object.fromEntries([
+          "content-type", "content-length", "content-range", "accept-ranges",
+          "access-control-allow-origin", "access-control-allow-credentials",
+          "access-control-allow-methods", "access-control-allow-headers", "vary",
+          "server", "cf-ray", "x-cache", "retry-after"
+        ].filter((name) => responseHeaders[name] != null).map((name) => [name, responseHeaders[name]]))
+      });
+      const body = await readResponseLimited(response, maxBytes);
       // Browser Fetch exposes the decompressed body; do not let Go try to gunzip it again.
       delete responseHeaders["content-encoding"];
       delete responseHeaders["content-length"];
       return { status: response.status, headers: responseHeaders, cookies: {}, body };
     } catch (error) {
-      if (error && error.name === "AbortError") throw new Error("上游请求超时（30 秒）。");
-      if (error instanceof TypeError) throw new Error("浏览器未能读取上游响应；请检查网络、TLS 或接口跨域许可。");
+      const errorName = String(error && error.name || "Error");
+      const errorMessage = String(error && error.message || error || "Unknown transport error");
+      emit("error", "transport.error", {
+        method: String(request.method || "GET").toUpperCase(), target, queryKeys,
+        durationMs: Date.now() - startedAt, errorName, errorMessage,
+        hint: errorName === "TypeError"
+          ? "Fetch 未返回可读 Response；常见于 CORS/OPTIONS 预检、TLS、DNS 或网络失败，单凭此错误不能判定是哪一种。"
+          : errorName === "AbortError" ? "请求超出浏览器传输超时。" : ""
+      });
+      if (error && error.name === "AbortError") throw new Error("上游请求超时（30 秒）；请在 DEBUG 查看 transport.error 事件。");
+      if (error instanceof TypeError) throw new Error("浏览器 Fetch 未能读取上游响应（" + error.message + "）；请在 DEBUG 查看请求阶段、目标主机和浏览器错误。");
       throw error;
     } finally {
       clearTimeout(timer);
@@ -185,8 +254,11 @@ async function ensureWasmRuntime() {
 export async function createOpenHongguoClient(options = {}) {
   const wasm = await ensureWasmRuntime();
   const bridge = wasm.newClient({
-    transport: createBrowserTransport(options.fetchImpl || globalThis.fetch, options.transportOptions),
-    profile: createIndexedDBProfileStore({ indexedDBImpl: options.indexedDBImpl }),
+    transport: createBrowserTransport(options.fetchImpl || globalThis.fetch, {
+      ...(options.transportOptions || {}),
+      onEvent: options.onEvent
+    }),
+    profile: createIndexedDBProfileStore({ indexedDBImpl: options.indexedDBImpl, onEvent: options.onEvent }),
     options: JSON.stringify({
       apiOrigin: options.apiOrigin || "",
       registerOrigin: options.registerOrigin || "",

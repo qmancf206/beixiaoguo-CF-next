@@ -6,3 +6,7 @@ dist/
 !.env.example
 .dev.vars
 .dev.vars.*
+/public/assets/openhongguo.wasm
+/public/assets/wasm_exec.js
+/public/assets/vendor/heic-to.js
+/public/assets/vendor/heic-to-LICENSE.txt

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#111116">
+  <meta name="description" content="贝小果 Lite：部署于 Cloudflare 的匿名短剧浏览客户端">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="贝小果 Lite">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/icon-192.png">
+  <title>贝小果 Lite · 短剧时间</title>
+  <link rel="stylesheet" href="/assets/app.css?v=0.1.26">
+  <script defer src="/assets/app.js?v=0.1.26"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="贝小果首页">
+        <span class="brand-mark"><i></i><i></i><i></i></span>
+        <span class="brand-name">贝小果</span>
+      </a>
+      <form id="search-form" class="search-box" role="search">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input id="search-input" type="search" autocomplete="off" placeholder="搜一部想看的短剧…" aria-label="搜索短剧">
+        <button type="submit" aria-label="搜索">搜索</button>
+      </form>
+      <div class="topbar-actions">
+        <span class="lan-pill"><span></span> Cloudflare 边缘版</span>
+        <button id="install-app-button" class="install-button" type="button" aria-label="添加贝小果到桌面">⇧ 添加到桌面</button>
+        <button id="debug-log-button" class="debug-button" type="button" aria-label="打开 DEBUG 运行日志">☷ DEBUG <span id="debug-log-count">0</span></button>
+      </div>
+    </header>
+
+    <nav class="main-nav" aria-label="主导航">
+      <button class="nav-item active" data-view="discover">发现</button>
+      <button class="nav-item" data-view="rank">排行榜</button>
+      <button class="nav-item" data-view="new">新剧上线</button>
+      <button class="nav-item" data-view="hot">热搜</button>
+      <button class="nav-item" data-view="mine">我的收藏</button>
+    </nav>
+
+    <main>
+      <section id="welcome" class="welcome">
+        <div class="welcome-copy">
+          <div class="eyebrow"><span class="eyebrow-dot"></span> YOUR SHORT-DRAMA LIBRARY</div>
+          <h1>好故事，<em>接着看。</em></h1>
+          <p>在浏览器打开贝小果，手机、平板和电脑都能自在浏览。</p>
+        </div>
+        <div class="welcome-art" aria-hidden="true">
+          <div class="art-orbit orbit-one"></div>
+          <div class="art-orbit orbit-two"></div>
+          <div class="art-berry">贝</div>
+          <div class="art-spark spark-one">✦</div>
+          <div class="art-spark spark-two">✧</div>
+        </div>
+      </section>
+
+      <section class="section-heading">
+        <div>
+          <div class="section-kicker" id="section-kicker">为你精选</div>
+          <h2 id="section-title">发现好剧</h2>
+          <p id="section-subtitle">从这里开始，找到下一部喜欢的故事。</p>
+        </div>
+        <button id="refresh-button" class="subtle-button" type="button">↻ <span>刷新</span></button>
+      </section>
+
+      <div id="filter-tags" class="filter-tags" aria-label="频道和筛选标签" hidden></div>
+      <div id="status" class="status" role="status" aria-live="polite">正在连接片库…</div>
+      <section id="hero" class="feature-card" hidden></section>
+      <section id="series-grid" class="series-grid" aria-label="短剧列表"></section>
+      <div class="load-more-wrap">
+        <span id="pagination-tag" class="pagination-tag" hidden></span>
+        <button id="load-more" class="load-more" type="button" hidden>加载更多</button>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span>贝小果 <b>0.1.26</b></span>
+      <span>通过 Cloudflare 边缘网络提供服务 · 收藏与会话标识保存在当前浏览器</span>
+    </footer>
+  </div>
+
+  <dialog id="detail-dialog" class="detail-dialog">
+    <button id="dialog-close" class="dialog-close" type="button" aria-label="关闭">×</button>
+    <div id="detail-content" class="detail-content"></div>
+  </dialog>
+
+  <dialog id="install-dialog" class="detail-dialog install-dialog">
+    <button id="install-dialog-close" class="dialog-close" type="button" aria-label="关闭">×</button>
+    <div id="install-dialog-content" class="detail-content install-dialog-content"></div>
+  </dialog>
+
+  <dialog id="cast-dialog" class="detail-dialog cast-dialog">
+    <button id="cast-dialog-close" class="dialog-close" type="button" aria-label="关闭">×</button>
+    <div class="detail-content">
+      <h2>投屏到 hongguoTV</h2>
+      <p class="detail-meta">选择同一局域网内正在运行的电视</p>
+      <div id="cast-dialog-content" class="cast-dialog-content"></div>
+    </div>
+  </dialog>
+
+  <dialog id="debug-dialog" class="detail-dialog debug-dialog">
+    <button id="debug-dialog-close" class="dialog-close" type="button" aria-label="关闭">×</button>
+    <div class="detail-content">
+      <div class="debug-heading">
+        <div>
+          <div class="section-kicker">EDGE DIAGNOSTICS</div>
+          <h2>DEBUG 运行日志</h2>
+          <p class="detail-meta">记录当前浏览器会话的 API、上游请求、Go/WASM 和图片加载情况。</p>
+        </div>
+        <span id="debug-runtime-badge" class="debug-runtime-badge">正在读取运行状态</span>
+      </div>
+      <div id="debug-summary" class="debug-summary"></div>
+      <div class="debug-connection-picker">
+        <label for="debug-connection-mode">连接等级</label>
+        <select id="debug-connection-mode">
+          <option value="edge-hybrid" selected>混合模式：API 由 CF 访问，普通媒体直连，CENC 由边缘解密</option>
+          <option value="full-direct">全直连试验：浏览器直接请求匿名 API、设备注册和媒体 CDN</option>
+        </select>
+        <button id="debug-connection-mode-apply" class="settings-secondary" type="button">切换连接等级</button>
+        <p>混合模式用于验证完整功能基线；全直连模式会尝试从浏览器直接访问上游。若遇到 CORS/OPTIONS 或设备注册失败，打开全直连页的 DEBUG 查看失败的真实请求阶段。</p>
+      </div>
+      <div class="debug-actions">
+        <button id="debug-refresh" class="settings-secondary" type="button">↻ 刷新日志</button>
+        <button id="debug-copy" class="settings-primary" type="button">复制完整诊断包</button>
+        <button id="debug-copy-upstream" class="settings-secondary" type="button">复制当前集上游测试地址</button>
+        <button id="debug-clear" class="settings-secondary" type="button">清空本会话日志</button>
+      </div>
+      <p class="debug-privacy">诊断日志不会展示请求参数、Cookie、签名 URL 或内容密钥。只有点击“复制当前集上游测试地址”时才会单独取得并复制上游临时地址；该地址可能带有短时签名，请勿分享或写入日志。</p>
+      <pre id="debug-output" class="debug-output" aria-live="polite">等待日志…</pre>
+    </div>
+  </dialog>
+  <button id="pip-hold-speed" class="pip-hold-speed hold-speed-button" type="button" aria-label="按住临时 2 倍速，松开恢复已设置倍速" hidden>按住 2×</button>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

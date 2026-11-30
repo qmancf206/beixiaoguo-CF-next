@@ -12,6 +12,112 @@ let apiPromise;
 let activeSeries = null;
 let activeStreamCleanup = null;
 let currentView = "discover";
+const DIRECT_DEBUG_KEY = "bxg-next-direct-debug-v1";
+const DIRECT_DEBUG_LIMIT = 300;
+let directDebugEvents = [];
+try {
+  const saved = JSON.parse(sessionStorage.getItem(DIRECT_DEBUG_KEY) || "[]");
+  if (Array.isArray(saved)) directDebugEvents = saved.slice(-DIRECT_DEBUG_LIMIT);
+} catch {}
+
+function debugWrite(level, event, detail = {}) {
+  const entry = { time: new Date().toISOString(), level, event, detail };
+  directDebugEvents.push(entry);
+  if (directDebugEvents.length > DIRECT_DEBUG_LIMIT) directDebugEvents.splice(0, directDebugEvents.length - DIRECT_DEBUG_LIMIT);
+  try { sessionStorage.setItem(DIRECT_DEBUG_KEY, JSON.stringify(directDebugEvents)); } catch {}
+  const count = $("#direct-debug-count");
+  if (count) count.textContent = String(directDebugEvents.length);
+  const dialog = $("#direct-debug-dialog");
+  if (dialog && dialog.open) renderDirectDebug();
+}
+
+function mediaDiagnostics(video) {
+  let mediaTarget = "";
+  try {
+    const url = new URL(video.currentSrc || video.src || "", location.href);
+    mediaTarget = url.origin + url.pathname;
+  } catch {}
+  return {
+    mediaTarget, networkState: video.networkState, readyState: video.readyState,
+    paused: video.paused, ended: video.ended, currentTime: Number.isFinite(video.currentTime) ? Math.round(video.currentTime * 100) / 100 : null,
+    duration: Number.isFinite(video.duration) ? Math.round(video.duration * 100) / 100 : null,
+    videoWidth: video.videoWidth, videoHeight: video.videoHeight,
+    errorCode: video.error ? video.error.code : 0,
+    errorMessage: video.error ? String(video.error.message || "") : ""
+  };
+}
+
+function directCapabilities() {
+  const video = document.createElement("video");
+  return {
+    secureContext: !!globalThis.isSecureContext,
+    online: navigator.onLine,
+    wasm: typeof WebAssembly === "object",
+    indexedDB: typeof indexedDB !== "undefined",
+    fetch: typeof fetch === "function",
+    mediaSource: typeof MediaSource !== "undefined",
+    eme: typeof navigator.requestMediaKeySystemAccess === "function",
+    h264: video.canPlayType('video/mp4; codecs="avc1.42E01E"'),
+    hevc: video.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"'),
+    userAgent: navigator.userAgent,
+    language: navigator.language,
+    platform: navigator.platform || "",
+    viewport: window.innerWidth + "x" + window.innerHeight
+  };
+}
+
+function renderDirectDebug() {
+  const output = $("#direct-debug-output");
+  const count = $("#direct-debug-count");
+  if (count) count.textContent = String(directDebugEvents.length);
+  const summary = $("#direct-debug-summary");
+  if (summary) summary.textContent =
+    "全直连试验 · " + directDebugEvents.length + " 条事件 · " +
+    (navigator.onLine ? "网络在线" : "浏览器离线") + " · " +
+    (globalThis.isSecureContext ? "安全上下文" : "非安全上下文") +
+    " · IndexedDB " + (typeof indexedDB !== "undefined" ? "可用" : "不可用") +
+    " · EME " + (typeof navigator.requestMediaKeySystemAccess === "function" ? "可用" : "不可用");
+  if (output) {
+    output.textContent = directDebugEvents.map((item) =>
+      item.time + " [" + String(item.level || "debug").toUpperCase() + "] " +
+      item.event + " " + JSON.stringify(item.detail || {})
+    ).join("\n") || "还没有事件。打开推荐、搜索或选择分集后，真实浏览器传输事件会显示在这里。";
+    output.scrollTop = output.scrollHeight;
+  }
+}
+
+function directDebugBundle() {
+  return {
+    app: "贝小果 Next",
+    version: "0.1.26",
+    connectionMode: "full-direct",
+    capturedAt: new Date().toISOString(),
+    page: { origin: location.origin, path: location.pathname },
+    capabilities: directCapabilities(),
+    eventCount: directDebugEvents.length,
+    events: directDebugEvents
+  };
+}
+
+async function copyDirectDebugBundle() {
+  const text = JSON.stringify(directDebugBundle(), null, 2);
+  try {
+    await navigator.clipboard.writeText(text);
+    showStatus("全直连 DEBUG 诊断包已复制到剪贴板。", "success");
+  } catch {
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    document.body.appendChild(field);
+    field.select();
+    try {
+      if (document.execCommand("copy")) showStatus("全直连 DEBUG 诊断包已复制到剪贴板。", "success");
+      else showStatus("复制失败；请打开 DEBUG 并手动复制日志。", "error");
+    } catch { showStatus("复制失败；请打开 DEBUG 并手动复制日志。", "error"); }
+    field.remove();
+  }
+}
 
 function escapeHtml(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, (ch) => ({
@@ -36,14 +142,19 @@ function showStatus(message, type = "info") {
 async function getSDK() {
   if (!apiPromise) {
     showStatus("正在初始化浏览器本地 SDK…");
-    apiPromise = createOpenHongguoClient();
+    debugWrite("info", "sdk.runtime.initialize", { version: "0.1.26", connectionMode: "full-direct" });
+    apiPromise = createOpenHongguoClient({
+      onEvent: (event) => debugWrite(event.level || "debug", event.event || "transport.event", event.detail || {})
+    });
   }
   try {
     const api = await apiPromise;
-    showStatus("客户端已就绪；读取内容时才会访问匿名上游。", "success");
+    debugWrite("info", "sdk.runtime.ready", { capabilities: directCapabilities() });
+    showStatus("全直连 SDK 已就绪；下方内容请求会由当前浏览器直接访问上游。", "success");
     return api;
   } catch (error) {
     apiPromise = null;
+    debugWrite("error", "sdk.runtime.failed", { message: error.message || String(error), stack: String(error.stack || "").split("\n").slice(0, 6).join(" | ") });
     showStatus(error.message || "SDK 初始化失败。", "error");
     throw error;
   }
@@ -52,9 +163,22 @@ async function getSDK() {
 async function callSDK(method, args) {
   const api = await getSDK();
   showStatus("正在读取内容…");
+  const startedAt = Date.now();
+  debugWrite("info", "sdk.call.start", { method, argumentCount: (args || []).length });
   try {
-    return await api.call(method, args || []);
+    const result = await api.call(method, args || []);
+    debugWrite("info", "sdk.call.success", {
+      method, durationMs: Date.now() - startedAt,
+      resultType: Array.isArray(result) ? "array" : typeof result,
+      itemCount: result && Array.isArray(result.items) ? result.items.length : undefined
+    });
+    return result;
   } catch (error) {
+    debugWrite("error", "sdk.call.failed", {
+      method, durationMs: Date.now() - startedAt,
+      message: error.message || String(error),
+      stack: String(error.stack || "").split("\n").slice(0, 6).join(" | ")
+    });
     showStatus(error.message || "读取失败。", "error");
     throw error;
   }
@@ -217,7 +341,20 @@ async function playEpisode(episodeId) {
       '<div class="stream-meta">' + escapeHtml(stream.definition || stream.quality || "默认画质") + ' · ' +
       escapeHtml(stream.codec || "视频") + (playback.protected ? " · CENC 加密" : "") + '</div>';
     const video = $("#video-element");
+    for (const eventName of ["loadstart", "loadedmetadata", "loadeddata", "canplay", "playing", "waiting", "stalled", "suspend", "emptied", "ended", "error"]) {
+      video.addEventListener(eventName, () => {
+        const level = ["waiting", "stalled", "error"].includes(eventName) ? "warn" : "info";
+        debugWrite(level, "player.media." + eventName, mediaDiagnostics(video));
+      });
+    }
+    video.addEventListener("encrypted", (event) => {
+      debugWrite("info", "player.media.encrypted", {
+        initDataType: event.initDataType || "", initDataBytes: event.initData ? event.initData.byteLength : 0,
+        ...mediaDiagnostics(video)
+      });
+    });
     video.addEventListener("bxg-playback-error", (event) => {
+      debugWrite("error", "player.media.protected-error", { message: String(event.detail || "unknown"), ...mediaDiagnostics(video) });
       const message = $("#player-message");
       if (message) message.textContent = "受保护视频初始化失败：" + String(event.detail || "未知错误");
     });
@@ -257,6 +394,45 @@ function renderShelf() {
   const clear = $("#clear-history");
   if (clear) clear.addEventListener("click", () => { clearHistory(); renderShelf(); });
 }
+
+$("#direct-debug-button").addEventListener("click", () => {
+  const dialog = $("#direct-debug-dialog");
+  renderDirectDebug();
+  if (!dialog.open) dialog.showModal();
+});
+$("#direct-debug-close").addEventListener("click", () => $("#direct-debug-dialog").close());
+$("#direct-debug-refresh").addEventListener("click", renderDirectDebug);
+$("#direct-debug-copy").addEventListener("click", () => { void copyDirectDebugBundle(); });
+$("#direct-debug-clear").addEventListener("click", () => {
+  directDebugEvents = [];
+  try { sessionStorage.removeItem(DIRECT_DEBUG_KEY); } catch {}
+  debugWrite("info", "debug.cleared", { note: "已清空当前标签页的浏览器直连事件。" });
+});
+$("#direct-mode-select").value = "full-direct";
+$("#direct-mode-apply").addEventListener("click", () => {
+  if ($("#direct-mode-select").value === "edge-hybrid") {
+    debugWrite("info", "connection.mode.switch", { from: "full-direct", to: "edge-hybrid" });
+    location.href = "/";
+  } else {
+    debugWrite("info", "connection.mode.refresh", { mode: "full-direct" });
+    location.reload();
+  }
+});
+window.addEventListener("error", (event) => {
+  debugWrite("error", "window.error", {
+    message: event.message || "Unknown script error",
+    source: event.filename ? new URL(event.filename, location.href).pathname : "",
+    line: event.lineno || 0,
+    column: event.colno || 0
+  });
+});
+window.addEventListener("unhandledrejection", (event) => {
+  const reason = event.reason;
+  debugWrite("error", "window.unhandledrejection", {
+    message: reason && reason.message ? reason.message : String(reason),
+    stack: String(reason && reason.stack || "").split("\n").slice(0, 6).join(" | ")
+  });
+});
 
 document.querySelectorAll("[data-view]").forEach((button) => {
   button.addEventListener("click", () => showView(button.dataset.view));
@@ -305,3 +481,7 @@ document.addEventListener("click", (event) => {
 refreshCount();
 showView("discover");
 renderSeries([]);
+debugWrite("info", "app.start", {
+  version: "0.1.26", connectionMode: "full-direct",
+  page: location.pathname, capabilities: directCapabilities()
+});

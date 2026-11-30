@@ -1,5 +1,14 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.1.26：迁入 CF 完整链路并加入直连等级 DEBUG
+
+- 用户实测 v0.0.6 点“加载推荐”时在 log5-applog-lq.fqnovel.com/service/2/device_register/ 收到 transport failure。已确认这个路径是浏览器 WASM SDK 直接访问匿名设备注册端点；上一版把浏览器 Fetch 错误压成通用 transport failure，未留下足以区分 CORS/预检/TLS/DNS 的本地证据。具体浏览器根因尚待新 DEBUG 记录证实，不能仅凭通用错误断言 CORS。
+- 按用户决定，将维护仓库 xiaobei206/beixiaoguo-CF 当前 main 的完整可运行 Pages/Workers 实现、主页、API Handler、匿名 SDK/WASM 构建、图片回退、播放会话、Range/CENC 解密和现有调试系统迁入 Next。迁移参考维护仓库 SHA 4cc804372eaceb9187b890a3f5bffcd9db11de6b，生产仓库只读，未修改。
+- 连接等级用同站页面切换：混合模式（默认基线）通过 CF 处理匿名 API/设备注册，普通非受保护媒体仍尽量直连，受保护 CENC 由边缘解密；全直连试验位于 /direct.html，浏览器直接运行 Go/WASM SDK 访问 API/设备注册并把媒体交给浏览器本地播放器。主页面 DEBUG 可一键进入全直连试验，实验页 DEBUG 可切回混合模式。
+- 为全直连增加传输事件回调：记录目标 host/path、query 参数名、请求方法/头名称/body 字节数、耗时、浏览器错误名/原始错误文字，以及浏览器实际暴露的 CORS/Range/内容类型响应头；同时记录 IndexedDB 档案读写状态、SDK 阶段、JS 异常和视频的 ready/network/error 状态。不会把 Cookie、签名头、完整签名 URL 或内容密钥作为诊断日志字段。
+- 更新包版本、静态资源缓存号、构建脚本、测试、架构和交接文档。独立测试站尚未部署；新版真实浏览器上游请求和播放结果待 CI 与测试站分别验证。
+
+
 ## 2026-11-30 — v0.0.6 CI 通过：匿名客户端构建与测试全部成功
 
 - 提交 `46d4d5f0267cc9bc91f25e2805bf656b7765d024` 的 GitHub Actions Run #46334370660 完整成功。
