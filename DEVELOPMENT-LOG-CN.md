@@ -1,5 +1,15 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.0.6：从手工诊断器转回匿名客户端主线
+
+- 纠正上一版方向：旧诊断器不再作为产品主页面，替换成贝小果匿名浏览器客户端入口；主流程不再要求用户粘贴媒体 URL。
+- 添加 github.com/beilunyang/openhongguo v0.4.1 Go/WASM bridge，暴露真实匿名 discover、search、getSeries、listEpisodes、resolvePlayback 等 SDK 方法。客户端创建不发送业务请求，用户主动加载/搜索时才开始上游读取。
+- 添加浏览器 Fetch transport 与 IndexedDB ProfileStore。浏览器 Fetch 不允许脚本手工指定 Cookie，也不暴露 Set-Cookie，因此 transport 依赖浏览器 cookie jar，并用本地 sentinel 防止已注册档案因不可读 ttreq 被每次重新注册；这项处理仍需在真实浏览器验证跨站 cookie/CORS。
+- 添加本地收藏与观看历史、短剧详情/分集 UI、非加密直连播放以及临时 EME ClearKey 受保护流尝试。播放模型与密钥不进入收藏/历史。
+- 构建链路新增 openhongguo SDK WASM 编译与 smoke test；更新 CI 自动化入口，删掉旧诊断主页面脚本、样式和针对旧 UI 的测试。
+- 自动化/CI 结果须以本提交触发后的实时 GitHub Actions 为准。当前真实浏览器 API、跨站 cookie、实际媒体播放、EME/CENC、seek/连续性均未证明。未更改生产仓库、生产站点或路由。
+
+
 ## 2026-11-30 — 同步 v0.0.5 综合运行按钮的回归契约
 
 - 将测试中对旧版单项按钮监听器的固定字符串断言，更新为新版的防重入事件处理器形式；不改变运行逻辑。

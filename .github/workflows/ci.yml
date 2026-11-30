@@ -24,10 +24,12 @@ jobs:
       - run: go test ./...
       - run: npm run build
       - run: node --check scripts/build-static.mjs
-      - run: node --check assets/probe.js
-      - run: node --check assets/report.js
-      - run: node --check assets/media-range.js
-      - run: node --check assets/cenc-runtime.js
+      - run: node --check scripts/build-openhongguo-wasm.mjs
       - run: node --check scripts/build-cenc-wasm.mjs
+      - run: node --check assets/app.js
+      - run: node --check assets/local-data.js
+      - run: node --check assets/openhongguo-runtime.js
+      - run: node --check assets/clear-key.js
+      - run: node scripts/smoke-openhongguo-wasm.mjs
       - run: node scripts/smoke-cenc-wasm.mjs
       - run: npm test
