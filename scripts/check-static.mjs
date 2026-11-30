@@ -13,6 +13,7 @@ const required = [
   "public/assets/icon-192.png", "public/assets/icon-512.png",
   "public/manifest.webmanifest", "public/_routes.json", "functions/api/v1/[[path]].js", "functions/playback-prefetch-options.js", "tests/playback-prefetch-options.test.mjs", "functions/media-source-diagnostic.js", "assets/cenc-probe.js", "public/assets/cenc-probe.js", "tests/cenc-probe.test.mjs", "functions/image-proxy-options.js", "functions/openhongguo-runtime.js", "scripts/patch-openhongguo.mjs", "scripts/build-openhongguo.mjs", "scripts/copy-heic-to.mjs", "scripts/test-image-client-fallback.mjs", "public/assets/vendor/heic-to.js", "public/assets/vendor/heic-to-LICENSE.txt", "wrangler.jsonc", "wrangler.worker.jsonc", "worker.js", "scripts/smoke-worker-runtime.mjs", "scripts/test-media-session.mjs", "scripts/test-cenc-wasm-equivalence.mjs", "scripts/test-media-source-diagnostic.mjs", "scripts/test-image-proxy.mjs", "functions/cenc-runtime.js", "functions/media-session.js", "edge-cenc/go.mod", "edge-cenc/cenc/layout.go", "edge-cenc/cenc/layout_test.go", "edge-cenc/wasm/main.go", "VERSION"
 ];
+required.push("functions/cenc-context-registry.js","functions/decrypted-media-stream.js","tests/cenc-context-registry.test.mjs","tests/decrypted-media-stream.test.mjs");
 for (const file of required) await access(file);
 const version = (await readFile("VERSION", "utf8")).trim();
 
@@ -181,6 +182,8 @@ if (!worker.includes("async function prewarmProtectedMedia(") || !worker.include
 if (!worker.includes("MAX_EDGE_PREFETCH_MEDIA_BYTES = 32 << 20") || !worker.includes("mediaCacheControl=total<=MAX_EDGE_PREFETCH_MEDIA_BYTES") || !worker.includes("Math.min(2700,Math.floor((media.exp-Date.now())/1000))")) throw new Error("Edge media cache must enforce a size cap and token-lifetime TTL.");
 const workerRuntime = await readFile("functions/openhongguo-runtime.js", "utf8");
 const cencRuntime = await readFile("functions/cenc-runtime.js", "utf8");
+const cencContextRegistry = await readFile("functions/cenc-context-registry.js", "utf8");
+const cencStream = await readFile("functions/decrypted-media-stream.js", "utf8");
 const cencSource = await readFile("edge-cenc/cenc/layout.go", "utf8");
 const cencWasmEntry = await readFile("edge-cenc/wasm/main.go", "utf8");
 const cencBuildWasm = await readFile("node_modules/openhongguo/dist/cenc.wasm");
@@ -253,6 +256,14 @@ if (!patcher.includes("__BXG_OPENHONGGUO_GO") || !patcher.includes("Go runtime r
 if (!worker.includes("sdkBuildDiagnostics()") || !workerRuntime.includes("bxg-build-info.js")) throw new Error("Cloudflare health diagnostics must identify the self-built SDK revision.");
 if (cencBuildWasm.byteLength < 100000 || !cencRuntime.includes("cenc.wasm") || !cencRuntime.includes("ensureCencRuntime")) throw new Error("CENC Go/WASM helper is missing or too small.");
 if (!cencRuntime.includes("__BXG_CENC_READY_CALLBACK") || !cencWasmEntry.includes("__BXG_CENC_READY_CALLBACK")) throw new Error("CENC runtime must wait for the Go/WASM API registration callback.");
+if (!worker.includes("cencFetchContexts.acquire") || !worker.includes("cencFetchContexts.get") ||
+    !worker.includes("cencLeaseId") || !worker.includes("releaseCencLease") ||
+    !cencContextRegistry.includes("activeOpens") || !cencContextRegistry.includes("idleTtlMs") ||
+    !cencStream.includes("async cancel(reason)") || !cencStream.includes("releaseOnce()") ||
+    !cencWasmEntry.includes("openingLayouts") || !cencWasmEntry.includes("leaseIdleTimeoutMillis") ||
+    !cencWasmEntry.includes("targetIdleLayoutCount") || !cencWasmEntry.includes('"release"')) {
+  throw new Error("CENC layout singleflight, soft LRU leases, fetch-context overflow and stream cancellation release are required.");
+}
 if (!cencSource.includes("func Open(") || !cencSource.includes("func (l *Layout) Decrypt(") || !sdkBuildScript.includes('["test", "./cenc"]')) throw new Error("CENC layout tests/build checks are missing.");
 if (!worker.includes('parts[0] === "media" && parts[1]') || !worker.includes("proxyProtectedMedia") || !worker.includes("sealMediaSession")) throw new Error("Protected playback must route through the edge Range proxy.");
 if (!mediaSession.includes("AES-GCM") || !mediaSession.includes("safeMediaSource") || !mediaSessionTests.includes("sealMediaSession")) throw new Error("Encrypted media token/security tests are missing.");
@@ -264,6 +275,10 @@ if (!js.includes('parsed.protocol !== "https:"')) throw new Error("External cove
 if (js.includes("视频仍由 N1 按需读取与解密") || js.includes("N1 正在按需解密") || js.includes("明文 MP4")) throw new Error("Cloudflare playback UI contains stale N1-only wording");
 
 for (const file of ["scripts/build-openhongguo.mjs", "scripts/build-direct-client.mjs", "scripts/smoke-openhongguo-wasm.mjs", "assets/app.js", "assets/openhongguo-runtime.js", "public/assets/direct-app.js", "public/assets/openhongguo-runtime.js", "public/assets/app.js", "functions/api/v1/[[path]].js", "functions/image-proxy-options.js", "functions/openhongguo-runtime.js", "scripts/patch-openhongguo.mjs", "scripts/smoke-sdk.mjs", "scripts/smoke-pages-runtime.mjs", "worker.js", "scripts/smoke-worker-runtime.mjs", "functions/cenc-runtime.js", "functions/media-session.js", "scripts/test-media-session.mjs", "scripts/test-image-proxy.mjs", "scripts/test-image-client-fallback.mjs", "scripts/copy-heic-to.mjs"]) {
+  const result = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
+  if (result.status !== 0) throw new Error("Syntax check failed: " + file + "\n" + result.stderr);
+}
+for (const file of ["functions/cenc-context-registry.js","functions/decrypted-media-stream.js","tests/cenc-context-registry.test.mjs","tests/decrypted-media-stream.test.mjs"]) {
   const result = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
   if (result.status !== 0) throw new Error("Syntax check failed: " + file + "\n" + result.stderr);
 }

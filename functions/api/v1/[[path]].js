@@ -1,6 +1,8 @@
 import "../../openhongguo-runtime.js";
 import { createClient, SearchFilter } from "openhongguo";
 import { ensureCencRuntime } from "../../cenc-runtime.js";
+import { createCencContextRegistry } from "../../cenc-context-registry.js";
+import { createDecryptedMediaStream } from "../../decrypted-media-stream.js";
 import { openMediaSession, parseByteRange, parseContentRange, safeMediaSource, sealMediaSession } from "../../media-session.js";
 import { resolveMediaSourceForDiagnostic } from "../../media-source-diagnostic.js";
 import { normalizePlaybackPrefetchOptions } from "../../playback-prefetch-options.js";
@@ -14,7 +16,7 @@ const clientDebugContexts = new Map();
 const sessionQueues = new Map();
 const profiles = new Map();
 const debugLogs = new Map();
-const cencFetchContexts = new Map();
+const cencFetchContexts = createCencContextRegistry({ maxEntries: 32, idleTtlMs: 120000 });
 const mediaMetadataCache = new Map();
 const MAX_DEBUG_SESSIONS = 128;
 const MAX_DEBUG_EVENTS = 240;
@@ -439,10 +441,6 @@ async function prewarmProtectedMediaBatch(items,request,env,debugSession,trace,r
   return {stored,skipped,failed};
 }
 function rememberMapValue(map,key,value,limit){map.delete(key);map.set(key,value);while(map.size>limit)map.delete(map.keys().next().value);}
-function rememberCencContext(token,session,total){
-  const now=Date.now();for(const [key,value] of cencFetchContexts)if(value.exp<=now)cencFetchContexts.delete(key);
-  rememberMapValue(cencFetchContexts,token,{sources:session.sources,total,exp:session.exp},32);
-}
 async function openMediaRangeResponse(session,start,end,expectedTotal=null){
   if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<start)throw new Error("invalid upstream media range");
   const expectedLength=end-start+1;let lastError=null;
@@ -498,30 +496,6 @@ async function mediaFileSize(token,session){
   if(bytes.byteLength!==1||total<=0)throw new Error("unable to determine media file size");
   rememberMapValue(mediaMetadataCache,token,{total,exp:session.exp},64);return total;
 }
-function decryptedMediaStream(reader,token,start,expectedLength,cenc,firstChunk,debugSession,episodeId,trace){
-  let position=start,remaining=expectedLength,initial=firstChunk;
-  return new ReadableStream({
-    async pull(controller){
-      try{
-        let chunk,alreadyDecrypted=false;
-        if(initial!==null){chunk=initial;initial=null;alreadyDecrypted=true;}
-        else{
-          if(remaining===0){controller.close();return;}
-          const result=await reader.read();
-          if(result.done){if(remaining!==0){const error=new Error("upstream ended before Range completion");debugRecord(debugSession,"error","media.cenc.stream.truncated",{episodeId,offset:position,remainingBytes:remaining,message:error.message},trace);controller.error(error);}else controller.close();return;}
-          if(!result.value?.byteLength)return;
-          chunk=result.value instanceof Uint8Array?result.value:new Uint8Array(result.value);
-        }
-        if(chunk.byteLength>remaining){chunk=chunk.subarray(0,remaining);void reader.cancel().catch(()=>{});}
-        if(chunk.byteLength===0){if(remaining===0)controller.close();return;}
-        if(!alreadyDecrypted&&cenc.decrypt(token,position,chunk)!==true)throw new Error("CENC layout unavailable in this edge isolate");
-        position+=chunk.byteLength;remaining-=chunk.byteLength;controller.enqueue(chunk);
-        if(remaining===0){controller.close();void reader.cancel().catch(()=>{});}
-      }catch(error){debugRecord(debugSession,"error","media.cenc.stream.failed",{episodeId,offset:position,remainingBytes:remaining,message:sanitizeDebugMessage(error?.message||error)},trace);controller.error(error);}
-    },
-    cancel(reason){return reader.cancel(reason);}
-  });
-}
 function mediaSecretSetupMessage(runtimeName) {
   const isPages = runtimeName === "Cloudflare Pages Functions";
   const target = isPages ? "当前 Cloudflare Pages 项目" : "当前 Cloudflare Worker";
@@ -557,17 +531,69 @@ async function proxyProtectedMedia(token,request,env,debugSession,trace,runtimeN
   if(range.partial)headers.set("Content-Range","bytes "+range.start+"-"+range.end+"/"+total);
   const status=range.partial?206:200;if(request.method==="HEAD")return new Response(null,{status,headers});
   let cenc;
-  try{rememberCencContext(token,media,total);cenc=await ensureCencRuntime(fetchCencRangeById);const opened=await cenc.open(token,total,media.key,media.exp);const info=typeof opened==="string"?JSON.parse(opened):opened;if(!info?.protected)throw new Error("MP4 contains no protected CENC samples");}
-  catch(error){debugRecord(debugSession,"error","media.cenc.layout.failed",{episodeId:media.episodeId,message:sanitizeDebugMessage(error?.message||error)},trace);return errorResponse(502,"CENC_LAYOUT_UNAVAILABLE","无法解析此分集的 CENC MP4 布局。");}
+  const cencLeaseId=crypto.randomUUID();
+  let cencLeaseReleased=false;
+  const releaseCencLease=()=>{
+    if(cencLeaseReleased)return;
+    cencLeaseReleased=true;
+    try{cenc?.release?.(token,cencLeaseId);}catch(_){}
+  };
+  let releaseFetchContext=()=>{};
+  try{
+    releaseFetchContext=cencFetchContexts.acquire(token,media,total);
+    cenc=await ensureCencRuntime(fetchCencRangeById);
+    const opened=await cenc.open(token,total,media.key,media.exp,cencLeaseId);
+    const info=typeof opened==="string"?JSON.parse(opened):opened;
+    if(!info?.protected)throw new Error("MP4 contains no protected CENC samples");
+  }catch(error){
+    releaseFetchContext();
+    releaseCencLease();
+    debugRecord(debugSession,"error","media.cenc.layout.failed",{episodeId:media.episodeId,message:sanitizeDebugMessage(error?.message||error)},trace);
+    return errorResponse(502,"CENC_LAYOUT_UNAVAILABLE","无法解析此分集的 CENC MP4 布局。");
+  }
+  releaseFetchContext();
+
   let upstream;
   try{upstream=(await openMediaRangeResponse(media,range.start,range.end,total)).response;}
-  catch(error){debugRecord(debugSession,"error","media.range.failed",{episodeId:media.episodeId,start:range.start,end:range.end,message:sanitizeDebugMessage(error?.message||error)},trace);return errorResponse(502,"MEDIA_RANGE_UPSTREAM","上游视频服务器未能提供请求的 Range。");}
-  if(!upstream.body)return errorResponse(502,"MEDIA_RANGE_EMPTY","上游媒体响应没有数据体。");
+  catch(error){
+    releaseCencLease();
+    debugRecord(debugSession,"error","media.range.failed",{episodeId:media.episodeId,start:range.start,end:range.end,message:sanitizeDebugMessage(error?.message||error)},trace);
+    return errorResponse(502,"MEDIA_RANGE_UPSTREAM","上游视频服务器未能提供请求的 Range。");
+  }
+  if(!upstream.body){
+    releaseCencLease();
+    return errorResponse(502,"MEDIA_RANGE_EMPTY","上游媒体响应没有数据体。");
+  }
   const reader=upstream.body.getReader();let firstChunk;
-  try{const first=await reader.read();if(first.done||!first.value?.byteLength)throw new Error("upstream media range body is empty");firstChunk=first.value instanceof Uint8Array?first.value:new Uint8Array(first.value);if(firstChunk.byteLength>length)firstChunk=firstChunk.subarray(0,length);if(cenc.decrypt(token,range.start,firstChunk)!==true)throw new Error("CENC decrypt initialization failed");}
-  catch(error){try{await reader.cancel();}catch(_){}debugRecord(debugSession,"error","media.cenc.first_chunk.failed",{episodeId:media.episodeId,message:sanitizeDebugMessage(error?.message||error)},trace);return errorResponse(502,"CENC_DECRYPT_FAILED","无法解密视频的首个媒体区块。");}
+  try{
+    const first=await reader.read();
+    if(first.done||!first.value?.byteLength)throw new Error("upstream media range body is empty");
+    firstChunk=first.value instanceof Uint8Array?first.value:new Uint8Array(first.value);
+    if(firstChunk.byteLength>length)firstChunk=firstChunk.subarray(0,length);
+    if(cenc.decrypt(token,range.start,firstChunk,cencLeaseId)!==true)throw new Error("CENC decrypt initialization failed");
+  }catch(error){
+    try{await reader.cancel();}catch(_){}
+    releaseCencLease();
+    debugRecord(debugSession,"error","media.cenc.first_chunk.failed",{episodeId:media.episodeId,message:sanitizeDebugMessage(error?.message||error)},trace);
+    return errorResponse(502,"CENC_DECRYPT_FAILED","无法解密视频的首个媒体区块。");
+  }
   debugRecord(debugSession,"debug","media.cenc.range",{episodeId:media.episodeId,start:range.start,end:range.end,totalBytes:total},trace);
-  return new Response(decryptedMediaStream(reader,token,range.start,length,cenc,firstChunk,debugSession,media.episodeId,trace),{status,headers});
+  try{
+    const stream=createDecryptedMediaStream({
+      reader,start:range.start,expectedLength:length,firstChunk,
+      decrypt:(offset,chunk)=>cenc.decrypt(token,offset,chunk,cencLeaseId),
+      releaseLease:releaseCencLease,
+      onError:(error,offset,remainingBytes)=>{
+        const event=error?.message==="upstream ended before Range completion"?"media.cenc.stream.truncated":"media.cenc.stream.failed";
+        debugRecord(debugSession,"error",event,{episodeId:media.episodeId,offset,remainingBytes,message:sanitizeDebugMessage(error?.message||error)},trace);
+      }
+    });
+    return new Response(stream,{status,headers});
+  }catch(error){
+    releaseCencLease();
+    debugRecord(debugSession,"error","media.cenc.stream.create-failed",{episodeId:media.episodeId,message:sanitizeDebugMessage(error?.message||error)},trace);
+    return errorResponse(502,"CENC_STREAM_FAILED","无法创建 CENC 媒体流。");
+  }
 }
 
 function mapSearchType(value) {

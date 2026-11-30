@@ -14,15 +14,34 @@ import (
 	"example.com/beixiaoguo-cf/edge-cenc/cenc"
 )
 
-type layoutEntry struct { layout *cenc.Layout; expiresAt int64; lastUsed int64 }
+const (
+	targetIdleLayoutCount  = 8
+	maxLayoutCount         = 64
+	leaseIdleTimeoutMillis = int64(120000)
+)
+
+type layoutLease struct { lastDecryptAt int64 }
+type layoutEntry struct {
+	layout *cenc.Layout
+	expiresAt int64
+	lastUsed int64
+	leases map[string]layoutLease
+}
+type openFlight struct {
+	done chan struct{}
+	err error
+}
+
 var layoutsMu sync.Mutex
 var layouts = make(map[string]layoutEntry)
+var openingLayouts = make(map[string]*openFlight)
 
 func main() {
 	js.Global().Set("__BXG_CENC", js.ValueOf(map[string]any{
 		"open": js.FuncOf(openCENC),
 		"decrypt": js.FuncOf(decryptCENC),
-		"close": js.FuncOf(closeCENC),
+		"release": js.FuncOf(releaseCENC),
+		"close": js.FuncOf(releaseCENC),
 		"ping": js.FuncOf(func(js.Value, []js.Value) any { return true }),
 	}))
 	if ready := js.Global().Get("__BXG_CENC_READY_CALLBACK"); ready.Type() == js.TypeFunction {
@@ -30,58 +49,199 @@ func main() {
 	}
 	select {}
 }
+
 func openCENC(_ js.Value,args []js.Value) any {
 	return promise(func()(any,error){
-		if len(args)<4{return nil,errors.New("cenc.open needs id, total size, key hex and expiry")}
-		id:=args[0].String();total:=int64(args[1].Float());keyHex:=args[2].String();exp:=int64(args[3].Float())
-		if id==""||total<=0||exp<=time.Now().UnixMilli(){return nil,errors.New("invalid CENC session parameters")}
-		now:=time.Now().UnixMilli()
-		layoutsMu.Lock();purgeExpired(now)
-		if cached,ok:=layouts[id];ok&&cached.expiresAt>now{cached.lastUsed=now;layouts[id]=cached;layoutsMu.Unlock();return map[string]any{"protected":cached.layout.IsProtected(),"cached":true},nil}
-		layoutsMu.Unlock()
-		key,err:=hex.DecodeString(keyHex);if err!=nil||len(key)!=16{return nil,cenc.ErrInvalidKey}
-		defer func(){for i:=range key{key[i]=0}}()
-		fetch:=func(offset,count int64)([]byte,error){
-			if offset<0||count<0||offset>total||count>total-offset{return nil,errors.New("CENC fetch range outside media file")}
-			if count==0{return []byte{},nil}
-			fn:=js.Global().Get("__BXG_CENC_FETCH_RANGE");if fn.Type()!=js.TypeFunction{return nil,errors.New("CENC range callback is not installed")}
-			value,err:=awaitPromise(fn.Invoke(id,offset,count));if err!=nil{return nil,err}
-			if value.Type()!=js.TypeObject||value.Get("byteLength").Type()!=js.TypeNumber{return nil,errors.New("CENC callback did not return Uint8Array")}
-			length:=value.Get("byteLength").Int();if int64(length)!=count{return nil,fmt.Errorf("CENC callback returned %d bytes; expected %d",length,count)}
-			data:=make([]byte,length);js.CopyBytesToGo(data,value);return data,nil
-		}
-		layout,err:=cenc.Open(total,key,fetch);if err!=nil{return nil,err};if !layout.IsProtected(){return nil,errors.New("MP4 contains no protected CENC samples")}
-		layoutsMu.Lock();purgeExpired(time.Now().UnixMilli());if len(layouts)>=8{evictOldest()}
-		layouts[id]=layoutEntry{layout:layout,expiresAt:exp,lastUsed:time.Now().UnixMilli()};layoutsMu.Unlock()
-		return map[string]any{"protected":true,"cached":false},nil
+		if len(args)<5{return nil,errors.New("cenc.open needs id, total size, key hex, expiry and lease id")}
+		id:=args[0].String()
+		total:=int64(args[1].Float())
+		keyHex:=args[2].String()
+		exp:=int64(args[3].Float())
+		leaseID:=args[4].String()
+		if id==""||leaseID==""||total<=0||exp<=time.Now().UnixMilli(){return nil,errors.New("invalid CENC session parameters")}
+		return openLayoutWithLease(id,total,keyHex,exp,leaseID)
 	})
 }
-func decryptCENC(_ js.Value,args []js.Value) any {
-	if len(args)<3{return false}
-	id:=args[0].String();offset:=int64(args[1].Float());value:=args[2]
-	if value.Type()!=js.TypeObject||value.Get("byteLength").Type()!=js.TypeNumber||offset<0{return false}
-	layoutsMu.Lock();purgeExpired(time.Now().UnixMilli());entry,ok:=layouts[id]
-	if ok{entry.lastUsed=time.Now().UnixMilli();layouts[id]=entry};layoutsMu.Unlock()
-	if !ok||entry.layout==nil{return false}
-	data:=make([]byte,value.Get("byteLength").Int());js.CopyBytesToGo(data,value);entry.layout.Decrypt(data,offset);js.CopyBytesToJS(value,data);return true
+
+func openLayoutWithLease(id string,total int64,keyHex string,exp int64,leaseID string)(any,error){
+	for {
+		now:=time.Now().UnixMilli()
+		layoutsMu.Lock()
+		purgeExpired(now)
+		if cached,ok:=layouts[id];ok&&(cached.expiresAt>now||len(cached.leases)>0){
+			if cached.leases==nil{cached.leases=make(map[string]layoutLease)}
+			cached.leases[leaseID]=layoutLease{lastDecryptAt:now}
+			if exp>cached.expiresAt{cached.expiresAt=exp}
+			cached.lastUsed=now
+			layouts[id]=cached
+			layoutsMu.Unlock()
+			return map[string]any{"protected":cached.layout.IsProtected(),"cached":true},nil
+		}
+		if pending,ok:=openingLayouts[id];ok{
+			done:=pending.done
+			layoutsMu.Unlock()
+			<-done
+			if pending.err!=nil{return nil,pending.err}
+			continue
+		}
+		if len(layouts)+len(openingLayouts)>=maxLayoutCount{
+			layoutsMu.Unlock()
+			return nil,errors.New("CENC active layout capacity exceeded")
+		}
+		pending:=&openFlight{done:make(chan struct{})}
+		openingLayouts[id]=pending
+		layoutsMu.Unlock()
+
+		layout,err:=parseCENCLayout(id,total,keyHex)
+		layoutsMu.Lock()
+		if err==nil{
+			now=time.Now().UnixMilli()
+			if exp<=now{err=errors.New("CENC media session expired while opening layout")}else{
+				layouts[id]=layoutEntry{
+					layout:layout,expiresAt:exp,lastUsed:now,
+					leases:map[string]layoutLease{leaseID:{lastDecryptAt:now}},
+				}
+				purgeExpired(now)
+			}
+		}
+		pending.err=err
+		delete(openingLayouts,id)
+		close(pending.done)
+		layoutsMu.Unlock()
+		if err!=nil{return nil,err}
+		return map[string]any{"protected":true,"cached":false},nil
+	}
 }
-func closeCENC(_ js.Value,args []js.Value) any {if len(args)==0{return false};layoutsMu.Lock();delete(layouts,args[0].String());layoutsMu.Unlock();return true}
-func purgeExpired(now int64){for id,entry:=range layouts{if entry.expiresAt<=now{delete(layouts,id)}}}
-func evictOldest(){var id string;var oldest int64;for key,entry:=range layouts{if id==""||entry.lastUsed<oldest{id,oldest=key,entry.lastUsed}};if id!=""{delete(layouts,id)}}
-func promise(f func()(any,error)) js.Value {
+
+func parseCENCLayout(id string,total int64,keyHex string)(*cenc.Layout,error){
+	key,err:=hex.DecodeString(keyHex)
+	if err!=nil||len(key)!=16{return nil,cenc.ErrInvalidKey}
+	defer func(){for i:=range key{key[i]=0}}()
+	fetch:=func(offset,count int64)([]byte,error){
+		if offset<0||count<0||offset>total||count>total-offset{return nil,errors.New("CENC fetch range outside media file")}
+		if count==0{return []byte{},nil}
+		fn:=js.Global().Get("__BXG_CENC_FETCH_RANGE")
+		if fn.Type()!=js.TypeFunction{return nil,errors.New("CENC range callback is not installed")}
+		value,err:=awaitPromise(fn.Invoke(id,offset,count))
+		if err!=nil{return nil,err}
+		if value.Type()!=js.TypeObject||value.Get("byteLength").Type()!=js.TypeNumber{return nil,errors.New("CENC callback did not return Uint8Array")}
+		length:=value.Get("byteLength").Int()
+		if int64(length)!=count{return nil,fmt.Errorf("CENC callback returned %d bytes; expected %d",length,count)}
+		data:=make([]byte,length)
+		js.CopyBytesToGo(data,value)
+		return data,nil
+	}
+	layout,err:=cenc.Open(total,key,fetch)
+	if err!=nil{return nil,err}
+	if !layout.IsProtected(){return nil,errors.New("MP4 contains no protected CENC samples")}
+	return layout,nil
+}
+
+func decryptCENC(_ js.Value,args []js.Value) any{
+	if len(args)<4{return false}
+	id:=args[0].String()
+	offset:=int64(args[1].Float())
+	value:=args[2]
+	leaseID:=args[3].String()
+	if id==""||leaseID==""||value.Type()!=js.TypeObject||value.Get("byteLength").Type()!=js.TypeNumber||offset<0{return false}
+	now:=time.Now().UnixMilli()
+	layoutsMu.Lock()
+	purgeExpired(now)
+	entry,ok:=layouts[id]
+	if ok{
+		lease,exists:=entry.leases[leaseID]
+		if !exists{ok=false}else{
+			lease.lastDecryptAt=now
+			entry.leases[leaseID]=lease
+			entry.lastUsed=now
+			layouts[id]=entry
+		}
+	}
+	layoutsMu.Unlock()
+	if !ok||entry.layout==nil{return false}
+	data:=make([]byte,value.Get("byteLength").Int())
+	js.CopyBytesToGo(data,value)
+	entry.layout.Decrypt(data,offset)
+	js.CopyBytesToJS(value,data)
+	return true
+}
+
+func releaseCENC(_ js.Value,args []js.Value) any{
+	if len(args)<2{return false}
+	id:=args[0].String()
+	leaseID:=args[1].String()
+	if id==""||leaseID==""{return false}
+	layoutsMu.Lock()
+	if entry,ok:=layouts[id];ok{
+		delete(entry.leases,leaseID)
+		entry.lastUsed=time.Now().UnixMilli()
+		layouts[id]=entry
+		purgeExpired(time.Now().UnixMilli())
+	}
+	layoutsMu.Unlock()
+	return true
+}
+
+func purgeExpired(now int64){
+	for id,entry:=range layouts{
+		for leaseID,lease:=range entry.leases{
+			if now-lease.lastDecryptAt>=leaseIdleTimeoutMillis{delete(entry.leases,leaseID)}
+		}
+		if entry.expiresAt<=now&&len(entry.leases)==0{delete(layouts,id);continue}
+		layouts[id]=entry
+	}
+	trimIdleLayouts()
+}
+
+func trimIdleLayouts(){
+	for len(layouts)>targetIdleLayoutCount{
+		var candidate string
+		var oldest int64
+		for id,entry:=range layouts{
+			if len(entry.leases)>0{continue}
+			if candidate==""||entry.lastUsed<oldest{candidate=id;oldest=entry.lastUsed}
+		}
+		if candidate==""{return}
+		delete(layouts,candidate)
+	}
+}
+
+func promise(f func()(any,error)) js.Value{
 	var executor js.Func
 	executor=js.FuncOf(func(_ js.Value,args []js.Value)any{
 		resolve,reject:=args[0],args[1]
-		go func(){defer executor.Release();value,err:=f();if err!=nil{reject.Invoke(js.Global().Get("Error").New(err.Error()));return};raw,err:=json.Marshal(value);if err!=nil{reject.Invoke(js.Global().Get("Error").New(err.Error()));return};resolve.Invoke(string(raw))}()
+		go func(){
+			defer executor.Release()
+			value,err:=f()
+			if err!=nil{reject.Invoke(js.Global().Get("Error").New(err.Error()));return}
+			raw,err:=json.Marshal(value)
+			if err!=nil{reject.Invoke(js.Global().Get("Error").New(err.Error()));return}
+			resolve.Invoke(string(raw))
+		}()
 		return nil
 	})
 	return js.Global().Get("Promise").New(executor)
 }
+
 func awaitPromise(p js.Value)(js.Value,error){
 	if p.Type()!=js.TypeObject||p.Get("then").Type()!=js.TypeFunction{return p,nil}
 	type result struct{value js.Value;err error}
 	done:=make(chan result,1)
-	onOK:=js.FuncOf(func(_ js.Value,args []js.Value)any{if len(args)==0{done<-result{value:js.Undefined()}}else{done<-result{value:args[0]}};return nil})
-	onErr:=js.FuncOf(func(_ js.Value,args []js.Value)any{err:=errors.New("CENC range callback failed");if len(args)>0{if value:=args[0];value.Type()==js.TypeObject&&value.Get("message").Type()==js.TypeString{err=errors.New(value.Get("message").String())}else{err=errors.New(value.String())}};done<-result{err:err};return nil})
-	p.Call("then",onOK,onErr);out:=<-done;onOK.Release();onErr.Release();return out.value,out.err
+	onOK:=js.FuncOf(func(_ js.Value,args []js.Value)any{
+		if len(args)==0{done<-result{value:js.Undefined()}}else{done<-result{value:args[0]}}
+		return nil
+	})
+	onErr:=js.FuncOf(func(_ js.Value,args []js.Value)any{
+		err:=errors.New("CENC range callback failed")
+		if len(args)>0{
+			if value:=args[0];value.Type()==js.TypeObject&&value.Get("message").Type()==js.TypeString{err=errors.New(value.Get("message").String())}else{err=errors.New(value.String())}
+		}
+		done<-result{err:err}
+		return nil
+	})
+	p.Call("then",onOK,onErr)
+	out:=<-done
+	onOK.Release()
+	onErr.Release()
+	return out.value,out.err
 }

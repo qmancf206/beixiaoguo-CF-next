@@ -40,8 +40,13 @@ async function main() {
 
     const wasmBytes = await readFile(wasmPath);
     const byId = new Map();
+    const fetchCounts = new Map();
+    const delayedIds = new Set();
     globalThis.__BXG_CENC_FETCH_RANGE = async (id, offset, count) => {
-      const media = byId.get(String(id));
+      const key = String(id);
+      fetchCounts.set(key, (fetchCounts.get(key) || 0) + 1);
+      if (delayedIds.has(key)) await new Promise(resolve => setTimeout(resolve, 12));
+      const media = byId.get(key);
       const start = Number(offset), length = Number(count);
       if (!media) throw new Error("unknown fixture id");
       if (!Number.isSafeInteger(start) || !Number.isSafeInteger(length) ||
@@ -65,7 +70,8 @@ async function main() {
     clearTimeout(timeout);
 
     const api = globalThis.__BXG_CENC;
-    if (!api || typeof api.open !== "function" || typeof api.decrypt !== "function" || typeof api.close !== "function") {
+    if (!api || typeof api.open !== "function" || typeof api.decrypt !== "function" ||
+        typeof api.release !== "function" || typeof api.close !== "function") {
       throw new Error("edge-cenc WASM API is incomplete");
     }
     const fixtures = [
@@ -81,7 +87,8 @@ async function main() {
       const key = (await readFile(join(fixtureDir, name + ".key.hex"), "utf8")).trim();
       const id = "equiv-" + name;
       byId.set(id, encrypted);
-      const rawOpened = await api.open(id, encrypted.length, key, Date.now() + 120000);
+      const leaseId = id + "-lease";
+      const rawOpened = await api.open(id, encrypted.length, key, Date.now() + 120000, leaseId);
       const opened = typeof rawOpened === "string" ? JSON.parse(rawOpened) : rawOpened;
       if (!opened || opened.protected !== true) throw new Error(name + ": WASM did not open a protected layout");
 
@@ -90,7 +97,7 @@ async function main() {
       while (offset < actual.length) {
         const length = Math.min(chunkPattern[part % chunkPattern.length], actual.length - offset);
         const chunk = Uint8Array.from(actual.subarray(offset, offset + length));
-        if (!api.decrypt(id, offset, chunk)) throw new Error(name + ": WASM decrypt rejected Range at " + offset);
+        if (!api.decrypt(id, offset, chunk, leaseId)) throw new Error(name + ": WASM decrypt rejected Range at " + offset);
         actual.set(chunk, offset);
         offset += length;
         part++;
@@ -100,11 +107,83 @@ async function main() {
       if (actualHash !== nativeHash || !actual.equals(native)) {
         throw new Error(name + ": native/WASM mismatch; native=" + nativeHash + " wasm=" + actualHash);
       }
-      api.close(id);
+      api.release(id, leaseId);
+      api.release(id, leaseId);
       byId.delete(id);
       process.stdout.write("CENC WASM equivalence PASS " + name + " bytes=" + actual.length + " sha256=" + actualHash + "\n");
     }
-    process.stdout.write("CENC WASM equivalence passed for " + fixtures.length + " fixtures.\n");
+
+    const stressName = fixtures[0];
+    const stressEncrypted = await readFile(join(fixtureDir, stressName + ".encrypted.mp4"));
+    const stressKey = (await readFile(join(fixtureDir, stressName + ".key.hex"), "utf8")).trim();
+    const stressExpiry = Date.now() + 120000;
+
+    const baselineId = "singleflight-baseline";
+    const baselineLease = baselineId + "-lease";
+    byId.set(baselineId, stressEncrypted);
+    fetchCounts.set(baselineId, 0);
+    const baselineRaw = await api.open(baselineId, stressEncrypted.length, stressKey, stressExpiry, baselineLease);
+    const baseline = typeof baselineRaw === "string" ? JSON.parse(baselineRaw) : baselineRaw;
+    if (!baseline?.protected) throw new Error("singleflight baseline did not open");
+    const oneOpenFetchCount = fetchCounts.get(baselineId) || 0;
+    api.release(baselineId, baselineLease);
+    byId.delete(baselineId);
+
+    const sharedId = "singleflight-shared";
+    const leaseA = sharedId + "-lease-a";
+    const leaseB = sharedId + "-lease-b";
+    byId.set(sharedId, stressEncrypted);
+    fetchCounts.set(sharedId, 0);
+    delayedIds.add(sharedId);
+    const [rawA, rawB] = await Promise.all([
+      api.open(sharedId, stressEncrypted.length, stressKey, stressExpiry, leaseA),
+      api.open(sharedId, stressEncrypted.length, stressKey, stressExpiry, leaseB)
+    ]);
+    delayedIds.delete(sharedId);
+    const openedA = typeof rawA === "string" ? JSON.parse(rawA) : rawA;
+    const openedB = typeof rawB === "string" ? JSON.parse(rawB) : rawB;
+    if (!openedA?.protected || !openedB?.protected) throw new Error("same-token concurrent opens did not both acquire a layout");
+    const sharedFetchCount = fetchCounts.get(sharedId) || 0;
+    if (sharedFetchCount !== oneOpenFetchCount) {
+      throw new Error("same-token singleflight fetched " + sharedFetchCount + " ranges; expected " + oneOpenFetchCount);
+    }
+    if (!api.decrypt(sharedId, 0, Uint8Array.from(stressEncrypted.subarray(0, 64)), leaseA) ||
+        !api.decrypt(sharedId, 0, Uint8Array.from(stressEncrypted.subarray(0, 64)), leaseB)) {
+      throw new Error("same-token concurrent leases could not both decrypt");
+    }
+    api.release(sharedId, leaseA);
+    if (api.decrypt(sharedId, 0, Uint8Array.from(stressEncrypted.subarray(0, 64)), leaseA)) {
+      throw new Error("released CENC lease remained usable");
+    }
+    if (!api.decrypt(sharedId, 0, Uint8Array.from(stressEncrypted.subarray(0, 64)), leaseB)) {
+      throw new Error("releasing one same-token lease invalidated its sibling");
+    }
+    api.release(sharedId, leaseB);
+    api.release(sharedId, leaseB);
+    byId.delete(sharedId);
+    process.stdout.write("CENC WASM same-token singleflight PASS fetches=" + sharedFetchCount + "\n");
+
+    const activeIds = [];
+    for (let i = 0; i < 9; i += 1) {
+      const id = "active-layout-" + i;
+      const leaseId = id + "-lease";
+      byId.set(id, stressEncrypted);
+      const raw = await api.open(id, stressEncrypted.length, stressKey, stressExpiry, leaseId);
+      const opened = typeof raw === "string" ? JSON.parse(raw) : raw;
+      if (!opened?.protected) throw new Error("active layout " + i + " did not open");
+      activeIds.push({ id, leaseId });
+    }
+    for (const entry of activeIds) {
+      if (!api.decrypt(entry.id, 0, Uint8Array.from(stressEncrypted.subarray(0, 64)), entry.leaseId)) {
+        throw new Error("active layout was evicted while its lease was held: " + entry.id);
+      }
+    }
+    for (const entry of activeIds) {
+      api.release(entry.id, entry.leaseId);
+      byId.delete(entry.id);
+    }
+    process.stdout.write("CENC WASM 9-active-layout soft-overflow PASS\n");
+    process.stdout.write("CENC WASM equivalence and concurrency tests passed for " + fixtures.length + " fixtures.\n");
     await rm(work, { recursive: true, force: true });
     delete globalThis.__BXG_CENC_FETCH_RANGE;
     delete globalThis.__BXG_CENC_READY_CALLBACK;
