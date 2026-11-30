@@ -1,86 +1,43 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.29 — CF 多集预取已关闭，全直连凭据对照已加入
+## 当前阶段：v0.1.30 — 每设备播放缓存设置与 CF 预热参数动态化
 
-本节为当前有效状态；下面 v0.1.27 及更早的描述是历史记录。
+本节为当前有效状态；下方 v0.1.29 及更早的内容是历史记录。
 
-### 本轮代码
-- 提交 `e31474df6ad4eb99c040e6fbce350b8d15e330b3`：前端 EDGE_PREFETCH_COUNT=0；后端 `/api/v1/prefetch` 对 POST 返回 410 `PREFETCH_DISABLED`，其他方法返回 405，入口在读取请求体、创建 SDK 调用之前结束。
-- 保留单集 `/api/v1/play/:episodeId`、CENC 媒体会话、按需 Range 解密和媒体缓存读取。预热 helper 仍在源码中，但当前 prefetch 路由不可达它。
-- 提交 `ec70c23410d69a2b42fa325a6aeab98a9f9461cd`：补充前端/后端断言、Pages/Workers 运行时 410 smoke，以及全直连凭据模式测试。
-- 全直连默认 Fetch `credentials: include`；DEBUG 中可切到 `omit` 并重新创建浏览器 SDK、重试推荐。omit 不发送或接收跨域 Cookie，但仍须通过 OPTIONS。桥接层会把 transport 捕获的底层 Fetch 错误附加到 SDK 外层错误中。
-- 未使用 `no-cors`，没有删除设备注册所需的二进制 Content-Type 或自定义请求头，也没有静默回退 CF。
+### 本轮实现
+- 功能提交：`c97eff1ae2c1d7981c74999ae9f44df702e9b223`：主页顶部新增「⚙ 设置」，分别控制 CF 后台预解析、CF 后台整段 CENC 媒体预热、浏览器隐藏 video 预加载。
+- 后端提交：`7f22f26d1cb4c4e8467a10689f565765ab38c32a`：恢复 `/api/v1/prefetch` 的可配置工作流；新 helper `functions/playback-prefetch-options.js` 清理/去重 episode IDs，预解析最多 6 集，媒体预热最多 3 集，媒体预热数量不会超过被解析集数。
+- 测试提交：`5c33e23ba9dcbc75aa6547dab1977cdba11a033f`：增加 helper 单元测试、静态检查和 Pages/Workers runtime smoke；设置为 0 时，两个本地运行时均验证接口返回空结果、不做 SDK 上游解析。
+- 静态断言修正：`673494e6fefb1e2d3a286a4285dc555a5c3cda0b`。
+- 测试路径修正：`484cb776a14d71a4cade912aeb42458fb430feb3`。
+
+### 设置语义
+- 保存位置：当前站点、当前浏览器 profile 的 localStorage。不是 CF 全局设置，不在设备之间同步；同一物理设备的 Safari、安装态 PWA、其他浏览器也可能有各自独立的站点存储。
+- 自动识别类别：iOS/iPadOS（包含有触摸的 iPad 桌面 UA）、Android、Desktop。
+- 首次默认值：Android/iOS 解析 2 集、媒体预热 1 集、浏览器预加载 0 集；Desktop 解析 3 集、媒体预热 1 集、浏览器预加载 1 集。
+- 服务端硬上限：解析 6 集，媒体预热 3 集；媒体预热只针对受保护 CENC 流，原有 32 MiB 每媒体限制继续生效。
+- 解析数为 0 时服务端直接回空结果，不会调用 `resolvePlayback` 或边缘媒体预热。媒体预热为 0 时只解析播放模型，不拉取整段媒体。浏览器预加载为 0 时不会创建隐藏 video。
+- 保存会立即对当前播放后续任务生效；已发出的请求不能强制中断，设置更改后的旧解析结果不会覆盖新 generation 的配置。已有当前集继续播放。
+- Safari/iOS 可能忽略隐藏 video 的 `preload=auto` 提示；浏览器预加载数量不是完整下载的保证。
+
+### 关键代码位置
+- 前端持久化、默认值、设备识别与运行时调度：`public/assets/app.js`
+- 设置对话框：`public/index.html`
+- 设置样式：`public/assets/app.css`
+- 后端设置归一化/上限：`functions/playback-prefetch-options.js`
+- 后端解析与 CENC 媒体预热：`functions/api/v1/[[path]].js`
+- 单测：`tests/playback-prefetch-options.test.mjs`
+- Pages/Workers 本地运行时验证：`scripts/smoke-pages-runtime.mjs`、`scripts/smoke-worker-runtime.mjs`
 
 ### CI 与部署证据
-- GitHub Actions Run #41：**成功**。commit `ec70c23410d69a2b42fa325a6aeab98a9f9461cd`；Linux `build-and-smoke` 与 Windows `npm test` 均通过，包含 Pages Functions / Workers bundle 与运行时 smoke。
-- Run #41 的 Pages 与 Workers 本地 smoke 都验证了 `POST /api/v1/prefetch` 返回 HTTP 410、错误码 `PREFETCH_DISABLED`。详情：[Run #41](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46355286858)。
-- Run #40 对应代码先行提交 `e31474d...`，旧版静态检查器仍要求 EDGE_PREFETCH_COUNT=6，因此在静态检查处失败；Run #41 的完整代码与更新后的检查器通过。不要把 Run #40 当成当前提交的最终测试结果。
-- 本轮无法从当前外部检查环境确认 Pages 测试站部署到了哪个 SHA；CI 通过不等于 Pages 已部署。真实浏览器上游 OPTIONS/CORS、匿名注册和媒体播放尚未验收。
-- 生产参考仓库 `xiaobei206/beixiaoguo-CF`、生产 Pages、域名及 Worker route 未修改。
+- GitHub Actions Run #43：**成功**，commit `484cb776a14d71a4cade912aeb42458fb430feb3`。Linux build-and-smoke、Windows npm test 均通过；包含 Pages/Workers bundle/runtime smoke。链接：[Run #43](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46360765971)。
+- Run #43 确认静态/SDK 测试、服务端设置限幅、Pages/Workers 构建和运行时 smoke 全部成功。
+- 当前测试站是否已部署到 v0.1.30 尚未确认；CI 通过不是 Pages 部署或真实浏览器播放测试的证据。
+- 生产仓库 `xiaobei206/beixiaoguo-CF`、生产 Pages/DNS/域名、正式 Worker route 未修改。
 
-### 真实直连的剩余验证
-设备注册发出的 `application/octet-stream` 与自定义协议头仍需浏览器 OPTIONS 预检。若 include 失败、omit 成功，重点检查凭据 CORS；若两者都在相同注册 endpoint 报 Fetch failed，必须查看 Network 中 OPTIONS 的状态和响应头，并同时排除 DNS/TLS/网络。不能据 TypeError 单独认定 CORS，也不能声称全直连已修好。
-
-## 历史交接状态：v0.1.27 — 全直连自动加载与可判读 DEBUG
-
-用户明确要求 Next 仍以“用户直连”为初衷，但需要比较不同程度的直连，不应因为全直连失败就放弃完整功能。当前实现把两种链路放在同一个 Next 测试站：
-
-- 主页混合模式：迁入维护仓库的完整主页/API/DEBUG/图片/播放/CENC Range 解密链路。
-- 全直连实验：/direct.html 由浏览器运行 Go/WASM 的 openhongguo SDK；页面进入后自动尝试匿名设备注册与推荐加载，不需要首次手动点击。失败后保留手动重试，但不会无限自动重试。浏览器直接发起匿名设备注册和内容请求，并把媒体源交给本地播放器。
-
-主页 DEBUG 里可以一键进全直连实验；全直连 DEBUG 里可切回混合模式。
-
-## 原始问题与证据
-
-用户在上一版 v0.0.6 点击“加载推荐”后看到：
-
-openhongguo: transport failure: https://log5-applog-lq.fqnovel.com/service/2/device_register/
-
-这证明失败发生在 SDK 首次匿名读取所需的设备注册传输阶段，尚未进入推荐结果处理。旧桥接层把具体 Fetch 异常压成通用 transport failure。底层根因尚未由浏览器 Network/新 DEBUG 证实；可能是浏览器 CORS/OPTIONS 预检、TLS、DNS 或网络错误，不能仅凭通用错误断言哪一种。
-
-## v0.1.26 已迁入的 CF 功能
-
-- 发现、排行榜、新剧、热搜、搜索、我的收藏、详情、分集、倍速、上下滑切集、连播和预加载。
-- Pages Functions 和 Workers 共用的匿名 API handler、openhongguo SDK/WASM 构建、边缘 runtime diagnostics。
-- 前端 DEBUG 与边缘每请求 trace、请求会话日志、诊断包及复制当前集上游测试地址。
-- 图片受限代理、HEIC/HEIF 客户端回退。
-- CENC 加密媒体会话、Range 解析、边缘渐进 AES-CTR 解密与媒体边缘缓存。
-- 生产版的 Pages/Workers 配置与本地 smoke 测试迁到 Next，并把 Worker 名称改成 beixiaoguo-cf-next / beixiaoguo-cf-next-worker。
-
-迁移参考源是维护仓库 xiaobei206/beixiaoguo-CF 的 main SHA 4cc804372eaceb9187b890a3f5bffcd9db11de6b。生产仓库只读，未修改其代码、正式域名或配置。
-
-## v0.1.27 全直连自动加载与 DEBUG 增强
-
-- 页面启动后自动执行一次推荐加载；请求防重入，失败后显示实际错误并保留手动重试入口。切换到 /direct.html 后同样自动执行。
-- DEBUG 事件增加每次页面运行 ID、事件序号与自本次打开以来的耗时；诊断包提供当前运行计数、推荐加载结果及分层判断。
-- 传输层为每个请求分配 requestId，并关联 request/response/body-read/error 事件；记录跨域标记、非简单请求头、Content-Type 和“很可能触发 OPTIONS 预检”的依据。该判断是启发式提示，不假称浏览器脚本能读取被拦截的 OPTIONS 响应。
-- 新增 WASM 加载阶段、浏览器在线/离线、页面可见性、CSP 拦截、网络能力、缓冲范围与播放倍率等诊断字段；不记录请求头值、查询参数值、完整签名 URL、Cookie 或内容密钥。
-- 用户实测全直连仍在 log5-applog-lq.fqnovel.com/service/2/device_register/ 遇到 TypeError: Failed to fetch。跨域预检是重点怀疑点，但 TLS/DNS/网络仍未排除。自动加载解决无需手动启动和日志完整度，不会绕过浏览器 CORS 安全边界。
-
-## 全直连 DEBUG
-
-assets/openhongguo-runtime.js 在请求阶段发出本地诊断事件：
-- transport.request：方法、host/path、query 参数名、请求头名、body 字节数、凭据模式。
-- transport.response：状态码、耗时，以及浏览器实际暴露的 Content-Type/Length/Range、Accept-Ranges、Access-Control-Allow-*、Vary、Server、CF-Ray 等响应头。
-- transport.error：目标、耗时、错误名、原始错误文本和有限原因提示。
-- IndexedDB profile load/save，SDK 初始化与调用阶段，JS uncaught/unhandled rejection，媒体 load/playing/waiting/stalled/error/encrypted 状态。
-
-日志不伪造浏览器不可见的 HTTP 预检结果，不记录 Cookie 值、签名头、完整签名 URL 或内容密钥。
-
-## 自动化/CI
-
-首轮 CI Run #46336425079 在 Static checks and SDK smoke test 失败，原因是检查器 VERSION 变量声明顺序和 Worker 名称断言；已在提交 3ea04b84aec5a493ba9d1ed3131f2c4a4c16d04b 修正。该提交对应完整 CI Run #46336596178 已通过（Linux build-and-smoke、Windows npm test 均成功）：npm test、Pages Functions 构建/运行时 smoke、Workers dry-run/运行时 smoke 全部通过。CI 不证明真实浏览器上游 CORS、媒体 Range、EME/CENC 播放成功。
-
-## 部署状态
-
-- Next 功能迁移提交：fead6cbc9de39cd13baa2a0e23dcfef0c3a0b5ba。
-- Next CI 修复提交：3ea04b84aec5a493ba9d1ed3131f2c4a4c16d04b。
-- CI Run #46336596178：通过；https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46336596178。
-- 当前 main 截至本交接文档变更前为 3ea04b84aec5a493ba9d1ed3131f2c4a4c16d04b；文档同步会产生一个新的 docs commit。
-- Next 测试站：https://beixiaoguo-cf-next-test.pages.dev/；用户已提供 v0.1.26 的真实浏览器 DEBUG。v0.1.27 是否已经由 Pages 自动部署，仍需单独核验，不能用 CI 单独证明。
-- 生产维护仓库 xiaobei206/beixiaoguo-CF、生产 Pages、域名与 Worker route：本轮未修改。
-- 生产 fork/线上实际 Worker 版本：不作为本轮验收目标，也未声称已更新。
-
-## 下一步第一动作
-
-下一步先确认是否存在 Next 独立 Pages 的最新部署以及部署 commit；若当前站点确实自动连接本仓库，核对它实际部署的是本次 SHA，否则将 Next 部署至独立 HTTPS 测试站。分别测试混合模式与全直连模式的相同动作（推荐 → 详情/分集 → 播放模型 → 媒体 → CENC/Range），用 DEBUG 包比较真实失败阶段。当前真实浏览器/测试站结果仍未验证。生产切换必须另获用户明确授权。
+### 下一步真实验收
+1. 确认独立测试站页脚/资源缓存版本为 0.1.30。
+2. Android：默认预解析 2/媒体预热 1/浏览器 0，测试连续播放并观察 DEBUG 的 `playback.edge.prefetch.start/ready` 和 `media.edge-cache.ready`。
+3. iPhone/iPad：先用默认设置。若继续出现几集后失败，把 CF 解析设为 1、媒体预热 0、浏览器 0；检查是否仍有上游/会话错误。Safari 隐藏预加载是 best-effort。
+4. Desktop：默认预解析 3/媒体预热 1/浏览器 1；若卡顿，先浏览器预加载改 0、媒体预热改 0，保留解析 2–3 进行比较。
+5. 比较时每次只改一个维度，并将 DEBUG 诊断包与设备/浏览器版本一起留存。

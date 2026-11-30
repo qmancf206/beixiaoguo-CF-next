@@ -1,6 +1,6 @@
 # 客户端直连分级验证计划与结果表
 
-## 当前结论（v0.1.29）
+## 当前结论（v0.1.30）
 
 Next 当前提供两个可切换模式，用相同作品/操作对比网络路径。主页 DEBUG 一键切入 /direct.html，全直连页 DEBUG 可返回混合模式。
 
@@ -46,6 +46,16 @@ openhongguo: transport failure: https://log5-applog-lq.fqnovel.com/service/2/dev
 ## v0.1.29 已通过的自动化结果
 
 GitHub Actions Run #41（commit `ec70c23410d69a2b42fa325a6aeab98a9f9461cd`）Linux/Windows 均通过。Pages/Workers runtime smoke 验证多集预取入口返回 HTTP 410 / `PREFETCH_DISABLED`。这只证明本地 Wrangler 运行时和代码契约，不证明外部 Pages 测试站或真实浏览器上游请求。
+
+## v0.1.30 播放设置验收
+
+混合模式主页顶部「⚙ 设置」有三个独立控件：CF 后台预解析 0–6 集、CF 后台整段 CENC 媒体预热 0–3 集、浏览器隐藏 video 预加载 0–2 集。配置保存在当前浏览器 localStorage。首次推荐值为 Android/iOS 2/1/0、桌面 3/1/1。
+
+验收建议：先在每台设备保持推荐值播放同一剧集，观察 DEBUG 的 `playback.edge.prefetch.start/ready`、`playback.browser.preload.start/ready`、`media.edge-cache.ready` 和播放器 waiting/stalled；之后每轮只调整一个参数。设置为 edge 0 应返回空预取结果且不调用上游 SDK；media warm 0 应没有 `media.edge-cache.ready`；browser 0 应没有 `playback.browser.preload.start`。Safari/iOS 可能忽略 preload 提示，不能用设置值推断完整下载成功。
+
+## v0.1.30 自动化结果
+
+GitHub Actions Run #43（commit `484cb776a14d71a4cade912aeb42458fb430feb3`）Linux/Windows 均通过，含预解析配置 helper 单测、Pages Functions 和 Workers 运行时预取=0 smoke。它验证代码契约，不代表 Pages 线上已部署或真实播放已通过。
 
 ## 自动化和真实验收边界
 

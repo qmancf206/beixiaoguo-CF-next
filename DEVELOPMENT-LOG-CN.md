@@ -1,5 +1,19 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.1.30：增加每设备播放缓存设置
+
+- 用户反馈：Android 当前似乎恢复；iOS 播放数集后又失败；桌面播放略有卡顿。用户希望不再为每个缓存集数修改常量、重新编译发布，而是通过设置界面动态调整。
+- 主页顶部加入「⚙ 设置」入口。三个配置项互相独立：CF 后台预解析（0–6 集）、CF 后台整段 CENC 媒体预热（0–3 集）、浏览器隐藏 video 预加载（0–2 集）。
+- 配置存入当前浏览器 profile 的 localStorage；设备分类识别 iOS/iPadOS、Android、Desktop。首次推荐：手机 (解析2/媒体预热1/浏览器0)，桌面 (3/1/1)。用户可以手动修改并恢复按设备类型推荐值。
+- 前端保存后即时影响当前播放的后续预取：设置改变会增加 generation、清理旧的后续解析缓存并重新排队；旧在途请求不能取消，但返回结果不会覆盖新配置。浏览器预加载调整立即同步隐藏播放器集合。
+- CF 请求 payload 显式传递 `edgePrefetchCount` 与 `mediaWarmCount`。服务端 `functions/playback-prefetch-options.js` 去重/过滤 episode IDs，强制解析最大 6 集、媒体预热最大 3 集，且媒体预热数不超过本次解析集数；预解析数为 0 时不执行 SDK 调用，媒体预热数为 0 时不下载 CENC 整段媒体。
+- CF 整段媒体预热仅针对受保护 CENC，既有每媒体 32 MiB 上限保留；普通非保护流只预解析播放地址，不额外整段下载。浏览器预加载受 Safari/iOS 控制，`preload=auto` 是提示，不能保证浏览器完整缓存。
+- 新增 `tests/playback-prefetch-options.test.mjs`，覆盖解析/预热独立数量、0 关闭、服务端硬上限、非法/重复 ID 清理和向后兼容；Pages/Workers smoke 都验证 0 配置返回空结果。
+- GitHub Actions Run #43（commit `484cb776a14d71a4cade912aeb42458fb430feb3`）成功：Linux 静态/SDK 测试、Pages Functions bundle/runtime、Workers bundle/runtime、Windows npm test 全部通过。链接：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46360765971。
+- 尚未核实独立 Pages 测试站部署版本；不声称真实 iOS/Android/桌面浏览器体验已经改善。生产仓库、生产 Pages、域名与正式 Worker route 未修改。
+
+# 开发日志 — 贝小果 Next
+
 ## 2026-11-30 — v0.1.29：关闭 CF 多集预取并增加全直连凭据诊断
 
 - 用户授权同时排查混合模式后续集 503/运行时异常和全直连长期无法加载。仅修改 Next 实验仓库；生产参考仓库及生产 Pages/DNS/Worker route 均未触碰。
