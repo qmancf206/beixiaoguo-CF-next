@@ -88,18 +88,19 @@ const VIDEO_CODECS = {
 const DEFAULT_VIDEO_CODECS = ["avc1.42E01E"];
 const DEFAULT_AUDIO_CODECS = ["mp4a.40.2"];
 export function buildClearKeyConfiguration(stream = {}) {
-  const rawCodec = String(stream && stream.codec || "").trim().toLowerCase();
+  const rawCodec = String(stream && stream.codec || "").trim();
   const tokens = rawCodec.replace(/["']/g, "").split(/[,\s;]+/).filter(Boolean);
   const videoCodecs = [];
   const audioCodecs = [];
   for (const token of tokens) {
+    const lower = token.toLowerCase();
     if (/^(avc1|avc3|hvc1|hev1|av01|vp09|mp4v)\./i.test(token)) {
       videoCodecs.push(token);
     } else if (/^(mp4a|ac-3|ec-3|ac-4|alac)\./i.test(token)) {
       audioCodecs.push(token);
-    } else if (VIDEO_CODECS[token]) {
-      videoCodecs.push(...VIDEO_CODECS[token]);
-    } else if (token === "aac") {
+    } else if (VIDEO_CODECS[lower]) {
+      videoCodecs.push(...VIDEO_CODECS[lower]);
+    } else if (lower === "aac") {
       audioCodecs.push("mp4a.40.2");
     }
   }

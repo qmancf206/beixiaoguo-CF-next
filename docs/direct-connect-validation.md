@@ -21,7 +21,7 @@ Next 保留完整全直连实验，并在混合模式内保留可选路线 A。�
 ### 自动化状态与边界
 
 - v0.1.34 CI Run #64 已通过：[Run #64](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46400556038)。
-- v0.1.35 代码提交 `0e763256f62c115bd469a8d8a9d277036abca641` 的 [Run #65](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46404659461) 已触发，最终结果待核验。
+- v0.1.35 Run #65 的 RFC 6381 大小写断言失败，原因已修正；Run #66 仍使用旧逻辑。大小写修正后的最新 main CI 待核验。
 - 用户最新日志为测试站 v0.1.34；v0.1.35 测试站部署尚未确认。路线 A 仍未取得真实 EME/CENC 播放成功证据。
 
 ## 混合模式路线 A 验证流程
