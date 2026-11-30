@@ -4,7 +4,7 @@
 
 ## 当前版本与判断（v0.1.36）
 
-- 当前开发主线提交：40d198fbe58c0e828904b35a7fb78b337a7442be；[GitHub Actions CI Run #72 已成功](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46416511900)。
+- v0.1.36 应用代码基线提交：40d198fbe58c0e828904b35a7fb78b337a7442be；A/B 文档汇总提交 1253482c5225de5c98d7f3719f77ea1106640768 的 [GitHub Actions CI Run #73 已成功](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46429653963)。
 - 用户最新在独立测试域 beixiaoguo-cf-next-test.pages.dev 实测 v0.1.36：Firefox 161 对映射得到的 HEVC/AAC ClearKey EME 配置在 requestMediaKeySystemAccess 报 NotSupportedError；同一日志中 video.canPlayType() 对候选返回 probably，MediaSource.isTypeSupported() 返回 true。
 - Edge 158 的 v0.1.36 日志中，HEVC/AAC 候选能力检查也显示支持，且部分播放尝试通过 EME 初始化、MediaKeys 绑定和媒体源赋值；收集到的日志窗口仍只显示 waiting、readyState=0、duration=null，尚没有足够证据证明进入 loadedmetadata / playing。
 - 所以路线 A 还未证实能播，但问题范围正在缩小。普通 MIME 能力检查通过，不等于 EME 接受配置，更不等于真实媒体成功解码。

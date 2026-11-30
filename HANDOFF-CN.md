@@ -3,9 +3,9 @@
 ## 当前阶段：v0.1.36 — A/B 路线评审与真实浏览器证据校准
 
 ### 仓库与 CI
-- 开发仓库：xiaobei206/beixiaoguo-CF-next；本轮开始时 main 为 40d198fbe58c0e828904b35a7fb78b337a7442be（v0.1.36）。
-- 当前主线起始提交对应的 [GitHub Actions CI Run #72](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46416511900) 已成功。它覆盖代码构建、Node/Go 测试和 smoke 契约，不代表真实 CENC 视频播放成功。
-- 最新用户提供的 Edge/Firefox 浏览器日志本身标注 v0.1.36 与独立测试站 beixiaoguo-cf-next-test.pages.dev。本轮文档更新后应核验新文档提交触发的 CI。
+- 开发仓库：xiaobei206/beixiaoguo-CF-next；v0.1.36 应用代码基线为 40d198fbe58c0e828904b35a7fb78b337a7442be。
+- 代码提交的 [GitHub Actions CI Run #72](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46416511900) 已成功；A/B 文档汇总提交 1253482c5225de5c98d7f3719f77ea1106640768 对应的 [CI Run #73](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46429653963) 也已成功，Linux 构建/Pages 与 Workers smoke、Windows npm test 全部通过。这些只证明自动化覆盖的构建与测试，不代表真实 CENC 视频播放成功。
+- 最新用户提供的 Edge/Firefox 浏览器日志本身标注 v0.1.36 与独立测试站 beixiaoguo-cf-next-test.pages.dev。
 - 生产参考仓库 xiaobei206/beixiaoguo-CF 保持只读；没有修改生产 Pages、DNS、Worker routes、正式 Secrets 或正式用户流量。
 
 ### 产品/播放路线边界（必须保持区分）

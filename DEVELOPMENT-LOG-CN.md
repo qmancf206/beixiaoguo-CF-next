@@ -6,6 +6,7 @@
 - 本轮开始时当前 main 为 40d198fbe58c0e828904b35a7fb78b337a7442be（v0.1.36）。
 - [GitHub Actions CI Run #72](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46416511900) 已成功；旧交接文档中写“Run #72 待验证”的状态已过期。这个 CI 只证明自动化测试通过，不等于浏览器真实媒体播放通过。
 - 根据用户当日补充的 Edge 158 / Firefox 161 v0.1.36 日志，更新 README、START-HERE、架构、验证方案和 HANDOFF；新建 docs/AI-STUDIO-REVIEW-CN.md，供独立技术评审。保留生产仓库只读边界。
+- 文档汇总提交 1253482c5225de5c98d7f3719f77ea1106640768 对应的 [CI Run #73 已成功](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46429653963)：Linux build-and-smoke 与 Windows npm test 均通过。该结果覆盖此轮全部文档，不表示浏览器真实播放通过。
 
 ### 最新用户实测
 - Firefox 161：播放 API/设备注册成功；上游 codec 标记 bytevc1。hvc1/hev1 候选的 canPlayType 为 probably、MSE isTypeSupported 为 true，AAC 候选也显示 probably/true。但 episode 3、4 的 requestMediaKeySystemAccess 立即以 NotSupportedError 失败，没有进入 createMediaKeys/setMediaKeys/媒体打开。

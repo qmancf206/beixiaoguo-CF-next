@@ -6,7 +6,7 @@ xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端直连分级实验线�
 
 ## 当前阶段：v0.1.36，A/B 技术路线重新评估
 
-- 当前 main：40d198fbe58c0e828904b35a7fb78b337a7442be；CI [Run #72 通过](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46416511900)。
+- v0.1.36 应用代码基线：40d198fbe58c0e828904b35a7fb78b337a7442be；A/B 文档汇总提交：1253482c5225de5c98d7f3719f77ea1106640768；CI [Run #73 通过](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46429653963)。
 - 默认 CENC 兼容模式继续经 CF Range/WASM 解密，不因路线 A 的失败而改变生产基线。
 - 路线 A：原生 HTMLVideoElement + EME ClearKey 直接访问上游媒体，不经 CF 中转正文。v0.1.36 Edge 158 与 Firefox 161 实测仍未证明实际播放成功；最新结果整理在 docs/direct-connect-validation.md。
 - 路线 B：浏览器 Fetch 直接对上游读取 Range，复用/移植仓库中现有 CENC MP4 布局解析和 AES-CTR 解密逻辑到浏览器/WASM，再把解密后的媒体交给原生播放器。B 不依赖 EME，但需要自己完成分段读取、MP4 初始化/样本处理、MSE 或等价交付、seek、取消与缓冲。完整播放管线当前尚未实现/验收。
