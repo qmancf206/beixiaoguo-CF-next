@@ -6,8 +6,10 @@
 
 Next 是匿名浏览器客户端的直连分级实验线。必须保留完整 CF 版应用，并在同一测试站提供两种可切换模式：
 
-- 混合模式：CF Pages Functions/Worker 发起匿名 API/设备注册调用；普通非受保护媒体尽量由用户浏览器直连；CENC 受保护媒体使用 CF Range 解密。
-- 全直连实验：浏览器本地运行 openhongguo Go/WASM SDK，直接访问匿名设备注册、内容 API 和媒体 CDN，浏览器本地尝试 EME ClearKey。
+- 混合兼容模式：CF Pages Functions/Worker 发起匿名 API/设备注册调用；普通非受保护媒体尽量由用户浏览器直连；CENC 受保护媒体使用 CF Range 解密。
+- 混合路线 A：同样由 CF 处理 API/播放模型，但受保护媒体正文由浏览器原生 EME ClearKey 直连上游；显式选择，失败不静默回退。
+- 全直连实验：浏览器本地运行 openhongguo Go/WASM SDK，直接访问匿名设备注册、内容 API 和媒体 CDN，浏览器本地尝试 EME ClearKey；独立 DEBUG 必须保留。
+- 路线 B（本地 Range/WASM CENC）在路线 A 完成真实设备验收后推进，不能用整段 Blob 读取冒充 Range 直连。
 - 主页 DEBUG 一键进入全直连；全直连页 DEBUG 一键返回混合模式。不得为了省事把全直连失败藏在自动回退后面；两种模式必须可分别观察、比较。
 
 本站不设账号、不要求密码、不维护持久用户数据库。收藏/观看历史和直连 SDK 匿名档案保存在本机浏览器。混合模式的 CF 运行实例只可在内存里保留执行请求所需的暂态 SDK 状态，不写 KV、D1 或其他持久用户库。

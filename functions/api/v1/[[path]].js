@@ -4,8 +4,9 @@ import { ensureCencRuntime } from "../../cenc-runtime.js";
 import { openMediaSession, parseByteRange, parseContentRange, safeMediaSource, sealMediaSession } from "../../media-session.js";
 import { resolveMediaSourceForDiagnostic } from "../../media-source-diagnostic.js";
 import { normalizePlaybackPrefetchOptions } from "../../playback-prefetch-options.js";
+import { buildEmeDirectPlaybackInfo, EME_DIRECT_NO_STORE_HEADERS, normalizePlaybackMediaMode } from "../../playback-mode.js";
 
-const VERSION = "0.1.30";
+const VERSION = "0.1.31";
 const MAX_CLIENTS = 128;
 const MAX_PROFILES = 256;
 const clients = new Map();
@@ -751,7 +752,10 @@ export async function onRequest(context) {
       let payload;
       try { payload = await request.json(); }
       catch (_) { return sendError(400, "PREFETCH_BODY_INVALID", "预读请求正文不是有效 JSON。"); }
-      const {episodeIds,edgePrefetchCount,mediaWarmCount} = normalizePlaybackPrefetchOptions(payload);
+      const normalizedPrefetch=normalizePlaybackPrefetchOptions(payload);
+      const {episodeIds,edgePrefetchCount}=normalizedPrefetch;
+      const mediaMode=normalizePlaybackMediaMode(payload?.mediaMode);
+      const mediaWarmCount=mediaMode==="eme-direct"?0:normalizedPrefetch.mediaWarmCount;
       if (!episodeIds.length) {
         return sendJson({items:[],requested:0,ready:0,edgePrefetchCount,mediaWarmRequested:0,edgeCache:{stored:0,skipped:0,failed:0,scheduled:0}});
       }
@@ -771,45 +775,29 @@ export async function onRequest(context) {
           delete data._mediaSources;
           delete data._encryption;
           if (data.protected) {
-            if (encryption && encryption.toLowerCase() !== "cenc-aes-ctr") {
-              items.push({ episodeId, errorCode: "CENC_SCHEME_UNSUPPORTED", error: "此分集不是受支持的 CENC AES-CTR 渐进式 MP4。" });
-              continue;
-            }
-            const key = result?.contentKey?.key;
-            if (typeof key !== "string" || !/^[a-fA-F0-9]{32}$/.test(key)) {
-              items.push({ episodeId, errorCode: "CENC_KEY_UNAVAILABLE", error: "SDK 未能为此受保护分集派生有效的 CENC 内容密钥。" });
-              continue;
-            }
-            if (typeof secret !== "string" || secret.length < 32) {
-              debugRecord(session, "error", "media.secret.missing", {
-                runtime:runtimeName, secretBound:typeof secret === "string",
-                secretLengthValid:typeof secret === "string" && secret.length >= 32
-              }, requestTrace);
-              items.push({ episodeId, errorCode: "MEDIA_SECRET_REQUIRED", error: mediaSecretSetupMessage(runtimeName) });
-              continue;
-            }
+            if (encryption && encryption.toLowerCase() !== "cenc-aes-ctr") { items.push({episodeId,errorCode:"CENC_SCHEME_UNSUPPORTED",error:"此分集不是受支持的 CENC AES-CTR 渐进式 MP4。"});continue; }
+            const key=result?.contentKey?.key;
+            if(typeof key!=="string"||!/^[a-fA-F0-9]{32}$/.test(key)){items.push({episodeId,errorCode:"CENC_KEY_UNAVAILABLE",error:"SDK 未能为此受保护分集派生有效的 CENC 内容密钥。"});continue;}
             let safeSources;
-            try { safeSources = [...new Set(sources.map((source) => safeMediaSource(source)))].slice(0, 2); }
-            catch (_) {
-              items.push({ episodeId, errorCode: "MEDIA_SOURCE_REJECTED", error: "上游返回的视频地址不符合安全要求。" });
-              continue;
+            try{safeSources=[...new Set(sources.map(source=>safeMediaSource(source)))].slice(0,2);}
+            catch(_){items.push({episodeId,errorCode:"MEDIA_SOURCE_REJECTED",error:"上游返回的视频地址不符合安全要求。"});continue;}
+            if(!safeSources.length){items.push({episodeId,errorCode:"PLAYBACK_EMPTY",error:"没有可用的受保护视频地址。"});continue;}
+            const now=Date.now();
+            const upstreamExpiry=Number(data.expires_at)>0?Number(data.expires_at)*1000:now+MEDIA_SESSION_LIFETIME_MS;
+            const expiresAt=Math.min(now+MEDIA_SESSION_LIFETIME_MS,upstreamExpiry);
+            if(expiresAt<=now+10000){items.push({episodeId,errorCode:"PLAYBACK_EXPIRED",error:"播放地址即将过期，请重新打开本集。"});continue;}
+            if(mediaMode==="eme-direct"){
+              try{Object.assign(data,buildEmeDirectPlaybackInfo(data,safeSources,key,expiresAt));}
+              catch(_){items.push({episodeId,errorCode:"CENC_DIRECT_INFO_INVALID",error:"无法为原生 EME 直连创建安全的播放信息。"});continue;}
+              debugRecord(session,"info","playback.cenc.eme-direct.prefetch-ready",{episodeId,mediaHost:new URL(safeSources[0]).hostname,expiresAt},requestTrace);
+            }else{
+              if(typeof secret!=="string"||secret.length<32){
+                debugRecord(session,"error","media.secret.missing",{runtime:runtimeName,secretBound:typeof secret==="string",secretLengthValid:typeof secret==="string"&&secret.length>=32},requestTrace);
+                items.push({episodeId,errorCode:"MEDIA_SECRET_REQUIRED",error:mediaSecretSetupMessage(runtimeName)});continue;
+              }
+              const mediaToken=await sealMediaSession({v:1,sources:safeSources,key,exp:expiresAt,episodeId,debugSession:session},secret);
+              data.src="/api/v1/media/"+mediaToken;data.expires_at=Math.floor(expiresAt/1000);
             }
-            if (!safeSources.length) {
-              items.push({ episodeId, errorCode: "PLAYBACK_EMPTY", error: "上游没有返回可用的受保护视频地址。" });
-              continue;
-            }
-            const now = Date.now();
-            const upstreamExpiry = Number(data.expires_at) > 0 ? Number(data.expires_at) * 1000 : now + MEDIA_SESSION_LIFETIME_MS;
-            const expiresAt = Math.min(now + MEDIA_SESSION_LIFETIME_MS, upstreamExpiry);
-            if (expiresAt <= now + 10000) {
-              items.push({ episodeId, errorCode: "PLAYBACK_EXPIRED", error: "播放地址即将过期，请重新打开本集。" });
-              continue;
-            }
-            const mediaToken = await sealMediaSession({
-              v: 1, sources: safeSources, key, exp: expiresAt, episodeId, debugSession: session
-            }, secret);
-            data.src = "/api/v1/media/" + mediaToken;
-            data.expires_at = Math.floor(expiresAt / 1000);
           }
           if (!data.src) {
             items.push({ episodeId, errorCode: "PLAYBACK_EMPTY", error: "没有可用的播放地址。" });
@@ -835,10 +823,11 @@ export async function onRequest(context) {
         cacheWarm.failed += warmResult.failed;
       }
       debugRecord(session, "info", "playback.prefetch.completed", {
-        requested:episodeIds.length, ready, edgePrefetchCount, mediaWarmRequested:mediaWarmCount,
-        mediaWarmable:warmable.length, edgeCache:cacheWarm
-      }, requestTrace);
-      return sendJson({items,requested:episodeIds.length,ready,edgePrefetchCount,mediaWarmRequested:mediaWarmCount,edgeCache:cacheWarm});
+        requested:episodeIds.length,ready,edgePrefetchCount,mediaMode,mediaWarmRequested:mediaWarmCount,
+        mediaWarmable:warmable.length,edgeCache:cacheWarm
+      },requestTrace);
+      const responseHeaders=mediaMode==="eme-direct"?EME_DIRECT_NO_STORE_HEADERS:{};
+      return sendJson({items,requested:episodeIds.length,ready,edgePrefetchCount,mediaMode,mediaWarmRequested:mediaWarmCount,edgeCache:cacheWarm},200,responseHeaders);
     }
     if (parts[0] === "play" && parts[1]) {
       const result = await callClient(session, "resolvePlayback", requestTrace, parts[1]);
@@ -848,33 +837,35 @@ export async function onRequest(context) {
       const encryption = data._encryption || "";
       delete data._mediaSources;
       delete data._encryption;
-      if (data.protected) {
-        if (encryption && encryption.toLowerCase() !== "cenc-aes-ctr") return sendError(415,"CENC_SCHEME_UNSUPPORTED","此分集不是受支持的 CENC AES-CTR 渐进式 MP4。");
-        const key = result?.contentKey?.key;
-        if (typeof key !== "string" || !/^[a-fA-F0-9]{32}$/.test(key)) return sendError(502,"CENC_KEY_UNAVAILABLE","SDK 未能为此受保护分集派生有效的 CENC 内容密钥。");
-        const secret = context.env?.BXG_MEDIA_SECRET;
-        if (typeof secret !== "string" || secret.length < 32) {
-          debugRecord(session, "error", "media.secret.missing", {
-            runtime:runtimeName,
-            host:url.hostname,
-            secretBound:typeof secret === "string",
-            secretLengthValid:typeof secret === "string" && secret.length >= 32
-          }, requestTrace);
-          return sendError(503,"MEDIA_SECRET_REQUIRED",mediaSecretSetupMessage(runtimeName));
-        }
+      if(data.protected){
+        if(encryption&&encryption.toLowerCase()!=="cenc-aes-ctr")return sendError(415,"CENC_SCHEME_UNSUPPORTED","此分集不是受支持的 CENC AES-CTR 渐进式 MP4。");
+        const key=result?.contentKey?.key;
+        if(typeof key!=="string"||!/^[a-fA-F0-9]{32}$/.test(key))return sendError(502,"CENC_KEY_UNAVAILABLE","SDK 未能为此受保护分集派生有效的 CENC 内容密钥。");
         let safeSources;
-        try { safeSources=[...new Set(sources.map((source)=>safeMediaSource(source)))].slice(0,2); }
-        catch (_) { return sendError(502,"MEDIA_SOURCE_REJECTED","上游返回的视频地址不符合安全要求。"); }
-        if (!safeSources.length) return sendError(502,"PLAYBACK_EMPTY","上游没有返回可用的受保护视频地址。");
+        try{safeSources=[...new Set(sources.map(source=>safeMediaSource(source)))].slice(0,2);}
+        catch(_){return sendError(502,"MEDIA_SOURCE_REJECTED","上游返回的视频地址不符合安全要求。");}
+        if(!safeSources.length)return sendError(502,"PLAYBACK_EMPTY","上游没有返回可用的受保护视频地址。");
         const now=Date.now();
         const upstreamExpiry=Number(data.expires_at)>0?Number(data.expires_at)*1000:now+MEDIA_SESSION_LIFETIME_MS;
         const expiresAt=Math.min(now+MEDIA_SESSION_LIFETIME_MS,upstreamExpiry);
         if(expiresAt<=now+10000)return sendError(502,"PLAYBACK_EXPIRED","播放地址即将过期，请重新打开本集。");
+        const mediaMode=normalizePlaybackMediaMode(url.searchParams.get("mediaMode"));
+        if(mediaMode==="eme-direct"){
+          let directInfo;
+          try{directInfo=buildEmeDirectPlaybackInfo(data,safeSources,key,expiresAt);}
+          catch(_){return sendError(502,"CENC_DIRECT_INFO_INVALID","无法为原生 EME 直连创建安全的播放信息。");}
+          debugRecord(session,"info","playback.cenc.eme-direct.ready",{episodeId:parts[1],mediaHost:new URL(safeSources[0]).hostname,sourceCount:safeSources.length,expiresAt},requestTrace);
+          return sendJson(directInfo,200,EME_DIRECT_NO_STORE_HEADERS);
+        }
+        const secret=context.env?.BXG_MEDIA_SECRET;
+        if(typeof secret!=="string"||secret.length<32){
+          debugRecord(session,"error","media.secret.missing",{runtime:runtimeName,host:url.hostname,secretBound:typeof secret==="string",secretLengthValid:typeof secret==="string"&&secret.length>=32},requestTrace);
+          return sendError(503,"MEDIA_SECRET_REQUIRED",mediaSecretSetupMessage(runtimeName));
+        }
         let mediaToken;
-        try { mediaToken=await sealMediaSession({v:1,sources:safeSources,key,exp:expiresAt,episodeId:parts[1],debugSession:session},secret); }
-        catch (_) { return sendError(503,"MEDIA_SESSION_SEAL_FAILED","无法创建安全的受保护播放会话。"); }
-        data.src="/api/v1/media/"+mediaToken;
-        data.expires_at=Math.floor(expiresAt/1000);
+        try{mediaToken=await sealMediaSession({v:1,sources:safeSources,key,exp:expiresAt,episodeId:parts[1],debugSession:session},secret);}
+        catch(_){return sendError(503,"MEDIA_SESSION_SEAL_FAILED","无法创建安全的受保护播放会话。");}
+        data.src="/api/v1/media/"+mediaToken;data.expires_at=Math.floor(expiresAt/1000);
         debugRecord(session,"info","playback.cenc.session.ready",{episodeId:parts[1],sourceCount:safeSources.length,expiresAt},requestTrace);
       }
       return sendJson(data);

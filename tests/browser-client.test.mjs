@@ -35,7 +35,20 @@ test("playback settings are persisted per browser and wired to all three prefetc
   assert.match(mainHTML, /id="playback-settings-edge-count"/);
   assert.match(mainHTML, /id="playback-settings-media-warm"/);
   assert.match(mainHTML, /id="playback-settings-browser-count"/);
-  assert.match(mainApp, /const APP_VERSION = "0.1.30";/);
+  assert.match(mainApp, /const APP_VERSION = "0.1.31";/);
+});
+
+test("mixed playback exposes Route A while compatibility and full-direct remain independent", async () => {
+  assert.match(mainHTML, /id="playback-settings-media-mode"/);
+  assert.match(mainHTML, /value="edge"/);
+  assert.match(mainHTML, /value="eme-direct"/);
+  assert.match(mainApp, /playbackSettings.mediaMode==="eme-direct"/);
+  assert.match(mainApp, /cfMediaProxy:false/);
+  assert.match(mainApp, /不会静默回退到 CF 兼容模式/);
+  const api = await readFile(new URL("../functions/api/v1/[[path]].js", import.meta.url), "utf8");
+  assert.match(api, /normalizePlaybackMediaMode/);
+  assert.match(api, /buildEmeDirectPlaybackInfo/);
+  assert.match(api, /EME_DIRECT_NO_STORE_HEADERS/);
 });
 
 test("CF-compatible main client exposes a one-click switch to full-direct mode", () => {

@@ -41,10 +41,14 @@ export async function startClearKeyPlayback(video, options) {
     if (disposed) return;
     const session = mediaKeys.createSession("temporary");
     sessions.add(session);
-    session.addEventListener("message", async (messageEvent) => {
+    session.addEventListener("message", (messageEvent) => {
       if (disposed) return;
-      const license = buildClearKeyResponse(messageEvent.message, keyHex);
-      await session.update(license);
+      Promise.resolve().then(async () => {
+        const license=buildClearKeyResponse(messageEvent.message,keyHex);
+        await session.update(license);
+      }).catch((error)=>video.dispatchEvent(new CustomEvent("bxg-playback-error",{
+        detail:String(error&&error.message?error.message:error)
+      })));
     });
     await session.generateRequest(event.initDataType, event.initData);
   };
@@ -59,7 +63,7 @@ export async function startClearKeyPlayback(video, options) {
   video.crossOrigin = "anonymous";
   video.src = stream.url;
   video.load();
-  await video.play();
+  if(options.playOnStart!==false)await video.play();
   return async () => {
     disposed = true;
     video.removeEventListener("encrypted", onEncrypted);

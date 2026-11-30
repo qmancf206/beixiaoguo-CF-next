@@ -1,6 +1,15 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.30 — 每设备播放缓存设置与 CF 预热参数动态化
+## 当前阶段：v0.1.31 — CENC 路线 A：原生 EME 直连媒体
+
+- 开发仓库：`xiaobei206/beixiaoguo-CF-next`，本轮起点 `cefdabe7c375366b2bd9dae7e6f174541d3a65de`；生产参考仓库仅作只读对照。
+- 主页「⚙ 设置」增加受保护 CENC 视频模式选择：默认兼容模式保留 CF Range 解密；实验路线 A 仍由 CF 获取播放模型，但浏览器使用原生 EME ClearKey 直接访问上游视频正文。
+- Route A 的播放/预解析响应设置 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`；ClearKey 和短时 URL 不写入诊断日志、localStorage 或观看历史。路线 A 不要求 `BXG_MEDIA_SECRET` 创建 CF 媒体会话，也不执行 CF 整段媒体预热/隐藏 video 预加载。
+- Route A 显式 opt-in，失败不静默回退；全直连 `/direct.html` 和独立 transport DEBUG 保留。路线 B（本地 Range/WASM CENC）还没有实现，待 A 在真实设备上通过连续播放、切集和 seek 验证后推进。
+- 本轮自动测试与 CI 状态以提交触发后的真实 GitHub Actions 为准；提交前尚未确认。真实浏览器、独立 HTTPS 测试站部署与播放体验仍待验证。生产仓库 `xiaobei206/beixiaoguo-CF`、生产 Pages/DNS/Worker route 未修改。
+- 下一步：核对 CI，再在独立测试站对比兼容模式与 A，并继续独立排查全直连的 device_register Fetch 失败。
+
+## 历史交接记录：v0.1.30 — 每设备播放缓存设置与 CF 预热参数动态化
 
 本节为当前有效状态；下方 v0.1.29 及更早的内容是历史记录。
 

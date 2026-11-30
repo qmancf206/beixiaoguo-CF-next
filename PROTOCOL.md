@@ -2,13 +2,17 @@
 
 ## 1. 默认架构
 
-Next 同时保留完整 CF 应用和全直连实验。主页默认进入混合模式，避免由于浏览器跨域限制而失去完整功能；主页 DEBUG 提供“全直连试验”，直接打开 /direct.html。全直连页 DEBUG 可以返回混合模式。这是对比实验设计，不是悄悄自动回退。
+Next 保留完整 CF 应用和全直连实验；混合模式内有两条 CENC 路径。默认是 CF Range 解密兼容模式，用户可在「⚙ 设置」切换到路线 A（原生 EME、视频正文直连）。主页 DEBUG 仍可独立打开 /direct.html；全直连页 DEBUG 也可返回主页。任何路径失败都不静默切换到另一条路径。
 
 ## 2. 两种真实链路
 
-### 混合模式（主页）
+### 混合兼容模式（主页默认）
 
-浏览器 → 同站 /api/v1/* → Cloudflare Pages Functions/Worker → openhongguo SDK/上游 API。常规非受保护媒体尽可能由 HTMLVideoElement 直接播放上游 URL；CENC 受保护媒体由 CF 按 Range 从上游读取、逐段解密并返回浏览器。保留原有边缘解析预取、浏览器视频预加载、图片 HEIC 回退、收藏/搜索/榜单/热搜与 DEBUG。
+浏览器 → 同站 `/api/v1/*` → Cloudflare Pages Functions/Worker → openhongguo SDK/上游 API。普通非保护媒体由 HTMLVideoElement 直连上游；CENC 受保护媒体由 CF 按 Range 逐段读取、解密并返回浏览器。
+
+### 混合路线 A（主页可选）
+
+API 和播放模型仍由 CF 处理，播放信息通过 no-store 响应把短时上游地址及 ClearKey 临时交给当前页面；HTMLVideoElement + EME ClearKey 直接向上游请求视频正文，绕过 `/api/v1/media/*`。密钥不得进入 DEBUG、localStorage、观看历史或服务器日志。此模式失败不自动回退；路线 B 另行试验。
 
 ### 全直连实验（/direct.html）
 

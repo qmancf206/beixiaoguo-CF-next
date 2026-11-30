@@ -5,6 +5,7 @@ const required = [
   "public/index.html", "public/assets/app.js", "public/assets/app.css",
   "public/direct.html", "public/assets/direct-app.js", "public/assets/direct-client.css",
   "public/assets/openhongguo-runtime.js", "public/assets/local-data.js", "public/assets/clear-key.js",
+  "functions/playback-mode.js", "tests/playback-mode.test.mjs",
   "public/assets/openhongguo.wasm", "public/assets/wasm_exec.js",
   "assets/app.js", "assets/client.css", "assets/openhongguo-runtime.js", "assets/local-data.js", "assets/clear-key.js",
   "scripts/build-direct-client.mjs", "scripts/smoke-openhongguo-wasm.mjs",
@@ -19,16 +20,28 @@ const html = await readFile("public/index.html", "utf8");
 const js = await readFile("public/assets/app.js", "utf8");
 const styles = await readFile("public/assets/app.css", "utf8");
 if (js.includes("按需 Range 解密尚未迁移到边缘函数") || js.includes("受保护的 CENC 流暂不可播放")) throw new Error("播放器仍包含过时的 CENC 未迁移／不可播放提示。");
-if (!js.includes("当前后端返回了受保护标记，但没有返回边缘媒体地址")) throw new Error("播放器必须为缺少边缘媒体地址的旧后端提供明确部署诊断。");
+if (!js.includes("当前后端返回了受保护标记，但没有返回媒体地址")) throw new Error("播放器必须为缺少边缘媒体地址的旧后端提供明确部署诊断。");
 if (!js.includes("player.media.error") || !js.includes("player.media.stalled") || !js.includes("mediaElementDiagnostics(video)")) throw new Error("Browser media-state diagnostics are missing.");
 if (!js.includes("PLAYBACK_SETTINGS_STORAGE_KEY") || !js.includes("normalizePlaybackSettings") ||
     !js.includes("settings.edgePrefetchCount") || !js.includes("playbackSettings.browserPreloadCount") ||
     !html.includes('id="playback-settings-open"') || !html.includes('id="playback-settings-dialog"') ||
     !html.includes('id="playback-settings-edge-count"') || !html.includes('id="playback-settings-media-warm"') ||
-    !html.includes('id="playback-settings-browser-count"')) {
+    !html.includes('id="playback-settings-browser-count"') ||
+    !html.includes('id="playback-settings-media-mode"') ||
+    !js.includes('playbackSettings.mediaMode') ||
+    !js.includes('playback.cenc.eme-direct.start') ||
+    !js.includes('playback.cenc.eme-direct.ready')) {
   throw new Error("Playback settings UI must be persisted and wired to runtime prefetch/preload behavior.");
 }
 const worker = await readFile("functions/api/v1/[[path]].js", "utf8");
+const playbackMode = await readFile("functions/playback-mode.js", "utf8");
+if (!worker.includes("normalizePlaybackMediaMode") ||
+    !worker.includes("buildEmeDirectPlaybackInfo") ||
+    !worker.includes("EME_DIRECT_NO_STORE_HEADERS") ||
+    !playbackMode.includes("clearKeyHex: key") ||
+    !playbackMode.includes('"Cache-Control": "no-store, max-age=0"')) {
+  throw new Error("Native EME-direct CENC route must remain explicit and non-cacheable.");
+}
 if (html.includes('id="route-button"') || html.includes('id="route-dialog"') || html.includes('id="settings-button"') || html.includes('id="settings-dialog"') || html.includes('id="image-probe-button"') || html.includes('id="image-probe-dialog"')) throw new Error("Retired route, deployment tutorial and image probe UI must stay out of homepage.");
 if (js.includes("beixiaoguo.cf.alt-routes") || js.includes("/api/v1/route?alt_ip=") || js.includes("/api/v1/debug/image-probe") || js.includes("function openSettings") || js.includes("readSettingsForm") || js.includes('$("#image-probe-button")') || js.includes("openImageProbePanel") || js.includes("copyImageProbeResults")) throw new Error("Retired route, image probe and no-op settings UI must not return.");
 if (worker.includes('parts[0] === "route"') || worker.includes('parts[1] === "image-probe"') || worker.includes('parts[0] === "settings"') || worker.includes('parts[0] === "preheat"')) throw new Error("Retired route, probe and no-op settings endpoints must not return.");

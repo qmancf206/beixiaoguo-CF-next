@@ -11,8 +11,8 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <title>贝小果 Lite · 短剧时间</title>
-  <link rel="stylesheet" href="/assets/app.css?v=0.1.30">
-  <script defer src="/assets/app.js?v=0.1.30"></script>
+  <link rel="stylesheet" href="/assets/app.css?v=0.1.31">
+  <script defer src="/assets/app.js?v=0.1.31"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -78,7 +78,7 @@
     </main>
 
     <footer class="footer">
-      <span>贝小果 <b>0.1.30</b></span>
+      <span>贝小果 <b>0.1.31</b></span>
       <span>通过 Cloudflare 边缘网络提供服务 · 收藏与会话标识保存在当前浏览器</span>
     </footer>
   </div>
@@ -107,9 +107,16 @@
     <div class="detail-content">
       <div class="section-kicker">PLAYBACK CACHE CONTROL</div>
       <h2>播放与缓存设置</h2>
-      <p class="detail-meta">分别控制 CF 边缘预取和浏览器预加载。设置保存在当前设备的浏览器，不需要账号，也不会影响其他设备。</p>
+      <p class="detail-meta">分别控制播放模式、CF 边缘预取和浏览器预加载。设置仅保存在当前浏览器，不需要账号，也不会影响其他设备。</p>
       <div id="playback-settings-device" class="playback-settings-device">正在识别设备…</div>
       <div class="playback-settings-list">
+        <section class="playback-setting-row">
+          <div><label for="playback-settings-media-mode">受保护 CENC 视频模式</label><p>仅影响受保护流；普通视频仍由浏览器直连。切换后会重新打开当前集。</p></div>
+          <select id="playback-settings-media-mode">
+            <option value="edge">兼容模式 · CF 按 Range 解密</option>
+            <option value="eme-direct">路线 A · 原生 EME，视频正文直连（实验）</option>
+          </select>
+        </section>
         <section class="playback-setting-row">
           <div><label for="playback-settings-edge-count">CF 后台预解析集数</label><p>提前解析后续分集的播放地址，不下载完整视频。减少切集时等待；0 表示关闭。</p></div>
           <select id="playback-settings-edge-count"><option value="0">0 集 · 关闭</option><option value="1">1 集</option><option value="2">2 集</option><option value="3">3 集</option><option value="4">4 集</option><option value="5">5 集</option><option value="6">6 集</option></select>
@@ -123,7 +130,7 @@
           <select id="playback-settings-browser-count"><option value="0">0 集 · 关闭</option><option value="1">1 集</option><option value="2">2 集</option></select>
         </section>
       </div>
-      <p class="playback-settings-note">首次推荐值：手机预解析 2 集、CF 媒体预热 1 集、浏览器预加载关闭；电脑预解析 3 集、媒体预热 1 集、浏览器预加载 1 集。修改后立即应用于后续预取；已经开始的网络任务不会被强制中断。</p>
+      <p class="playback-settings-note">路线 A 由 CF 获取播放信息，视频正文由浏览器直接读取上游并尝试原生 EME ClearKey；不支持时会明确报错，不会静默切回 CF。路线 B（本地 Range/WASM CENC）待路线 A 完成真实设备验证后再独立推进。全直连实验仍在 DEBUG 的“连接等级”中单独保留。</p>
       <div class="playback-settings-actions"><button id="playback-settings-reset" class="settings-secondary" type="button">恢复本设备推荐值</button><button id="playback-settings-save" class="settings-primary" type="button">保存并应用</button></div>
     </div>
   </dialog>

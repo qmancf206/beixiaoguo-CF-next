@@ -1,13 +1,14 @@
 # 客户端直连分级验证计划与结果表
 
-## 当前结论（v0.1.30）
+## 当前结论（v0.1.31）
 
-Next 当前提供两个可切换模式，用相同作品/操作对比网络路径。主页 DEBUG 一键切入 /direct.html，全直连页 DEBUG 可返回混合模式。
+Next 保留完整全直连实验，并在混合模式内新增可选路线 A。主页 DEBUG 仍可进入 `/direct.html`，全直连页 DEBUG 仍可返回主页；三条路径相互独立，不做静默回退。
 
-| 级别 | API 与设备注册 | 普通媒体 | CENC 受保护媒体 | 用途 |
-|---|---|---|---|---|
-| 混合模式 | 同站 CF Pages Function / Worker | 浏览器直接访问上游 URL | CF 边缘 Range 解密 | 完整功能基线 |
-| 全直连试验 | 浏览器 Go/WASM SDK 直接访问上游 | 浏览器直接请求 CDN | 浏览器本地尝试 EME ClearKey | 测量真实浏览器直连的边界 |
+| 路线 | API / 播放信息 | 受保护媒体正文 | 用途 |
+|---|---|---|---|
+| 混合兼容模式（默认） | 同站 CF Pages Functions/Worker | CF 按 Range 读取并解密 | 可用基线与回退选项（需手动选择） |
+| 混合路线 A | 同站 CF Pages Functions/Worker | 浏览器直连上游 + 原生 EME ClearKey | 验证视频正文绕过 CF 是否更流畅 |
+| 全直连实验 | 浏览器 Go/WASM SDK 直接访问匿名 API | 浏览器直连上游 + 尝试 EME ClearKey | 单独测量设备注册/API 直连边界 |
 
 ## 用户已提供的真实证据
 
@@ -16,6 +17,15 @@ Next 当前提供两个可切换模式，用相同作品/操作对比网络路�
 openhongguo: transport failure: https://log5-applog-lq.fqnovel.com/service/2/device_register/
 
 这表明 SDK 卡在真实匿名读取前的设备注册传输阶段，没有到推荐数据解析。旧桥接将底层 Fetch error 包成通用 transport failure。仅凭此字符串不能判断究竟是 CORS/OPTIONS、TLS、DNS 或网络错误，必须读取当前版本全直连 DEBUG 的 transport.error，并在独立 HTTPS 浏览器中验证。
+
+## 混合模式路线 A 验证流程
+
+1. 在独立 HTTPS 测试站主页打开「⚙ 设置」，将「受保护 CENC 视频模式」切换到「路线 A · 原生 EME，视频正文直连（实验）」。
+2. 使用同一部受保护剧集检查 DEBUG 的 `playback.cenc.eme-direct.start/ready`；事件只记录上游 Host、集数和模式，不记录完整签名 URL 或内容密钥。
+3. 浏览器 Network 应显示：API/播放信息走测试站同源 `/api/v1/*`，视频的 Range/正文请求直接到上游媒体 Host，而不是 `/api/v1/media/:token`；检查播放信息响应带 `Cache-Control: no-store`。
+4. 验证连续播放、切集、暂停/恢复、拖动进度、锁屏/全屏与画质切换。目标设备必须支持 EME ClearKey、对应 CENC 与视频编码。
+5. 出错时检查 `player.cenc.eme.*`、`player.media.waiting/stalled/error` 和播放器错误码。路线 A 不静默切回兼容模式；比较时需手动切回兼容模式，并使用同一剧集、同一设备记录差异。
+6. 路线 A 通过真实设备验证后，再单独推进路线 B（本地 Range/WASM CENC）。本版本没有声称路线 B 已实现。
 
 ## 混合模式验证流程
 
