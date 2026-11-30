@@ -1,3 +1,5 @@
+import { probeDirectMediaMetadata, runClearKeyEmeMatrix } from "./cenc-probe.js";
+
 function bytesToBase64URL(bytes) {
   let binary = "";
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
@@ -195,6 +197,9 @@ export async function probeDirectMediaCors(mediaURL, options = {}) {
   }finally{if(timer!==null)clearTimeout(timer);controller.abort();}
 }
 
+const metadataProbeCache = new Map();
+const emeMatrixCache = new Map();
+
 export async function startClearKeyPlayback(video, options) {
   const stream=options&&options.stream;const keyHex=options&&options.keyHex;
   const report=(detail)=>{try{if(typeof options.onDiagnostic==="function")options.onDiagnostic(detail);}catch{}};
@@ -206,12 +211,37 @@ export async function startClearKeyPlayback(video, options) {
     video.crossOrigin = "anonymous";
     video.referrerPolicy = "no-referrer";
     if(typeof navigator==="undefined"||typeof navigator.requestMediaKeySystemAccess!=="function"){stage="check-eme-support";throw new Error("当前浏览器不支持 EME，无法播放受保护的视频。");}
-    const emeConfiguration=buildClearKeyConfiguration(stream);
-    const capabilityBasis=codecCapabilityBasis(stream.codec);
+    let metadata = null;
+    const metadataKey = (() => { try { return new URL(stream.url).hostname + "|" + String(stream.codec || ""); } catch { return ""; } })();
+    if(metadataKey && metadataProbeCache.has(metadataKey)){
+      metadata=metadataProbeCache.get(metadataKey);
+      report({type:"media-metadata-probe",cacheHit:true,result:metadata});
+    }else{
+      try{metadata=await runStage("probe-initialization-metadata",()=>probeDirectMediaMetadata(stream.url,{timeoutMs:5500,maxMoovBytes:2*1024*1024}));}
+      catch(error){metadata={ok:false,failureClass:"probe-exception",errorName:String(error&&error.name||"Error"),rangeRequests:0};}
+      report({type:"media-metadata-probe",cacheHit:false,result:metadata});
+      if(metadata&&metadata.ok&&metadataKey)metadataProbeCache.set(metadataKey,metadata);
+    }
+    const actualVideoCodec=metadata&&metadata.ok&&metadata.hvcCValid?metadata.videoCodecString:"";
+    const actualAudioCodec=metadata&&metadata.ok?metadata.audioCodecString:"";
+    const resolvedStream=actualVideoCodec?{...stream,codec:actualVideoCodec+(actualAudioCodec?","+actualAudioCodec:"")}:stream;
+    if(actualVideoCodec)report({type:"codec-source-selected",source:"hvcC",videoCodec:actualVideoCodec,audioCodec:actualAudioCodec,videoScheme:metadata.videoScheme||""});
+    const matrixKey=[metadata&&metadata.responseHost||"",actualVideoCodec||String(stream.codec||""),actualAudioCodec||"mp4a.40.2"].join("|");
+    let matrix=emeMatrixCache.get(matrixKey);
+    const matrixCacheHit=!!matrix;
+    if(!matrix){
+      try{matrix=await runStage("eme-capability-matrix",()=>runClearKeyEmeMatrix({navigatorImpl:navigator,videoCodec:actualVideoCodec,audioCodec:actualAudioCodec||"mp4a.40.2"}));}
+      catch(error){matrix=[{caseId:"MATRIX",ok:false,errorName:String(error&&error.name||"Error"),resolvedConfigSummary:"",note:"matrix-exception"}];}
+      emeMatrixCache.set(matrixKey,matrix);
+    }else reportStage("eme-capability-matrix-cache","completed");
+    for(const item of matrix)report({type:"eme-probe-case",...item,cacheHit:matrixCacheHit});
+    report({type:"eme-probe-summary",caseCount:matrix.length,passed:matrix.filter(x=>x.ok===true).length,rejected:matrix.filter(x=>x.ok===false).length,skipped:matrix.filter(x=>x.skipped).length,cacheHit:matrixCacheHit});
+    const emeConfiguration=buildClearKeyConfiguration(resolvedStream);
+    const capabilityBasis=actualVideoCodec?"hvcC-derived":codecCapabilityBasis(stream.codec);
     const codecSupport=summarizeCodecSupport(video,emeConfiguration,typeof MediaSource!=="undefined"?MediaSource:null);
     report({
       type:"eme-config",
-      codec:String(stream.codec||"").slice(0,80),
+      codec:String(resolvedStream.codec||"").slice(0,120),
       capabilityBasis,
       videoCapabilities:emeConfiguration.videoCapabilities.map((item)=>item.contentType).join("|"),
       audioCapabilities:emeConfiguration.audioCapabilities.map((item)=>item.contentType).join("|")
