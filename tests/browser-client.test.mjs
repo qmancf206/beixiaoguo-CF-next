@@ -93,7 +93,7 @@ test("CF-compatible main client exposes a one-click switch to full-direct mode",
 
 test("full-direct page uses the browser SDK and exposes its own detailed DEBUG surface", () => {
   assert.match(directHTML, /贝小果 Next · 全直连实验/);
-  assert.match(directHTML, /\/assets\/direct-app\.js\?v=0\.1\.36/);
+  assert.match(directHTML, /\/assets\/direct-app\.js\?v=0\.1\.37/);
   assert.match(directHTML, /id="direct-debug-dialog"/);
   assert.match(directHTML, /id="direct-debug-copy"/);
   assert.match(directHTML, /id="direct-mode-select"/);
