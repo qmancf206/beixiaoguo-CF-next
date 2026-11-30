@@ -13,6 +13,7 @@ const required = [
   "public/manifest.webmanifest", "public/_routes.json", "functions/api/v1/[[path]].js", "functions/media-source-diagnostic.js", "functions/image-proxy-options.js", "functions/openhongguo-runtime.js", "scripts/patch-openhongguo.mjs", "scripts/build-openhongguo.mjs", "scripts/copy-heic-to.mjs", "scripts/test-image-client-fallback.mjs", "public/assets/vendor/heic-to.js", "public/assets/vendor/heic-to-LICENSE.txt", "wrangler.jsonc", "wrangler.worker.jsonc", "worker.js", "scripts/smoke-worker-runtime.mjs", "scripts/test-media-session.mjs", "scripts/test-media-source-diagnostic.mjs", "scripts/test-image-proxy.mjs", "functions/cenc-runtime.js", "functions/media-session.js", "edge-cenc/go.mod", "edge-cenc/cenc/layout.go", "edge-cenc/cenc/layout_test.go", "edge-cenc/wasm/main.go", "VERSION"
 ];
 for (const file of required) await access(file);
+const version = (await readFile("VERSION", "utf8")).trim();
 
 const html = await readFile("public/index.html", "utf8");
 const js = await readFile("public/assets/app.js", "utf8");
@@ -72,7 +73,7 @@ if (!styles.includes(".player-preload-container") || !styles.includes(".bxg-prel
 const manifest = JSON.parse(await readFile("public/manifest.webmanifest", "utf8"));
 const routes = JSON.parse(await readFile("public/_routes.json", "utf8"));
 if (routes.version !== 1 || !routes.include?.includes("/api/*")) throw new Error("Pages Functions must only handle /api/* requests");
-const version = (await readFile("VERSION", "utf8")).trim();
+
 if (!js.includes('const APP_VERSION = "' + version + '";')) throw new Error("DEBUG app version does not match VERSION.");
 const packageInfo = JSON.parse(await readFile("package.json", "utf8"));
 if (worker.includes("Cloudflare Worker Secrets 中配置 BXG_MEDIA_SECRET")) throw new Error("Secret error still uses the generic Worker-only wording.");
@@ -109,7 +110,7 @@ if (!sdkBuildInfo.includes('"repository":"xiaobei206/openhongguo"') || !sdkBuild
 if (!worker.includes(`const VERSION = "${version}";`)) throw new Error("Functions version does not match VERSION");
 if (wrangler.rules !== undefined) throw new Error("Pages Wrangler config must not contain the Workers-only rules field; Pages imports WASM modules directly");
 if (!wrangler.pages_build_output_dir || wrangler.main !== undefined) throw new Error("wrangler.jsonc must remain a Pages-only configuration");
-if (workerWrangler.name !== "beixiaoguo-cf-worker" || workerWrangler.main !== "./worker.js") throw new Error("Worker target must use the dedicated worker entry point and name");
+if (workerWrangler.name !== "beixiaoguo-cf-next-worker" || workerWrangler.main !== "./worker.js") throw new Error("Worker target must use the dedicated worker entry point and name");
 if (workerWrangler.cache?.enabled !== true) throw new Error("Workers Cache must be enabled for full MP4 Range caching.");
 if (workerWrangler.assets?.directory !== "./public" || workerWrangler.assets?.binding !== "ASSETS" || !workerWrangler.assets?.run_worker_first?.includes("/api/*")) throw new Error("Workers target must serve public assets and route /api/* through the Worker");
 if (!workerWrangler.rules?.some(rule => rule.type === "CompiledWasm" && rule.globs?.includes("**/*.wasm"))) throw new Error("Workers Wrangler config must compile the SDK WASM as a precompiled module");

@@ -40,7 +40,7 @@ assets/openhongguo-runtime.js 在请求阶段发出本地诊断事件：
 
 ## 自动化/CI
 
-当前提交后的 CI 尚待 GitHub Actions 完整结果确认。目标检查：npm test（包含构建与 Node 测试）、Pages Functions bundle 和 WASM runtime smoke、Workers dry-run 和 Workers runtime smoke。测试通过不能证明真实上游 CORS、媒体 Range、EME/CENC 播放成功。
+首轮 CI Run #46336425079 在 Static checks and SDK smoke test 失败：Go/SDK/WASM 构建与资源生成均成功，失败原因为检查器先引用 VERSION 变量后声明，以及 Worker 名称断言未更新为 Next 专属名称。已在本轮修正，最新修复提交的完整 CI 仍待结果确认。目标检查：npm test（包含构建与 Node 测试）、Pages Functions bundle 和 WASM runtime smoke、Workers dry-run 和 Workers runtime smoke。测试通过不能证明真实上游 CORS、媒体 Range、EME/CENC 播放成功。
 
 ## 部署状态
 

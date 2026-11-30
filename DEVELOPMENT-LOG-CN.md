@@ -1,5 +1,12 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.1.26 首轮 CI 纠错：静态检查初始化顺序与 Next Worker 名称
+
+- 首轮 CI Run #46336425079 运行到 Static checks and SDK smoke test 时失败。真实失败点不是 SDK 或 WASM 编译：SDK 仓库完整 Go 单测通过，服务端 WASM、浏览器直连 WASM、HEIC 资源和静态文件生成均成功。
+- 静态检查器的新增全直连资源版本断言先使用了 version，后面才声明，导致 ReferenceError: Cannot access 'version' before initialization；同时迁自生产版的 Worker 名称断言仍要求旧名 beixiaoguo-cf-worker。已把 VERSION 读取移到检查器开头，并更新为 Next 专属名称 beixiaoguo-cf-next-worker。
+- 修复提交后将重新运行完整 CI；该修复只调整 Next 的静态检查与文档，不接触生产仓库或部署配置。
+
+
 ## 2026-11-30 — v0.1.26：迁入 CF 完整链路并加入直连等级 DEBUG
 
 - 用户实测 v0.0.6 点“加载推荐”时在 log5-applog-lq.fqnovel.com/service/2/device_register/ 收到 transport failure。已确认这个路径是浏览器 WASM SDK 直接访问匿名设备注册端点；上一版把浏览器 Fetch 错误压成通用 transport failure，未留下足以区分 CORS/预检/TLS/DNS 的本地证据。具体浏览器根因尚待新 DEBUG 记录证实，不能仅凭通用错误断言 CORS。
