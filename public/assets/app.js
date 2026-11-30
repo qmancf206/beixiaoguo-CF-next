@@ -21,7 +21,7 @@
   let clearKeyPlaybackDisposer = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.36";
+  const APP_VERSION = "0.1.37";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -2413,7 +2413,39 @@
         const cleanup=await clearKeyModule.startClearKeyPlayback(video,{
           stream:{url:mediaURL.href,codec:String(info.codec||"")},keyHex:clearKeyHex,playOnStart:false,
           onDiagnostic:event=>{
-            if(event.type==="encrypted"){
+            if(event.type==="media-metadata-probe"){
+              const r=event.result||{};
+              debugWrite(r.ok?"info":"warn","playback.cenc.eme-direct.metadata-probe",{
+                episodeNumber,mediaHost:mediaURL.hostname,cacheHit:!!event.cacheHit,ok:!!r.ok,
+                failureClass:r.failureClass||"",httpStatus:r.httpStatus??null,responseHost:r.responseHost||"",
+                rangeRequests:r.rangeRequests??0,totalBytes:r.totalBytes??null,moovOffset:r.moovOffset??null,
+                moovSize:r.moovSize??null,hasPssh:r.hasPssh??null,psshCount:r.psshCount??null,
+                psshSystemIds:r.psshSystemIds||[],videoFrma:r.videoFrma||"",videoScheme:r.videoScheme||"",
+                videoCodecString:r.videoCodecString||"",videoProfile:r.videoProfile??null,videoTier:r.videoTier||"",
+                videoLevel:r.videoLevel??null,videoBitDepthLuma:r.videoBitDepthLuma??null,
+                videoBitDepthChroma:r.videoBitDepthChroma??null,hvcCValid:r.hvcCValid??false,
+                tencPresent:r.tencPresent??false,tencValid:r.tencValid??null,defaultIsProtected:r.defaultIsProtected??null,
+                defaultPerSampleIvSize:r.defaultPerSampleIvSize??null,constantIvSize:r.constantIvSize??null,
+                audioCodecString:r.audioCodecString||"",audioSampleEntry:r.audioSampleEntry||"",
+                trackCount:r.trackCount??null,encryptedSampleInfoPresent:r.encryptedSampleInfoPresent??false
+              });
+            }else if(event.type==="codec-source-selected"){
+              debugWrite("info","playback.cenc.eme-direct.codec-source-selected",{
+                episodeNumber,mediaHost:mediaURL.hostname,source:event.source||"",videoCodec:event.videoCodec||"",
+                audioCodec:event.audioCodec||"",videoScheme:event.videoScheme||""
+              });
+            }else if(event.type==="eme-probe-case"){
+              debugWrite(event.ok===true?"info":event.skipped?"debug":"warn","playback.cenc.eme-direct.eme-probe-case",{
+                episodeNumber,mediaHost:mediaURL.hostname,caseId:event.caseId||"",ok:event.ok??null,
+                skipped:!!event.skipped,errorName:event.errorName||"",resolvedConfigSummary:event.resolvedConfigSummary||"",
+                note:event.note||"",cacheHit:!!event.cacheHit
+              });
+            }else if(event.type==="eme-probe-summary"){
+              debugWrite("info","playback.cenc.eme-direct.eme-probe-summary",{
+                episodeNumber,mediaHost:mediaURL.hostname,caseCount:event.caseCount??0,passed:event.passed??0,
+                rejected:event.rejected??0,skipped:event.skipped??0,cacheHit:!!event.cacheHit
+              });
+            }else if(event.type==="encrypted"){
               emeDirectState.encryptedEventSeen=true;emeDirectState.initDataBytes=event.initDataBytes;
               debugWrite("info","playback.cenc.eme-direct.encrypted",{episodeNumber,mediaHost:mediaURL.hostname,initDataType:event.initDataType,initDataBytes:event.initDataBytes});
             }else if(event.type==="eme-config"){
@@ -2445,6 +2477,14 @@
         });
         if(requestID!==playback.requestId){await cleanup();return;}
         clearKeyPlaybackDisposer=cleanup;
+        setTimeout(()=>{
+          if(requestID!==playback.requestId||!emeDirectState||emeDirectState.loadedMetadataSeen)return;
+          debugWrite("warn","playback.cenc.eme-direct.media-open-timeout",{
+            episodeNumber,mediaHost:mediaURL.hostname,waitedMs:18000,
+            encryptedEventSeen:!!emeDirectState.encryptedEventSeen,initDataBytes:emeDirectState.initDataBytes||0,
+            ...mediaElementDiagnostics(video)
+          });
+        },18000);
         debugWrite("info","playback.cenc.eme-direct.configured",{episodeNumber,mediaHost:mediaURL.hostname,
           mode:"native-eme-clearkey",mediaBodyVia:"browser-to-upstream",cfMediaProxy:false,
           note:"Media playback is not confirmed until media-opened fires."});
