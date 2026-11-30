@@ -31,10 +31,10 @@ test("codec support summary distinguishes unsupported media types and available 
     config,
     {isTypeSupported: (contentType) => contentType.includes("hvc1")}
   );
-  assert.match(result.videoCanPlayType, /hvc1\\.1\\.6\\.L93\\.B0"=unsupported/);
-  assert.match(result.videoMediaSourceSupport, /hvc1\\.1\\.6\\.L93\\.B0"=true/);
-  assert.match(result.videoCanPlayType, /hev1\\.1\\.6\\.L93\\.B0"=maybe/);
-  assert.match(result.audioCanPlayType, /mp4a\\.40\\.2"=maybe/);
+  assert.ok(result.videoCanPlayType.includes('codecs="hvc1.1.6.L93.B0"=unsupported'));
+  assert.ok(result.videoMediaSourceSupport.includes('codecs="hvc1.1.6.L93.B0"=true'));
+  assert.ok(result.videoCanPlayType.includes('codecs="hev1.1.6.L93.B0"=maybe'));
+  assert.ok(result.audioCanPlayType.includes('codecs="mp4a.40.2"=maybe'));
 });
 
 test("codec capability basis distinguishes explicit RFC 6381 strings from heuristic aliases", () => {
