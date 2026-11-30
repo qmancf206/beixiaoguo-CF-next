@@ -1,5 +1,13 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.1.32：增加 EME 直连媒体失败后的 CORS/Range 诊断
+
+- 用户提供 Firefox 161 / Windows 实测：混合 API 与多集预解析全部成功，路线 A 获得上游媒体 host `v3-reading-video.qznovelvod.com` 和有效密钥；HTMLMediaElement 随后报 code 4 / `Failed to open media`。此前日志没有 `encrypted` initData 事件，因此问题发生在媒体打开或 EME initData 暴露阶段，CORS 是重点排查项但还不是已证实根因。
+- 播放诊断由单一 `eme-direct.ready` 改为阶段化事件：`configured` 只代表 EME/URL 配置完成；`encrypted` 代表收到 initData；`media-opened` 代表收到 loadedmetadata；`media-open-failed` 记录错误码、crossOrigin、canPlayType、initData 与 metadata 状态。
+- code 4 触发一次单字节 Range CORS 探测：`GET Range: bytes=0-0`、`mode=cors`、`credentials=omit`、`no-store`；拿到响应头后立即 abort/cancel，不读取视频正文。只输出媒体 host、HTTP 状态、Content-Type、Range 是否返回 206 和泛化失败类别，不保留签名 URL。
+- 新增无网络单测，验证探测使用 CORS + 单字节 Range、响应后取消、成功/失败诊断不泄露 URL 或 Fetch 错误文本。版本统一到 0.1.32。
+- Run #54（诊断功能提交）和 #55（测试版本同步）正在执行；真实浏览器探测结果尚未产生。生产仓库、正式 Pages/DNS/Worker route 未修改。
+
 ## 2026-11-30 — v0.1.31：增加 CENC 路线 A（原生 EME 直连媒体）
 
 - 用户确认开发顺序：先实现 A，真实成功后再推进 B；全直连始终独立保留。混合模式内提供兼容路线和 A 路线，供并行比较。

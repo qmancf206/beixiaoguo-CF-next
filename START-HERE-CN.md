@@ -4,7 +4,7 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名客户端直连分级实验线。它不是只为浏览器 CORS 写的诊断器，也不能把所有内容传输默认改成 CF 代理。目标是完整保留 CF 版应用能力，并能在一处切换直连程度、收集可靠证据。
 
-## 当前架构 v0.1.31
+## 当前架构 v0.1.32
 
 - 主页：从维护仓库迁入的完整 CF UI 和 Pages/Workers API，保留全功能以及前端+边缘 DEBUG。
 - 混合模式保留两条 CENC 路线：默认兼容模式走 CF Range 解密；可选路线 A 通过 CF 获取播放信息，受保护视频正文由浏览器原生 EME ClearKey 直连上游。
@@ -15,7 +15,7 @@ xiaobei206/beixiaoguo-CF-next 是匿名客户端直连分级实验线。它不�
 
 ## 当前故障背景
 
-用户在 v0.0.6 点“加载推荐”时得到 openhongguo: transport failure: https://log5-applog-lq.fqnovel.com/service/2/device_register/。SDK 错误信息掩盖了底层浏览器 Fetch 错误。v0.1.26 全直连 DEBUG 新增实际 transport 请求/错误事件，以主机路径、方法、状态/响应头、错误名文字和耗时定位真实失败；不能未经证据就把原因定为 CORS。
+全直连的旧故障仍是直接浏览器调用 `device_register` 时 Fetch 失败；混合模式中 CF 已可代为完成注册和 API。最新路线 A 实测在 Firefox 161 上取得媒体地址/密钥后，视频 host 为 `v3-reading-video.qznovelvod.com`，但 HTMLMediaElement 报 `MEDIA_ERR_SRC_NOT_SUPPORTED` / code 4 / `Failed to open media`，失败前没有 EME `encrypted` initData 事件。v0.1.32 会在 code 4 后做小范围 CORS + 单字节 Range 探测。CORS/网络/格式编码仍须凭探测与 Network 证据区分，不能预先认定根因。
 
 ## 每轮强制动作
 

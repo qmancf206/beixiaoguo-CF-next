@@ -10,13 +10,13 @@
 
 用户可在主页「⚙ 设置」里切换受保护 CENC 的播放方式。匿名 API 与播放信息仍由同站 CF API 获取；播放信息响应使用 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`，短时上游地址和 ClearKey 只交给当前页面运行时。浏览器通过原生 HTMLVideoElement + EME ClearKey 直接向上游媒体主机请求正文，不走 `/api/v1/media/*`，不经 CF 中转视频流。
 
-路线 A 需要上游允许浏览器读取媒体且目标浏览器支持 EME ClearKey、对应 CENC 格式和视频编码。失败会在当前模式下明确报错，不自动回退兼容模式；ClearKey 不写入 DEBUG、localStorage、观看历史或服务器日志。为避免使用未绑定 EME 密钥的隐藏播放器，路线 A 禁止 CF 整段 CENC 预热并跳过浏览器隐藏 video 预加载。
+路线 A 需要上游允许浏览器通过 CORS 读取媒体且目标浏览器支持 EME ClearKey、对应 CENC 格式和视频编码。配置 EME/URL 并不表示媒体已经打开；只有 `media-opened`（loadedmetadata）才算打开成功。`MEDIA_ERR_SRC_NOT_SUPPORTED` / code 4 会产生 `media-open-failed`，随后只执行一次单字节 Range CORS 探测。探测在响应头后立即 abort/cancel，不下载整段视频。失败不会自动回退兼容模式；ClearKey 不写入 DEBUG、localStorage、观看历史或服务器日志。路线 A 不执行 CF 整段媒体预热，并跳过浏览器隐藏 video 预加载。
 
 ### 全直连实验（/direct.html）
 
 页面加载本地 Go/WASM openhongguo SDK，通过浏览器 Fetch 直接请求匿名注册/API，再直接请求媒体 CDN 并尝试原生 EME ClearKey。这条路径不经过 Next API handler；注册预检失败会阻止后续推荐读取。DEBUG 记录 transport 和底层错误。credentials 默认 include，可切换 omit 做跨域 Cookie 凭据对照；omit 不消除 OPTIONS 预检。
 
-## 动态播放缓存设置（v0.1.31）
+## 动态播放缓存设置（v0.1.32）
 
 主页顶部「⚙ 设置」控制三种不同的工作，不是一个含糊的缓存开关：
 

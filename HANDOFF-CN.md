@@ -1,13 +1,15 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.31 — CENC 路线 A：原生 EME 直连媒体
+## 当前阶段：v0.1.32 — CENC 路线 A 的媒体打开 / CORS 诊断
 
 - 开发仓库：`xiaobei206/beixiaoguo-CF-next`，本轮起点 `cefdabe7c375366b2bd9dae7e6f174541d3a65de`；生产参考仓库仅作只读对照。
 - 主页「⚙ 设置」增加受保护 CENC 视频模式选择：默认兼容模式保留 CF Range 解密；实验路线 A 仍由 CF 获取播放模型，但浏览器使用原生 EME ClearKey 直接访问上游视频正文。
 - Route A 的播放/预解析响应设置 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`；ClearKey 和短时 URL 不写入诊断日志、localStorage 或观看历史。路线 A 不要求 `BXG_MEDIA_SECRET` 创建 CF 媒体会话，也不执行 CF 整段媒体预热/隐藏 video 预加载。
 - Route A 显式 opt-in，失败不静默回退；全直连 `/direct.html` 和独立 transport DEBUG 保留。路线 B（本地 Range/WASM CENC）还没有实现，待 A 在真实设备上通过连续播放、切集和 seek 验证后推进。
-- 本轮自动测试与 CI 状态以提交触发后的真实 GitHub Actions 为准；提交前尚未确认。真实浏览器、独立 HTTPS 测试站部署与播放体验仍待验证。生产仓库 `xiaobei206/beixiaoguo-CF`、生产 Pages/DNS/Worker route 未修改。
-- 下一步：核对 CI，再在独立测试站对比兼容模式与 A，并继续独立排查全直连的 device_register Fetch 失败。
+- 用户的 Firefox 161 实测：API 与预解析均返回 200，媒体 host 为 `v3-reading-video.qznovelvod.com`；播放器进入 waiting 后报 `MEDIA_ERR_SRC_NOT_SUPPORTED` / code 4 / `Failed to open media`，失败前没有观测到 EME `encrypted` initData 事件。当前结论是上游 CORS/网络或媒体格式兼容性需区分，尚不能只凭 code 4 判定根因。
+- v0.1.32 加入 `configured` / `encrypted` / `media-opened` / `media-open-failed` 阶段事件，并在错误码 4 后执行一次 `Range: bytes=0-0` 的 CORS 探测；收到响应头后立刻取消正文读取。探测只记录 host、状态、Content-Type、Range 是否生效和泛化错误类别，不记录签名 URL。
+- GitHub Actions Run #54（代码诊断提交）与 Run #55（测试版本断言同步）当前正在验证；本条文档提交之后还会触发新的 CI。真实 EME/CENC、上游 CORS、连续播放、切集/seek 和独立测试站部署仍待验证。生产仓库 `xiaobei206/beixiaoguo-CF`、生产 Pages/DNS/Worker route 未修改。
+- 下一步：部署到独立测试站后看 `playback.cenc.eme-direct.cors-probe`。若 `corsAccessible=false`，需从浏览器 Network 区分 CORS 与网络失败；若为 true，再查 HTTP/Range、媒体 Content-Type/编码及 EME initData。全直连 device_register Fetch 失败继续独立排查。
 
 ## 历史交接记录：v0.1.30 — 每设备播放缓存设置与 CF 预热参数动态化
 

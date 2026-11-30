@@ -33,6 +33,7 @@ Next 是匿名浏览器客户端的直连分级实验线。必须保留完整 CF
 
 - 混合模式保留已有 API、图片、播放会话、媒体 Range、CENC 解密、前端 DEBUG 与边缘 trace。
 - 全直连 DEBUG 必须记录阶段化证据：WASM 初始化、IndexedDB profile load/save、真实 SDK 方法调用、请求方法/host/path/query key 名、请求头名称和 body 字节数、响应状态/内容类型/Content-Range/CORS 头/CF-Ray（仅浏览器可读的字段）、耗时、原始 Fetch 错误名与 message、JS 异常、媒体 networkState/readyState/视频尺寸/错误码。
+- 混合路线 A 的 EME configured 不得被称为“播放已就绪”；必须区分 encrypted initData 与 loadedmetadata media-opened。媒体错误 4 后的 Range/CORS probe 只能做单字节请求、响应头后取消正文，不得记录签名 URL。
 - 对浏览器 Fetch 不可读的响应不能伪造状态或响应头。单次 TypeError: Failed to fetch 可能来自 CORS/OPTIONS/TLS/DNS/网络，不得仅凭它断定根因。
 - 诊断日志不写完整签名 URL、Cookie 值、签名头、匿名设备档案、设备 token 或内容密钥；记录 host/path、query 参数名与错误文本即可。
 - 页面初始加载不能偷偷触发设备注册/重置/轮换。用户点击“加载推荐”或搜索后，允许真实 SDK 执行当前操作所需的匿名协议初始化；绝不能在失败时自动换设备或重置档案。

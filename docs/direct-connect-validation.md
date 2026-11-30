@@ -1,6 +1,6 @@
 # 客户端直连分级验证计划与结果表
 
-## 当前结论（v0.1.31）
+## 当前结论（v0.1.32）
 
 Next 保留完整全直连实验，并在混合模式内新增可选路线 A。主页 DEBUG 仍可进入 `/direct.html`，全直连页 DEBUG 仍可返回主页；三条路径相互独立，不做静默回退。
 
@@ -12,6 +12,10 @@ Next 保留完整全直连实验，并在混合模式内新增可选路线 A。�
 
 ## 用户已提供的真实证据
 
+2026-11-30，用户在 Firefox 161 / Windows 的 0.1.31 测试站中切换到路线 A：CF 的 `/api/v1/play/:episodeId` 返回 200，事件记录媒体 host 为 `v3-reading-video.qznovelvod.com`，`contentKeyPresent=true`；前端随后记录 `configured`（旧版为 `ready`）和 `player.media.waiting`，接着 `player.media.error` 的 code 为 4、message 为 `Failed to open media`，且失败前未见 `encrypted` initData 事件。该证据将故障缩小到浏览器打开上游媒体/暴露 EME 初始化数据的阶段；CORS、CDN 网络、Content-Type、容器/编码兼容性仍需区分。
+
+v0.1.32 对 code 4 增加 `playback.cenc.eme-direct.cors-probe`：用 `Range: bytes=0-0` 的 CORS GET，只等到响应头就 abort/cancel。若探测返回 `corsAccessible=false`，这可能是 CORS 或网络错误，仍须结合浏览器 Network 面板判定；若为 true，需继续看状态码、Range 是否返回 206、Content-Type 与 EME initData 阶段。
+
 用户在 v0.0.6 点击“加载推荐”后见到：
 
 openhongguo: transport failure: https://log5-applog-lq.fqnovel.com/service/2/device_register/
@@ -21,7 +25,7 @@ openhongguo: transport failure: https://log5-applog-lq.fqnovel.com/service/2/dev
 ## 混合模式路线 A 验证流程
 
 1. 在独立 HTTPS 测试站主页打开「⚙ 设置」，将「受保护 CENC 视频模式」切换到「路线 A · 原生 EME，视频正文直连（实验）」。
-2. 使用同一部受保护剧集检查 DEBUG 的 `playback.cenc.eme-direct.start/ready`；事件只记录上游 Host、集数和模式，不记录完整签名 URL 或内容密钥。
+2. 使用同一部受保护剧集检查 DEBUG 的 `playback.cenc.eme-direct.start/configured/encrypted/media-opened/media-open-failed/cors-probe`；事件只记录上游 Host、集数和模式，不记录完整签名 URL 或内容密钥。
 3. 浏览器 Network 应显示：API/播放信息走测试站同源 `/api/v1/*`，视频的 Range/正文请求直接到上游媒体 Host，而不是 `/api/v1/media/:token`；检查播放信息响应带 `Cache-Control: no-store`。
 4. 验证连续播放、切集、暂停/恢复、拖动进度、锁屏/全屏与画质切换。目标设备必须支持 EME ClearKey、对应 CENC 与视频编码。
 5. 出错时检查 `player.cenc.eme.*`、`player.media.waiting/stalled/error` 和播放器错误码。路线 A 不静默切回兼容模式；比较时需手动切回兼容模式，并使用同一剧集、同一设备记录差异。

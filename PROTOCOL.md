@@ -27,6 +27,7 @@ API 和播放模型仍由 CF 处理，播放信息通过 no-store 响应把短�
 ## 4. 调试和验收纪律
 
 - DEBUG 事件必须能区分：SDK/WASM init，匿名设备注册，API HTTP 状态/浏览器 Fetch，响应 JSON，播放模型，媒体加载、waiting/stalled/error，CENC layout/Range/解密和播放器状态。
+- 混合路线 A 必须区分 EME/URL configured、encrypted initData、loadedmetadata media-opened 与 media-open-failed。错误码 4 后可用单字节 Range CORS 探测，但仅凭 probe 失败不能断言一定是 CORS；不记录签名 URL，响应头后立即取消正文。
 - TypeError: Failed to fetch 只能说明 Fetch 未返回脚本可读的 Response。除非拥有 Network/服务器证据，不得声称一定是 CORS、DNS、TLS 或上游封禁。
 - 不记录完整签名 URL、Cookie 值、签名头、匿名档案和内容密钥。诊断时保留有用的 host/path、query key 名、状态码与错误信息。
 - GitHub CI 只证明其覆盖的编译、静态断言、Mock 和运行时 smoke。真实上游读取、目标浏览器直连、实际媒体解码和独立测试站部署要分别验收。
