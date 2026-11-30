@@ -395,6 +395,22 @@ body { padding-top:env(safe-area-inset-top); }
 
 
 /* Compact Cloudflare deployment guide available directly from the homepage. */
+/* Per-device playback cache settings */
+.playback-settings-trigger {display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(160,187,213,.28);border-radius:10px;color:#c9d9eb;background:rgba(112,151,190,.08);cursor:pointer;white-space:nowrap;font-size:12px;font-weight:700;}
+.playback-settings-trigger:hover {border-color:rgba(160,187,213,.58);background:rgba(112,151,190,.14);}
+.playback-settings-dialog {width:min(760px,calc(100% - 28px));max-height:90vh;}
+.playback-settings-dialog .detail-content {padding:26px;}
+.playback-settings-dialog h2 {margin:7px 0;font-size:23px;}
+.playback-settings-device {margin:14px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;color:#c9c1cc;background:rgba(255,255,255,.035);font-size:12px;}
+.playback-settings-list {display:flex;flex-direction:column;gap:10px;}
+.playback-setting-row {display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:15px;align-items:center;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025);}
+.playback-setting-row label {color:#f0d7ad;font-size:13px;font-weight:750;}
+.playback-setting-row p {margin:6px 0 0;color:#a9a2af;font-size:11px;line-height:1.6;}
+.playback-setting-row select {width:100%;min-width:0;padding:10px 11px;border:1px solid #48444f;border-radius:8px;color:#eeece8;background:#24232b;font:inherit;font-size:12px;}
+.playback-settings-note {margin:13px 0;color:#9d99a4;font-size:11px;line-height:1.65;}
+.playback-settings-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:15px;}
+@media(max-width:760px){.playback-settings-trigger{padding:7px 8px;font-size:10px}.playback-settings-dialog .detail-content{padding:20px 15px}.playback-setting-row{grid-template-columns:1fr;gap:10px;padding:12px}.playback-settings-actions{justify-content:stretch}.playback-settings-actions button{flex:1}}
+
 /* In-app DEBUG viewer */
 .debug-button {
   display:inline-flex; align-items:center; gap:7px; padding:8px 11px;

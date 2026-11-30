@@ -20,9 +20,43 @@
   let playerControlsTimer = 0;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.29";
-  const EDGE_PREFETCH_COUNT = 0;
-  const BROWSER_PRELOAD_COUNT = 0;
+  const APP_VERSION = "0.1.30";
+  const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
+  const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
+  function playbackDeviceClass() {
+    const ua = String(navigator.userAgent || "");
+    if (/(iPhone|iPad|iPod)/i.test(ua) || (/Macintosh/i.test(ua) && Number(navigator.maxTouchPoints || 0) > 1)) return "ios";
+    if (/Android/i.test(ua)) return "android";
+    return "desktop";
+  }
+  function playbackDeviceLabel() {
+    return playbackDeviceClass() === "ios" ? "Apple / iPhone / iPad" : playbackDeviceClass() === "android" ? "Android" : "电脑";
+  }
+  function recommendedPlaybackSettings() {
+    return playbackDeviceClass() === "desktop"
+      ? {edgePrefetchCount:3,edgeMediaWarmCount:1,browserPreloadCount:1}
+      : {edgePrefetchCount:2,edgeMediaWarmCount:1,browserPreloadCount:0};
+  }
+  function clampPlaybackSetting(value,max,fallback) {
+    const number=Number(value);
+    return Number.isFinite(number)?Math.min(max,Math.max(0,Math.trunc(number))):fallback;
+  }
+  function normalizePlaybackSettings(value,fallback=recommendedPlaybackSettings()) {
+    const source=value&&typeof value==="object"?value:{};
+    return {
+      edgePrefetchCount:clampPlaybackSetting(source.edgePrefetchCount,MAX_EDGE_PREFETCH_COUNT,fallback.edgePrefetchCount),
+      edgeMediaWarmCount:clampPlaybackSetting(source.edgeMediaWarmCount,MAX_EDGE_MEDIA_WARM_COUNT,fallback.edgeMediaWarmCount),
+      browserPreloadCount:clampPlaybackSetting(source.browserPreloadCount,MAX_BROWSER_PRELOAD_COUNT,fallback.browserPreloadCount)
+    };
+  }
+  function loadPlaybackSettings() {
+    const fallback=recommendedPlaybackSettings();
+    try {
+      const saved=JSON.parse(window.localStorage.getItem(PLAYBACK_SETTINGS_STORAGE_KEY)||"null");
+      return saved?normalizePlaybackSettings(saved,fallback):fallback;
+    } catch(_){return fallback;}
+  }
+  let playbackSettings=loadPlaybackSettings();
   const MAX_DEBUG_ENTRIES = 180;
   let debugEntries = loadDebugEntries();
   let serverDebugEntries = [];
@@ -59,7 +93,7 @@
     loadSequence: 0,
     autoLoadScheduled: false,
     detailRequestId: 0,
-    playback: {seriesId:"",seriesTitle:"",seriesCover:"",seriesArtworkDataURL:"",episodes:[],index:-1,quality:"best",speed:1,requestId:0,temporaryBoost:false,prefetched:Object.create(null),prefetchPending:new Set(),prefetchFailed:Object.create(null),prefetchInFlight:false,preloadVideos:[]}
+    playback: {seriesId:"",seriesTitle:"",seriesCover:"",seriesArtworkDataURL:"",episodes:[],index:-1,quality:"best",speed:1,requestId:0,temporaryBoost:false,prefetched:Object.create(null),prefetchPending:new Set(),prefetchFailed:Object.create(null),prefetchInFlight:false,prefetchGeneration:0,prefetchRetryRequested:false,preloadVideos:[]}
   };
 
   const navLabels = {
@@ -420,6 +454,51 @@
     window.prompt("自动复制失败，请手动复制此临时上游地址。不要分享或写入日志。", upstreamUrl);
   }
 
+  function renderPlaybackSettings() {
+    $("#playback-settings-device").textContent="当前设备："+playbackDeviceLabel()+" · 设置只保存在本浏览器，不覆盖其他设备。";
+    $("#playback-settings-edge-count").value=String(playbackSettings.edgePrefetchCount);
+    $("#playback-settings-media-warm").value=String(playbackSettings.edgeMediaWarmCount);
+    $("#playback-settings-browser-count").value=String(playbackSettings.browserPreloadCount);
+  }
+  function openPlaybackSettings() {
+    renderPlaybackSettings();const dialog=$("#playback-settings-dialog");if(!dialog.open)dialog.showModal();
+  }
+  function applyPlaybackSettingsToCurrentPlayback(previous,next) {
+    const playback=state.playback;
+    const edgeChanged=previous.edgePrefetchCount!==next.edgePrefetchCount||previous.edgeMediaWarmCount!==next.edgeMediaWarmCount;
+    const browserChanged=previous.browserPreloadCount!==next.browserPreloadCount;
+    if(playback.index<0)return;
+    if(edgeChanged){
+      playback.prefetchGeneration=(Number(playback.prefetchGeneration)||0)+1;
+      const currentId=String(playback.episodes[playback.index]?.id||"");
+      for(const id of Object.keys(playback.prefetched||{}))if(id!==currentId)delete playback.prefetched[id];
+      playback.prefetchPending=new Set();playback.prefetchFailed=Object.create(null);clearBrowserPreloads();
+      debugWrite("info","playback.settings.requeue",{edgePrefetchCount:next.edgePrefetchCount,mediaWarmCount:next.edgeMediaWarmCount});
+      ensureEdgePlaybackPrefetch(playback.index);
+    }else if(browserChanged)syncBrowserPreloads(playback.index);
+  }
+  function savePlaybackSettings() {
+    const previous=Object.assign({},playbackSettings);
+    const next=normalizePlaybackSettings({
+      edgePrefetchCount:$("#playback-settings-edge-count").value,
+      edgeMediaWarmCount:$("#playback-settings-media-warm").value,
+      browserPreloadCount:$("#playback-settings-browser-count").value
+    });
+    playbackSettings=next;
+    try{window.localStorage.setItem(PLAYBACK_SETTINGS_STORAGE_KEY,JSON.stringify(next));}
+    catch(_){showToast("浏览器未允许本地存储，设置只在当前页面暂时生效");}
+    applyPlaybackSettingsToCurrentPlayback(previous,next);
+    debugWrite("info","playback.settings.saved",{deviceClass:playbackDeviceClass(),edgePrefetchCount:next.edgePrefetchCount,
+      edgeMediaWarmCount:next.edgeMediaWarmCount,browserPreloadCount:next.browserPreloadCount});
+    $("#playback-settings-dialog").close();showToast("播放缓存设置已保存并应用");
+  }
+  function resetPlaybackSettings() {
+    const defaults=recommendedPlaybackSettings();
+    $("#playback-settings-edge-count").value=String(defaults.edgePrefetchCount);
+    $("#playback-settings-media-warm").value=String(defaults.edgeMediaWarmCount);
+    $("#playback-settings-browser-count").value=String(defaults.browserPreloadCount);
+    savePlaybackSettings();
+  }
   function debugBundle() {
     return {
       app: "贝小果 Cloudflare Lite",
@@ -434,6 +513,7 @@
         timezone:Intl.DateTimeFormat().resolvedOptions().timeZone
       },
       runtime:serverDebugRuntime,
+      playbackSettings:Object.assign({deviceClass:playbackDeviceClass()},playbackSettings),
       frontend:debugEntries,
       edge:serverDebugEntries,
     };
@@ -2036,7 +2116,7 @@
     if (!container || currentIndex < 0) return;
     const wanted = [];
     let cursor = currentIndex;
-    for (let count = 0; count < BROWSER_PRELOAD_COUNT; count++) {
+    for (let count = 0; count < playbackSettings.browserPreloadCount; count++) {
       const index = findPlayableEpisode(cursor, 1);
       if (index < 0) break;
       cursor = index;
@@ -2104,87 +2184,77 @@
   }
 
   async function ensureEdgePlaybackPrefetch(currentIndex) {
-    const playback = state.playback;
-    if (EDGE_PREFETCH_COUNT <= 0) {
-      if (!playback.edgePrefetchDisabledLogged) {
-        playback.edgePrefetchDisabledLogged = true;
-        debugWrite("info", "playback.edge.prefetch.disabled", {
-          edgePrefetchCount:EDGE_PREFETCH_COUNT, browserPreloadCount:BROWSER_PRELOAD_COUNT
+    const playback=state.playback,settings=playbackSettings;
+    if(!playback.seriesId||currentIndex<0)return;
+    if(settings.edgePrefetchCount<=0){
+      if(!playback.edgePrefetchDisabledLogged){
+        playback.edgePrefetchDisabledLogged=true;
+        debugWrite("info","playback.edge.prefetch.disabled",{
+          edgePrefetchCount:settings.edgePrefetchCount,edgeMediaWarmCount:settings.edgeMediaWarmCount,
+          browserPreloadCount:settings.browserPreloadCount
         });
       }
-      return;
+      syncBrowserPreloads(currentIndex);return;
     }
-    if (!playback.seriesId || currentIndex < 0) return;
-    if (playback.prefetchInFlight) return;
-    const pending = playback.prefetchPending || (playback.prefetchPending = new Set());
-    const failed = playback.prefetchFailed || (playback.prefetchFailed = Object.create(null));
-    let readyAhead = 0;
-    let pendingAhead = 0;
-    const missing = [];
-    for (let index = currentIndex + 1; index < playback.episodes.length; index++) {
-      const episode = playback.episodes[index];
-      if (!episode || episode.playable === false || !episode.id) continue;
-      const id = String(episode.id);
-      if (validPrefetchedPlayback(playback, id)) readyAhead++;
-      else if (pending.has(id)) pendingAhead++;
-      else if (!(Number(failed[id]) > Date.now())) missing.push(id);
+    if(playback.prefetchInFlight){playback.prefetchRetryRequested=true;return;}
+    const pending=playback.prefetchPending||(playback.prefetchPending=new Set());
+    const failed=playback.prefetchFailed||(playback.prefetchFailed=Object.create(null));
+    let readyAhead=0,pendingAhead=0;const missing=[];
+    for(let index=currentIndex+1;index<playback.episodes.length;index++){
+      const episode=playback.episodes[index];if(!episode||episode.playable===false||!episode.id)continue;
+      const id=String(episode.id);
+      if(validPrefetchedPlayback(playback,id))readyAhead++;
+      else if(pending.has(id))pendingAhead++;
+      else if(!(Number(failed[id])>Date.now()))missing.push(id);
     }
-    const capacity = Math.max(0, EDGE_PREFETCH_COUNT - readyAhead - pendingAhead);
-    const episodeIds = missing.slice(0, capacity);
-    if (!episodeIds.length) {
-      syncBrowserPreloads(currentIndex);
-      return;
-    }
-
-    playback.prefetchInFlight = true;
-    episodeIds.forEach((id) => pending.add(id));
-    const seriesId = playback.seriesId;
-    const startIndex = currentIndex;
-    debugWrite("info", "playback.edge.prefetch.start", {
-      episodeCount:episodeIds.length, browserPreloadCount:BROWSER_PRELOAD_COUNT, fromEpisode:currentIndex + 1
+    const capacity=Math.max(0,settings.edgePrefetchCount-readyAhead-pendingAhead);
+    const episodeIds=missing.slice(0,capacity);
+    if(!episodeIds.length){syncBrowserPreloads(currentIndex);return;}
+    playback.prefetchInFlight=true;
+    const generation=Number(playback.prefetchGeneration)||0;
+    episodeIds.forEach(id=>pending.add(id));
+    const seriesId=playback.seriesId,startIndex=currentIndex;
+    debugWrite("info","playback.edge.prefetch.start",{
+      episodeCount:episodeIds.length,edgePrefetchCount:settings.edgePrefetchCount,
+      edgeMediaWarmCount:settings.edgeMediaWarmCount,browserPreloadCount:settings.browserPreloadCount,
+      fromEpisode:currentIndex+1
     });
-    try {
-      const result = await request("/api/v1/prefetch", {
-        method:"POST",
-        headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({episodeIds,quality:playback.quality || "best"})
+    try{
+      const result=await request("/api/v1/prefetch",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({episodeIds,edgePrefetchCount:settings.edgePrefetchCount,
+          mediaWarmCount:settings.edgeMediaWarmCount,quality:playback.quality||"best"})
       });
-      if (state.playback !== playback || playback.seriesId !== seriesId) return;
-      const returned = new Set();
-      for (const item of Array.isArray(result.items) ? result.items : []) {
-        const id = String(item && item.episodeId || "");
-        if (!id) continue;
-        returned.add(id);
-        if (item.info && item.info.src) {
-          playback.prefetched[id] = {info:item.info,fetchedAt:Date.now()};
-        } else {
-          failed[id] = Date.now() + (item.errorCode === "MEDIA_SECRET_REQUIRED" ? 5 * 60 * 1000 : 60 * 1000);
-          debugWrite("warn", "playback.edge.prefetch.item-failed", {
-            episodeId:id, code:item.errorCode || "", message:item.error || ""
-          });
+      if(state.playback!==playback||playback.seriesId!==seriesId)return;
+      if(generation!==(Number(playback.prefetchGeneration)||0)){
+        episodeIds.forEach(id=>pending.delete(id));playback.prefetchRetryRequested=true;
+        debugWrite("info","playback.edge.prefetch.stale",{reason:"settings-changed-during-request"});return;
+      }
+      const returned=new Set();
+      for(const item of Array.isArray(result.items)?result.items:[]){
+        const id=String(item&&item.episodeId||"");if(!id)continue;returned.add(id);
+        if(item.info&&item.info.src)playback.prefetched[id]={info:item.info,fetchedAt:Date.now()};
+        else{
+          failed[id]=Date.now()+(item.errorCode==="MEDIA_SECRET_REQUIRED"?300000:60000);
+          debugWrite("warn","playback.edge.prefetch.item-failed",{episodeId:id,code:item.errorCode||"",message:item.error||""});
         }
       }
-      for (const id of episodeIds) {
-        pending.delete(id);
-        if (!returned.has(id)) failed[id] = Date.now() + 60 * 1000;
-      }
-      debugWrite("info", "playback.edge.prefetch.ready", {
-        requested:result.requested || episodeIds.length, ready:result.ready || 0
+      for(const id of episodeIds){pending.delete(id);if(!returned.has(id))failed[id]=Date.now()+60000;}
+      debugWrite("info","playback.edge.prefetch.ready",{
+        requested:result.requested||episodeIds.length,ready:result.ready||0,
+        mediaWarmRequested:result.mediaWarmRequested||0,edgeCache:result.edgeCache||null
       });
       syncBrowserPreloads(playback.index);
-    } catch (error) {
-      if (state.playback === playback) {
-        episodeIds.forEach((id) => {
-          pending.delete(id);
-          failed[id] = Date.now() + 30000;
-        });
-        debugWrite("warn", "playback.edge.prefetch.failed", {message:error.message || String(error)});
+    }catch(error){
+      if(state.playback===playback){
+        episodeIds.forEach(id=>{pending.delete(id);failed[id]=Date.now()+30000;});
+        debugWrite("warn","playback.edge.prefetch.failed",{message:error.message||String(error)});
       }
-    } finally {
-      playback.prefetchInFlight = false;
-      if (state.playback === playback && playback.index !== startIndex) {
-        Promise.resolve().then(() => ensureEdgePlaybackPrefetch(playback.index));
-      }
+    }finally{
+      playback.prefetchInFlight=false;
+      const retry=!!playback.prefetchRetryRequested||playback.index!==startIndex;
+      playback.prefetchRetryRequested=false;
+      if(state.playback===playback&&retry)Promise.resolve().then(()=>ensureEdgePlaybackPrefetch(playback.index));
     }
   }
 
@@ -2461,6 +2531,11 @@
     if (document.fullscreenElement) endTemporaryBoost();
   });
   $("#cast-dialog-close").addEventListener("click", () => $("#cast-dialog").close());
+  $("#playback-settings-open").addEventListener("click",openPlaybackSettings);
+  $("#playback-settings-close").addEventListener("click",()=>$("#playback-settings-dialog").close());
+  $("#playback-settings-dialog").addEventListener("click",event=>{if(event.target===$("#playback-settings-dialog"))$("#playback-settings-dialog").close();});
+  $("#playback-settings-save").addEventListener("click",savePlaybackSettings);
+  $("#playback-settings-reset").addEventListener("click",resetPlaybackSettings);
   $("#debug-log-button").addEventListener("click", openDebugPanel);
   $("#debug-dialog-close").addEventListener("click", () => $("#debug-dialog").close());
   $("#debug-dialog").addEventListener("click", (event) => {

@@ -9,6 +9,11 @@ const detailHost = $("#detail-view");
 const shelfHost = $("#shelf-view");
 const videoHost = $("#player-panel");
 let apiPromise;
+const DIRECT_CREDENTIALS_STORAGE_KEY = "bxg-next-direct-credentials-v1";
+let directCredentialsMode = (() => {
+  try { return sessionStorage.getItem(DIRECT_CREDENTIALS_STORAGE_KEY) === "omit" ? "omit" : "include"; }
+  catch { return "include"; }
+})();
 let activeSeries = null;
 let activeStreamCleanup = null;
 let currentView = "discover";
@@ -19,7 +24,7 @@ try {
   const saved = JSON.parse(sessionStorage.getItem(DIRECT_DEBUG_KEY) || "[]");
   if (Array.isArray(saved)) directDebugEvents = saved.slice(-DIRECT_DEBUG_LIMIT);
 } catch {}
-const DIRECT_APP_VERSION = "0.1.28";
+const DIRECT_APP_VERSION = "0.1.30";
 const DIRECT_PAGE_STARTED_AT = performance.now();
 const DIRECT_PAGE_RUN_ID = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
   ? crypto.randomUUID()
@@ -179,6 +184,7 @@ function renderDirectDebug() {
     "全直连 · " + directDebugEvents.length + " 条累计事件 / " + currentRunEvents().length + " 条本次打开事件 · " +
     (navigator.onLine ? "在线" : "离线") + " · " +
     (globalThis.isSecureContext ? "HTTPS 安全上下文" : "非安全上下文") +
+    " · Fetch credentials " + directCredentialsMode +
     " · Cookie " + (navigator.cookieEnabled ? "已启用" : "已禁用") +
     " · IndexedDB " + (typeof indexedDB !== "undefined" ? "可用" : "不可用") +
     " · WASM " + (typeof WebAssembly === "object" ? "可用" : "不可用") +
@@ -201,7 +207,7 @@ function renderDirectDebug() {
 
 function directDebugBundle() {
   return {
-    app: "贝小果 Next", version: DIRECT_APP_VERSION, connectionMode: "full-direct",
+    app: "贝小果 Next", version: DIRECT_APP_VERSION, connectionMode: "full-direct", credentialsMode: directCredentialsMode,
     capturedAt: new Date().toISOString(),
     page: { origin: location.origin, path: location.pathname, visibilityState: document.visibilityState, referrerPolicy: document.referrerPolicy || "" },
     capabilities: directCapabilities(), assessment: directDiagnosticAssessment(),
@@ -252,8 +258,9 @@ function showStatus(message, type = "info") {
 async function getSDK() {
   if (!apiPromise) {
     showStatus("正在初始化浏览器本地 SDK…");
-    debugWrite("info", "sdk.runtime.initialize", { version: "0.1.28", connectionMode: "full-direct" });
+    debugWrite("info", "sdk.runtime.initialize", { version: "0.1.30", connectionMode: "full-direct", credentialsMode: directCredentialsMode });
     apiPromise = createOpenHongguoClient({
+      transportOptions: { credentialsMode: directCredentialsMode },
       onEvent: (event) => debugWrite(event.level || "debug", event.event || "transport.event", event.detail || {})
     });
   }
@@ -544,6 +551,27 @@ $("#direct-debug-clear").addEventListener("click", () => {
   debugWrite("info", "debug.cleared", { note: "已清空当前标签页的浏览器直连事件。" });
 });
 $("#direct-mode-select").value = "full-direct";
+$("#direct-credentials-select").value = directCredentialsMode;
+$("#direct-credentials-apply").addEventListener("click", () => {
+  if (directLoadInFlight) {
+    showStatus("当前推荐请求尚未结束，请等本次结果出来后再切换凭据模式。", "error");
+    return;
+  }
+  const next = $("#direct-credentials-select").value === "omit" ? "omit" : "include";
+  const previous = directCredentialsMode;
+  directCredentialsMode = next;
+  try { sessionStorage.setItem(DIRECT_CREDENTIALS_STORAGE_KEY, next); } catch {}
+  apiPromise = null;
+  void stopCurrentPlayback();
+  debugWrite("warn", "transport.credentials-mode.changed", {
+    previous, credentialsMode: next,
+    note: next === "omit"
+      ? "本次重试不发送或接收跨域 Cookie；协议可能因此缺少上游 Cookie 状态。"
+      : "本次重试允许浏览器按 CORS 凭据规则发送/接收跨域 Cookie。"
+  });
+  showStatus("已切换 Fetch 凭据模式，正在重新初始化 SDK 并重试推荐…", "info");
+  void loadDiscover({ trigger: "credentials-mode-change" });
+});
 $("#direct-mode-apply").addEventListener("click", () => {
   if ($("#direct-mode-select").value === "edge-hybrid") {
     debugWrite("info", "connection.mode.switch", { from: "full-direct", to: "edge-hybrid" });
