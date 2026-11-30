@@ -2,15 +2,12 @@
 
 贝小果 Next（xiaobei206/beixiaoguo-CF-next）是从既有贝小果 CF 应用中分离出来的匿名浏览器客户端实验线。它保留完整的发现、搜索、短剧详情、分集、收藏/历史、播放设置与 DEBUG，重点比较不同程度的浏览器直连，同时保留现有 CF 兼容播放作为基线。它不是生产仓库，也不是单纯的 CORS 检测页。
 
-## 当前版本与判断（v0.1.36）
+## 当前版本与判断（v0.1.37）
 
-- v0.1.36 应用代码基线提交：40d198fbe58c0e828904b35a7fb78b337a7442be；A/B 文档汇总提交 1253482c5225de5c98d7f3719f77ea1106640768 的 [GitHub Actions CI Run #73 已成功](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46429653963)。
-- 用户最新在独立测试域 beixiaoguo-cf-next-test.pages.dev 实测 v0.1.36：Firefox 161 对映射得到的 HEVC/AAC ClearKey EME 配置在 requestMediaKeySystemAccess 报 NotSupportedError；同一日志中 video.canPlayType() 对候选返回 probably，MediaSource.isTypeSupported() 返回 true。
-- Edge 158 的 v0.1.36 日志中，HEVC/AAC 候选能力检查也显示支持，且部分播放尝试通过 EME 初始化、MediaKeys 绑定和媒体源赋值；收集到的日志窗口仍只显示 waiting、readyState=0、duration=null，尚没有足够证据证明进入 loadedmetadata / playing。
-- 所以路线 A 还未证实能播，但问题范围正在缩小。普通 MIME 能力检查通过，不等于 EME 接受配置，更不等于真实媒体成功解码。
-- 路线 B 的概念是浏览器 Fetch 直接读取上游 Range，并在浏览器中以自有 CENC WASM 解密；其浏览器播放交付管线尚未完成。项目已有 Go CENC 布局解析与 AES-CTR 实现，可供复用/移植评估，但不能把现有 WASM 初始化或 ping 当成真实播放验收。
-- A/B 定义、实测细节与提交给 AI Studio 的独立技术评审问题见 [AI Studio 技术评审资料](docs/AI-STUDIO-REVIEW-CN.md)。
-
+- 本轮在 v0.1.36 实测基线之上补齐了路线 A 的有界完整 moov 读取、hvcC/RFC 6381 与 CENC 元数据摘要、独立 EME A1–A7 能力矩阵和 18 秒原生媒体打开快照。
+- 元数据探测仅使用浏览器 CORS Range，前缀最多 64 KiB、完整 moov 上限 2 MiB，不下载整集、不落盘；诊断不记录完整 URL、Key 或 KID。不同分集的 moov 不跨集缓存。
+- 已加入 Node 回归夹具，覆盖真实 codec 字符串、尾部 moov、HTTP Range 被忽略和 EME 配置隔离。CI 自动化通过不等于 Firefox/Edge 的真实 CENC 视频已经出画；路线 B 的 MSE/fMP4 管线仍未实现/验收。
+- 生产参考仓库、正式 Pages/DNS/Worker routes 与用户流量保持不变。
 ## 当前播放架构
 
 | 模式 | 媒体正文路径 | 解密责任方 | 状态 |
