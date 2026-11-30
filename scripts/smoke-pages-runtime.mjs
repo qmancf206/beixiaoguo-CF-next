@@ -74,11 +74,13 @@ try {
 
   const prefetchResponse = await withTimeout(fetch(base + "/api/v1/prefetch", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ episodeIds: ["smoke-episode-1", "smoke-episode-2"] })
-  }), 2500, "Pages prefetch-disable guard timed out.\\n" + output.slice(-12000));
+    body: JSON.stringify({ episodeIds: ["smoke-episode-1", "smoke-episode-2"], edgePrefetchCount: 0, mediaWarmCount: 0 })
+  }), 2500, "Pages zero-prefetch smoke timed out.\\n" + output.slice(-12000));
   const prefetchBody = await prefetchResponse.json();
-  assert.equal(prefetchResponse.status, 410);
-  assert.equal(prefetchBody.error.code, "PREFETCH_DISABLED");
+  assert.equal(prefetchResponse.status, 200);
+  assert.equal(prefetchBody.requested, 0);
+  assert.equal(prefetchBody.ready, 0);
+  assert.equal(prefetchBody.mediaWarmRequested, 0);
   assert.ok(prefetchResponse.headers.get("X-BXG-Trace-ID"));
   console.log("Pages Functions runtime smoke test passed.");
   console.log("WASM SDK initialized successfully without issuing upstream requests.");

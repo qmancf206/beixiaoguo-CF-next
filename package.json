@@ -1,6 +1,6 @@
 {
   "name": "beixiaoguo-cf-next",
-  "version": "0.1.29",
+  "version": "0.1.30",
   "private": true,
   "type": "module",
   "description": "贝小果 Next：可切换直连等级的匿名浏览器客户端与 Cloudflare 边缘实验线",
@@ -8,7 +8,7 @@
     "prebuild": "node scripts/build-openhongguo.mjs && node scripts/patch-openhongguo.mjs && node scripts/copy-heic-to.mjs && node scripts/build-direct-client.mjs",
     "build": "node scripts/check-static.mjs",
     "pretest": "node scripts/build-openhongguo.mjs && node scripts/patch-openhongguo.mjs && node scripts/copy-heic-to.mjs && node scripts/build-direct-client.mjs",
-    "test": "node scripts/check-static.mjs && node scripts/test-media-session.mjs && node scripts/test-media-source-diagnostic.mjs && node scripts/test-image-proxy.mjs && node scripts/test-image-client-fallback.mjs && node scripts/smoke-sdk.mjs && node scripts/smoke-openhongguo-wasm.mjs && node --test tests/browser-client.test.mjs"
+    "test": "node scripts/check-static.mjs && node scripts/test-playback-prefetch-options.mjs && node scripts/test-media-session.mjs && node scripts/test-media-source-diagnostic.mjs && node scripts/test-image-proxy.mjs && node scripts/test-image-client-fallback.mjs && node scripts/smoke-sdk.mjs && node scripts/smoke-openhongguo-wasm.mjs && node --test tests/browser-client.test.mjs"
   },
   "devDependencies": {
     "wrangler": "4.168.0",

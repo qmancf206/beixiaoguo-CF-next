@@ -10,7 +10,7 @@ const required = [
   "scripts/build-direct-client.mjs", "scripts/smoke-openhongguo-wasm.mjs",
   "cmd/openhongguo-wasm/main.go", "cmd/openhongguo-wasm/main_stub.go",
   "public/assets/icon-192.png", "public/assets/icon-512.png",
-  "public/manifest.webmanifest", "public/_routes.json", "functions/api/v1/[[path]].js", "functions/media-source-diagnostic.js", "functions/image-proxy-options.js", "functions/openhongguo-runtime.js", "scripts/patch-openhongguo.mjs", "scripts/build-openhongguo.mjs", "scripts/copy-heic-to.mjs", "scripts/test-image-client-fallback.mjs", "public/assets/vendor/heic-to.js", "public/assets/vendor/heic-to-LICENSE.txt", "wrangler.jsonc", "wrangler.worker.jsonc", "worker.js", "scripts/smoke-worker-runtime.mjs", "scripts/test-media-session.mjs", "scripts/test-media-source-diagnostic.mjs", "scripts/test-image-proxy.mjs", "functions/cenc-runtime.js", "functions/media-session.js", "edge-cenc/go.mod", "edge-cenc/cenc/layout.go", "edge-cenc/cenc/layout_test.go", "edge-cenc/wasm/main.go", "VERSION"
+  "public/manifest.webmanifest", "public/_routes.json", "functions/api/v1/[[path]].js", "functions/playback-prefetch-options.js", "tests/playback-prefetch-options.test.mjs", "functions/media-source-diagnostic.js", "functions/image-proxy-options.js", "functions/openhongguo-runtime.js", "scripts/patch-openhongguo.mjs", "scripts/build-openhongguo.mjs", "scripts/copy-heic-to.mjs", "scripts/test-image-client-fallback.mjs", "public/assets/vendor/heic-to.js", "public/assets/vendor/heic-to-LICENSE.txt", "wrangler.jsonc", "wrangler.worker.jsonc", "worker.js", "scripts/smoke-worker-runtime.mjs", "scripts/test-media-session.mjs", "scripts/test-media-source-diagnostic.mjs", "scripts/test-image-proxy.mjs", "functions/cenc-runtime.js", "functions/media-session.js", "edge-cenc/go.mod", "edge-cenc/cenc/layout.go", "edge-cenc/cenc/layout_test.go", "edge-cenc/wasm/main.go", "VERSION"
 ];
 for (const file of required) await access(file);
 const version = (await readFile("VERSION", "utf8")).trim();
@@ -21,8 +21,13 @@ const styles = await readFile("public/assets/app.css", "utf8");
 if (js.includes("按需 Range 解密尚未迁移到边缘函数") || js.includes("受保护的 CENC 流暂不可播放")) throw new Error("播放器仍包含过时的 CENC 未迁移／不可播放提示。");
 if (!js.includes("当前后端返回了受保护标记，但没有返回边缘媒体地址")) throw new Error("播放器必须为缺少边缘媒体地址的旧后端提供明确部署诊断。");
 if (!js.includes("player.media.error") || !js.includes("player.media.stalled") || !js.includes("mediaElementDiagnostics(video)")) throw new Error("Browser media-state diagnostics are missing.");
-if (!js.includes("const EDGE_PREFETCH_COUNT = 0;") || !js.includes("const BROWSER_PRELOAD_COUNT = 0;") ||
-    !js.includes('debugWrite("info", "playback.edge.prefetch.disabled"')) throw new Error("Diagnostic rollout must disable edge multi-episode prefetch and hidden browser video preloads.");
+if (!js.includes("PLAYBACK_SETTINGS_STORAGE_KEY") || !js.includes("normalizePlaybackSettings") ||
+    !js.includes("playbackSettings.edgePrefetchCount") || !js.includes("playbackSettings.browserPreloadCount") ||
+    !html.includes('id="playback-settings-open"') || !html.includes('id="playback-settings-dialog"') ||
+    !html.includes('id="playback-settings-edge-count"') || !html.includes('id="playback-settings-media-warm"') ||
+    !html.includes('id="playback-settings-browser-count"')) {
+  throw new Error("Playback settings UI must be persisted and wired to runtime prefetch/preload behavior.");
+}
 const worker = await readFile("functions/api/v1/[[path]].js", "utf8");
 if (html.includes('id="route-button"') || html.includes('id="route-dialog"') || html.includes('id="settings-button"') || html.includes('id="settings-dialog"') || html.includes('id="image-probe-button"') || html.includes('id="image-probe-dialog"')) throw new Error("Retired route, deployment tutorial and image probe UI must stay out of homepage.");
 if (js.includes("beixiaoguo.cf.alt-routes") || js.includes("/api/v1/route?alt_ip=") || js.includes("/api/v1/debug/image-probe") || js.includes("function openSettings") || js.includes("readSettingsForm") || js.includes('$("#image-probe-button")') || js.includes("openImageProbePanel") || js.includes("copyImageProbeResults")) throw new Error("Retired route, image probe and no-op settings UI must not return.");
@@ -79,12 +84,16 @@ if (!sourceDiagnosticTrace.includes("host: sourceInfo.host") ||
 const prefetchStart = worker.indexOf('if (parts[0] === "prefetch") {');
 const prefetchEnd = worker.indexOf('if (parts[0] === "play" && parts[1]) {', prefetchStart);
 const prefetchBranch = prefetchStart >= 0 && prefetchEnd > prefetchStart ? worker.slice(prefetchStart, prefetchEnd) : "";
-if (!prefetchBranch.includes('"PREFETCH_DISABLED"') || !prefetchBranch.includes("return sendError(410") ||
-    prefetchBranch.includes("callClient(") || prefetchBranch.includes("prewarmProtectedMediaBatch(")) {
-  throw new Error("The edge prefetch API must fail closed before resolving episodes or warming full media files.");
+if (!prefetchBranch.includes("normalizePlaybackPrefetchOptions") ||
+    !prefetchBranch.includes("mediaWarmCount") || !prefetchBranch.includes("prewarmProtectedMediaBatch(warmItems") ||
+    prefetchBranch.includes('"PREFETCH_DISABLED"')) {
+  throw new Error("The edge prefetch API must validate user-selected parse/warm counts and cap full-media warming separately.");
 }
-if (!js.includes("const EDGE_PREFETCH_COUNT = 0;") || !js.includes("playback.edge.prefetch.disabled")) {
-  throw new Error("The homepage must not issue multi-episode prefetch requests during the diagnostic rollout.");
+const prefetchOptions = await readFile("functions/playback-prefetch-options.js", "utf8");
+if (!prefetchOptions.includes("MAX_EDGE_PREFETCH_COUNT = 6") ||
+    !prefetchOptions.includes("MAX_EDGE_MEDIA_WARM_COUNT = 3") ||
+    !prefetchOptions.includes("normalizePlaybackPrefetchOptions")) {
+  throw new Error("Server-side prefetch limits are missing.");
 }
 if (!styles.includes(".player-preload-container") || !styles.includes(".bxg-preload-video")) throw new Error("Offscreen browser preloading styles are missing.");
 const manifest = JSON.parse(await readFile("public/manifest.webmanifest", "utf8"));

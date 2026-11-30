@@ -23,11 +23,19 @@ class MemoryStorage {
   removeItem(key) { this.values.delete(key); }
 }
 
-test("diagnostic rollout disables both edge multi-episode prefetch and hidden browser video preloads", () => {
-  assert.match(mainApp, /const EDGE_PREFETCH_COUNT = 0;/);
-  assert.match(mainApp, /const BROWSER_PRELOAD_COUNT = 0;/);
-  assert.ok(mainApp.includes("playback.edge.prefetch.disabled"));
-  assert.match(mainApp, /const APP_VERSION = "0.1.29";/);
+test("playback settings are persisted per browser and wired to all three prefetch layers", () => {
+  assert.match(mainApp, /PLAYBACK_SETTINGS_STORAGE_KEY/);
+  assert.match(mainApp, /recommendedPlaybackSettings\(\)/);
+  assert.match(mainApp, /playbackSettings\.browserPreloadCount/);
+  assert.match(mainApp, /mediaWarmCount:settings\.edgeMediaWarmCount/);
+  assert.match(mainApp, /function savePlaybackSettings\(\)/);
+  assert.match(mainApp, /function resetPlaybackSettings\(\)/);
+  assert.match(mainHTML, /id="playback-settings-open"/);
+  assert.match(mainHTML, /id="playback-settings-dialog"/);
+  assert.match(mainHTML, /id="playback-settings-edge-count"/);
+  assert.match(mainHTML, /id="playback-settings-media-warm"/);
+  assert.match(mainHTML, /id="playback-settings-browser-count"/);
+  assert.match(mainApp, /const APP_VERSION = "0.1.30";/);
 });
 
 test("CF-compatible main client exposes a one-click switch to full-direct mode", () => {
@@ -43,7 +51,7 @@ test("CF-compatible main client exposes a one-click switch to full-direct mode",
 
 test("full-direct page uses the browser SDK and exposes its own detailed DEBUG surface", () => {
   assert.match(directHTML, /贝小果 Next · 全直连实验/);
-  assert.match(directHTML, /\/assets\/direct-app\.js\?v=0\.1\.29/);
+  assert.match(directHTML, /\/assets\/direct-app\.js\?v=0\.1.30/);
   assert.match(directHTML, /id="direct-debug-dialog"/);
   assert.match(directHTML, /id="direct-debug-copy"/);
   assert.match(directHTML, /id="direct-mode-select"/);
