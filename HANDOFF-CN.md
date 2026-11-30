@@ -2,15 +2,15 @@
 
 ## 当前阶段：v0.1.35 — EME codec 能力协商与 MP4 诊断摘要修正
 
-- 开发仓库：`xiaobei206/beixiaoguo-CF-next`，v0.1.35 代码提交：`0e763256f62c115bd469a8d8a9d277036abca641`；当前沿 `main` 继续。生产参考仓库 `xiaobei206/beixiaoguo-CF` 只读。
+- 开发仓库：`xiaobei206/beixiaoguo-CF-next`，v0.1.35 功能提交：`0e763256f62c115bd469a8d8a9d277036abca641`，大小写修正提交：`0ac7d91d5a682f6d27e524da2dee3e1937454f3c`。生产参考仓库 `xiaobei206/beixiaoguo-CF` 只读。
 - v0.1.34 最后修订提交 `51f847b0de5060c273bafdaa1df21aa3608567fa` 的 CI Run #64 已成功：[Run #64](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46400556038)。
-- v0.1.35 Run #65 失败原因已明确：RFC 6381 codec token 被整体转小写，导致 `hvc1.1.6.L93.B0` 原样传递单测失败；现已改为仅对别名匹配使用小写副本，原始 codec token 保留大小写。文档提交 Run #66 仍含旧逻辑；此次修正确认后需检查新 CI。用户日志中的测试站版本仍为 0.1.34；v0.1.35 是否已部署尚未确认。
+- v0.1.35 Run #65/#66 的失败原因已明确：RFC 6381 codec token 被整体转小写，导致 `hvc1.1.6.L93.B0` 原样传递单测失败；现已改为仅对别名匹配使用小写副本，原始 codec token 保留大小写。最终代码提交 `0ac7d91d5a682f6d27e524da2dee3e1937454f3c` 的 [Run #67](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46405658488) 已全绿，Windows npm test 与 Linux build-and-smoke 均成功。测试站版本仍为 0.1.34，v0.1.35 部署尚未确认。
 - 默认兼容 CENC 模式保持 CF Range/WASM 解密；路线 A 仍显式 opt-in，CF 获取播放信息，浏览器用原生 EME ClearKey 直连上游媒体；失败不自动回退。全直连 `/direct.html` 独立保留。路线 B 尚未实现，待 A 实机验证后再推进。
 - Edge 158 / v0.1.34：在 `requestMediaKeySystemAccess` 阶段报 `NotSupportedError`，尚未创建 MediaKeys 或设置媒体源。核对源码后发现该版本只声明 `initDataTypes:["cenc"]` 和 `sessionTypes:["temporary"]`，缺少 `videoCapabilities` / `audioCapabilities`。Chromium 在两组能力都为空时会拒绝配置；这是 Edge 初始化失败的已定位原因。
 - Firefox 161 / v0.1.34：`requestMediaKeySystemAccess`、`createMediaKeys`、`setMediaKeys`、`assign-media-source` 均完成；随后 video 报 code 4 `Failed to open media`，没有 `encrypted` initData、没有 `loadedmetadata`。第 3–6 集 Fetch probe 均 HTTP 206、`video/mp4`、`Content-Range: bytes 0-65535/<total>`，首 box `ftyp`、major brand `isom`。这只证明 Fetch Range 可读及前缀像 ISO-BMFF，不代表原生 video 请求成功或编码可解码。
 - v0.1.35 修改：播放模型把当前选中 stream 的 `codec` 传到前端；ClearKey 配置声明非空音视频 MP4 capabilities，识别 RFC 6381 字符串及 H.264、HEVC/ByteVC1、AV1、VP9、AAC 常见别名；未知 codec 使用 H.264/AAC 保守协商基线。该基线不代表真实流的编码。新增 `playback.cenc.eme-direct.eme-config` 日志，不含 URL/key。
 - MP4 64 KiB 前缀摘要现在以字符串形式返回 `topLevelBoxTypes`、`topLevelBoxes`、`boxMarkersSeen`、`codecMarkersSeen`，避免 DEBUG 丢弃数组；不保存样本正文、签名 URL 或密钥。
-- 下一步先确认大小写修正后的最新 main CI 通过；再确认独立测试站部署 0.1.35。Edge 158 同集测试检查 EME config 与阶段；Firefox 161 同集对照 MP4 box/codec 摘要及原生 video 事件。必要时查看 DevTools Network 里 video 元素实际请求的状态、Range、响应头与重定向。
+- 下一步确认独立测试站部署 v0.1.35；部署后 Edge 158 同集检查 EME config/阶段，Firefox 161 同集对照 MP4 box/codec 摘要及 native video 请求。Edge 158 同集测试检查 EME config 与阶段；Firefox 161 同集对照 MP4 box/codec 摘要及原生 video 事件。必要时查看 DevTools Network 里 video 元素实际请求的状态、Range、响应头与重定向。
 - CI 不等于 Pages 部署或真实播放成功。生产仓库、生产 Pages、DNS、Worker routes 与正式流量本轮均未修改。
 
 ## 历史交接记录：v0.1.30 — 每设备播放缓存设置与 CF 预热参数动态化

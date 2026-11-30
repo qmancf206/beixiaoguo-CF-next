@@ -13,7 +13,7 @@ xiaobei206/beixiaoguo-CF-next 是匿名客户端直连分级实验线。它不�
 - 全直连实验 `/direct.html` 继续独立，使用浏览器 Go/WASM SDK 直连匿名 API；主页 DEBUG 可进入，全直连 DEBUG 可返回主页。
 - 路线 B（本地 Range/WASM CENC）待路线 A 在真实设备完成连续播放、切集、seek 验收后再推进。任何路径失败都不静默切换。
 - 匿名资料在本机 IndexedDB；收藏/历史在本地 localStorage；本站无账号和持久用户数据库。
-- CI：v0.1.34 Run #64 已成功；v0.1.35 Run #65 因 RFC 6381 大小写回归断言失败，已修正。Run #66 仍基于修正前代码；最新 main 对应 CI 待核验。用户提供的测试站日志为 v0.1.34；v0.1.35 尚未确认部署。
+- CI：v0.1.35 最终代码提交 `0ac7d91d5a682f6d27e524da2dee3e1937454f3c` 的 [Run #67](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46405658488) 已全绿，Windows npm test 与 Linux build-and-smoke 均通过。用户日志中的测试站版本仍为 0.1.34，v0.1.35 部署尚未确认。用户提供的测试站日志为 v0.1.34；v0.1.35 尚未确认部署。
 
 ## 当前故障背景
 
@@ -37,4 +37,4 @@ Firefox 161 / v0.1.34：`requestMediaKeySystemAccess`、`createMediaKeys`、`set
 
 ## 下一步第一动作
 
-先核验 v0.1.35 GitHub Actions Run #65，再确认独立测试 Pages 已部署 v0.1.35（当前尚未确认）。优先 Edge 158 重试同一受保护剧集：检查 `eme-config` 的 codec/能力声明、`requestMediaKeySystemAccess` 是否完成、是否到达 `createMediaKeys` 和 `assign-media-source`。随后 Firefox 161 用同一分集对照，检查 `topLevelBoxes` / `codecMarkersSeen` / `contentRange` 及 `encrypted` / `media-opened`。若仍 code 4，再结合 DevTools Network 中原生 video 的实际 Range/响应排查；Fetch probe 的 206 不等于 video 已成功读取。默认 CF/WASM Range 解密保持不变，生产流量不动。
+代码 CI Run #67 已通过；下一步确认独立测试 Pages 已部署 v0.1.35（当前尚未确认）。优先 Edge 158 重试同一受保护剧集：检查 `eme-config` 的 codec/能力声明、`requestMediaKeySystemAccess` 是否完成、是否到达 `createMediaKeys` 和 `assign-media-source`。随后 Firefox 161 用同一分集对照，检查 `topLevelBoxes` / `codecMarkersSeen` / `contentRange` 及 `encrypted` / `media-opened`。若仍 code 4，再结合 DevTools Network 中原生 video 的实际 Range/响应排查；Fetch probe 的 206 不等于 video 已成功读取。默认 CF/WASM Range 解密保持不变，生产流量不动。

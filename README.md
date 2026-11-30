@@ -8,7 +8,7 @@
 
 Firefox 161 / v0.1.34 已完成 EME access、MediaKeys 创建/绑定和媒体源设置，但原生 video 在 `encrypted` 与 `loadedmetadata` 前仍报 code 4。Range Fetch 探测为 HTTP 206、`video/mp4`，前缀可识别 `ftyp/isom`。v0.1.35 将 MP4 box 顺序、box size 与 codec marker 改为 DEBUG 可保存的标量字段，便于继续分析媒体容器与编码。
 
-主页默认仍是 CF Range 兼容模式；路线 A 显式 opt-in、失败不自动回退，全直连 `/direct.html` 保持独立。路线 B（本地 Range/WASM CENC）待 A 完成真实设备验证后再推进。v0.1.34 CI Run #64 已通过。v0.1.35 Run #65 发现 RFC 6381 codec token 被整体转小写的回归，修正已提交；文档提交 Run #66 仍基于修正前代码。最新 main 对应 CI 待核验。自动化测试不等于真实播放成功，测试站是否部署 v0.1.35 也需单独确认。
+主页默认仍是 CF Range 兼容模式；路线 A 显式 opt-in、失败不自动回退，全直连 `/direct.html` 保持独立。路线 B（本地 Range/WASM CENC）待 A 完成真实设备验证后再推进。v0.1.34 CI Run #64 已通过；v0.1.35 最终代码提交 `0ac7d91d5a682f6d27e524da2dee3e1937454f3c` 的 [Run #67](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46405658488) 已全绿（Windows npm test、Linux build-and-smoke）。Run #65/#66 暴露的 RFC 6381 大小写问题已修复并由 Run #67 验证。测试站是否部署 v0.1.35 仍需单独确认。自动化测试不等于真实播放成功，测试站是否部署 v0.1.35 也需单独确认。
 
 | 模式 | 匿名 API / 设备注册 | 普通媒体 | CENC 受保护媒体 |
 |---|---|---|---|

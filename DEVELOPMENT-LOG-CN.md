@@ -4,7 +4,7 @@
 
 - Run #65 新增单测发现显式 codec `hvc1.1.6.L93.B0` 被转小写；原因是解析 codec 字符串时过早调用 `.toLowerCase()`。
 - 当前修正保留原始 codec token，仅使用小写副本匹配 H.264/HEVC/ByteVC1/AAC 别名；原样传递的 RFC 6381 断言保留。
-- Run #66 仍使用修正前代码；当前 main 的新 CI 结果待核验。
+- Run #66 仍使用修正前代码；大小写修正后的最终代码提交 `0ac7d91d5a682f6d27e524da2dee3e1937454f3c` 的 [Run #67](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46405658488) 已全绿（Windows npm test、Linux build-and-smoke）。
 
 ## 2026-11-30 — v0.1.35：修正 EME 能力协商并输出可读 MP4 box/codec 摘要
 
@@ -20,7 +20,7 @@
 - 新增 `playback.cenc.eme-direct.eme-config`，记录 codec 与内容类型能力字符串，不含媒体 URL、ClearKey 或响应正文。
 - MP4 有界采样返回标量 `topLevelBoxTypes`、`topLevelBoxes`、`boxMarkersSeen`、`codecMarkersSeen`，修正 DEBUG 忽略数组的问题；仍最多读取 64 KiB，并在探测结束取消响应体。
 - 增加 ClearKey 配置和 ISO-BMFF 摘要单元测试，更新静态契约检查、版本号与资源缓存版本。
-- v0.1.35 CI Run #65 已触发：[Run #65](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46404659461)，结果待核验。独立测试站是否已部署 v0.1.35 尚未确认。
+- 最终代码提交的 v0.1.35 CI [Run #67](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46405658488) 已全绿。独立测试站是否已部署 v0.1.35 尚未确认。
 - 本轮没有修改生产仓库、生产 Pages、DNS、Worker routes 或正式流量。
 
 ## 2026-11-30 — v0.1.34：Edge EME 初始化阶段与 MP4 首段诊断
@@ -30,7 +30,7 @@
 - code 4 后的 probe 扩为 `Range: bytes=0-65535`，最多读取 64 KiB 并取消余下正文，输出 Content-Range、长度、首个 ISO-BMFF box、major brand、top-level box 与常见 CENC box marker 摘要，不保存视频片段、完整 URL 或签名参数。
 - 开始播放日志前即设置 `crossOrigin=anonymous` / `referrerPolicy=no-referrer`。两个 ClearKey JS 镜像同步，新增头部样本与 EME 阶段日志回归断言。
 - v0.1.32 Run #57 和 v0.1.33 Run #46397664623 之前已通过；v0.1.34 代码提交 `fcf77263657880a18d7859e70ea747099416eade` 的 [CI](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46400062564) 正在运行。生产仓库、生产 Pages、DNS 和 Worker routes 未修改。
-- 下一步：CI/测试站版本确认后在 Edge 复测，找出最后一个完整的 EME stage；若进入媒体源阶段，再读 MP4 头部摘要。默认 CF/WASM Range 解密继续作为稳定模式；路线 B 与全直连保留为独立实验。
+- 下一步：确认独立测试站已经部署 v0.1.35 后，在 Edge 复测 EME 阶段，再用 Firefox 对照 MP4 box/codec 摘要。默认 CF/WASM Range 解密继续作为稳定模式；路线 B 与全直连保留为独立实验。
 
 - 本轮 CI 首次发现 `tests/browser-client.test.mjs` 仍有一个转义正则硬编码 v0.1.32（检查 `/direct.html` 的 `direct-app.js` 缓存版本）。该断言已对齐 v0.1.33；之前的失败不是应用代码或运行时 smoke 失败。
 
