@@ -1,5 +1,12 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.1.37：路线 A 诊断补齐
+
+- 新增有界 Range/完整 moov 探测和 ISO-BMFF 元数据摘要，解析实际 hvcC/RFC 6381、frma、schm、tenc、pssh 与常见 AAC esds；不跨分集缓存 moov。
+- 新增独立 EME A1–A7 诊断，并在实际 hvcC 可用时以真实视频 codec 进行配置协商；主播放器新增 18 秒无 `loadedmetadata` 的状态快照。
+- 新增 `tests/cenc-probe.test.mjs`；CI 负责 Node 回归、Windows npm test、Pages/Workers 构建与 smoke。CI 结果不等同真实浏览器播放结果。
+- 未实现完整路线 B MSE/fMP4 播放管线；未部署独立测试站，未改生产仓库或正式环境。
+
 ## 2026-11-30 — v0.1.36：更新 Edge/Firefox 实测，准备 A/B 技术评审
 
 ### CI 与提交
