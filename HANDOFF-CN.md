@@ -40,16 +40,18 @@ assets/openhongguo-runtime.js 在请求阶段发出本地诊断事件：
 
 ## 自动化/CI
 
-首轮 CI Run #46336425079 在 Static checks and SDK smoke test 失败：Go/SDK/WASM 构建与资源生成均成功，失败原因为检查器先引用 VERSION 变量后声明，以及 Worker 名称断言未更新为 Next 专属名称。已在本轮修正，最新修复提交的完整 CI 仍待结果确认。目标检查：npm test（包含构建与 Node 测试）、Pages Functions bundle 和 WASM runtime smoke、Workers dry-run 和 Workers runtime smoke。测试通过不能证明真实上游 CORS、媒体 Range、EME/CENC 播放成功。
+首轮 CI Run #46336425079 在 Static checks and SDK smoke test 失败，原因是检查器 VERSION 变量声明顺序和 Worker 名称断言；已在提交 3ea04b84aec5a493ba9d1ed3131f2c4a4c16d04b 修正。该提交对应完整 CI Run #46336596178 已通过（Linux build-and-smoke、Windows npm test 均成功）：npm test、Pages Functions 构建/运行时 smoke、Workers dry-run/运行时 smoke 全部通过。CI 不证明真实浏览器上游 CORS、媒体 Range、EME/CENC 播放成功。
 
 ## 部署状态
 
-- Next 代码提交：待本轮 commit 创建后回填。
-- Next GitHub Actions：待本轮结果回填。
+- Next 功能迁移提交：fead6cbc9de39cd13baa2a0e23dcfef0c3a0b5ba。
+- Next CI 修复提交：3ea04b84aec5a493ba9d1ed3131f2c4a4c16d04b。
+- CI Run #46336596178：通过；https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46336596178。
+- 当前 main 截至本交接文档变更前为 3ea04b84aec5a493ba9d1ed3131f2c4a4c16d04b；文档同步会产生一个新的 docs commit。
 - 独立 HTTPS 测试站：尚未部署/实测确认。
 - 生产维护仓库 xiaobei206/beixiaoguo-CF、生产 Pages、域名与 Worker route：本轮未修改。
 - 生产 fork/线上实际 Worker 版本：不作为本轮验收目标，也未声称已更新。
 
 ## 下一步第一动作
 
-先核验本轮完整 CI。随后只把 Next 部署到独立 HTTPS 测试站，分别测试混合模式和全直连模式的相同动作（推荐 → 详情/分集 → 播放模型 → 媒体 → CENC/Range），用 DEBUG 包比较失败阶段。生产切换必须另获用户明确授权。
+下一步先确认是否存在 Next 独立 Pages 的最新部署以及部署 commit；若当前站点确实自动连接本仓库，核对它实际部署的是本次 SHA，否则将 Next 部署至独立 HTTPS 测试站。分别测试混合模式与全直连模式的相同动作（推荐 → 详情/分集 → 播放模型 → 媒体 → CENC/Range），用 DEBUG 包比较真实失败阶段。当前真实浏览器/测试站结果仍未验证。生产切换必须另获用户明确授权。

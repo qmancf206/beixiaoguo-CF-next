@@ -1,5 +1,13 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.1.26 CI 通过：全量 CF 迁移与双模式 smoke
+
+- 功能迁移提交：`fead6cbc9de39cd13baa2a0e23dcfef0c3a0b5ba`。首轮 CI Run #46336425079 发现静态检查器版本变量声明顺序与 Next Worker 名称断言仍沿用旧项目值。
+- 修复提交：`3ea04b84aec5a493ba9d1ed3131f2c4a4c16d04b`，更新 scripts/check-static.mjs 并记录完整 CI。
+- CI Run #46336596178 成功：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46336596178。Linux 构建与 smoke、Windows npm test 全部通过；包括 SDK Go 测试、服务端/浏览器 WASM 构建、媒体/图片测试、Pages Functions bundle/runtime smoke、Workers dry-run/runtime smoke 与双模式 DEBUG 测试。
+- 证据范围：这证明 Next 代码在 Linux/Windows CI 与本地 Pages/Workers 运行时可构建启动；不证明用户浏览器已访问真实上游、不证明 CORS/Cookie/实际视频播放，也不等于 Pages 部署完成。生产仓库和生产路由未修改。
+
+
 ## 2026-11-30 — v0.1.26 首轮 CI 纠错：静态检查初始化顺序与 Next Worker 名称
 
 - 首轮 CI Run #46336425079 运行到 Static checks and SDK smoke test 时失败。真实失败点不是 SDK 或 WASM 编译：SDK 仓库完整 Go 单测通过，服务端 WASM、浏览器直连 WASM、HEIC 资源和静态文件生成均成功。
