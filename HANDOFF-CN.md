@@ -1,5 +1,18 @@
 # 贝小果 Next 当前交接状态
 
+## 当前阶段：v0.1.37 — 路线 A 的有界媒体元数据与 EME 诊断
+
+### 本轮代码与证据边界
+- 新增 `assets/cenc-probe.js`（发布副本为 `public/assets/cenc-probe.js`）：以 CORS Range 定位顶层 Box、读取完整 moov（硬上限 2 MiB），解析 hvcC/RFC 6381、frma、schm、tenc、moov 中的 pssh 及常见 AAC esds 摘要。只保留脱敏标量，不输出媒体 URL、Key、KID 或正文。
+- Route A 启动前逐项运行 EME A1–A7；如果读到了有效 hvcC，实际播放配置改用真实视频 codec，否则保留之前的候选配置。元数据 Range 失败会记录失败类别并继续旧播放尝试，不把诊断失败当成播放失败。
+- 原生 video 在 18 秒仍没有 loadedmetadata 时记录一次状态快照。测试夹具已增加到 `tests/cenc-probe.test.mjs`；静态检查确认开发模块与 public 发布副本一致。
+- **尚未验收真实 CENC 出画、连续播放和 seek；路线 B 的 fMP4/MSE 交付仍未实现；本轮没有部署 Pages，也没有修改生产仓库或正式环境。** CI 状态应以最新 `main` SHA 对应的 workflow 运行结果为准。
+
+### 下一步
+1. 核验最新 CI 的 Windows npm test 与 Linux Pages/Workers 构建和 smoke，修复失败后再看最终结论。
+2. 部署到独立测试站，Firefox 161 / Edge 158 各播放一集，复制 DEBUG；对照 `metadata-probe`、A1–A7、`encrypted`、`media-open-timeout` 和浏览器 Network 的原生 video 请求。
+3. 若 Edge 仍为 `readyState=0`，再获取 `edge://media-internals`。不根据单个前端快照直接下结论；路线 B 仍按 Stage 0 解密等价和 Stage 1 首帧分段 MSE 原型推进。
+
 ## 当前阶段：v0.1.36 — A/B 路线评审与真实浏览器证据校准
 
 ### 仓库与 CI
