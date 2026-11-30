@@ -10,7 +10,7 @@
 - 用户随后实测 v0.1.32：第 3、4、5、6 集的单字节 Range 探测均返回 `corsAccessible=true`、HTTP 403、`Content-Type: video/mp4`、`rangeHonored=false`，且媒体错误前仍没有 `encrypted` / `loadedmetadata`。这证明探测响应可被 JS 读取，但上游拒绝了该浏览器请求；不能再笼统称为“CORS 失败”。403 的具体触发条件仍未证实，可能与 Referer/请求上下文、上游签名规则或 CDN 策略有关。
 - v0.1.32 加入 `configured` / `encrypted` / `media-opened` / `media-open-failed` 阶段事件，并在错误码 4 后执行一次 `Range: bytes=0-0` 探测；收到响应头后立刻取消正文读取。
 - v0.1.33 尝试为原生 video 请求与 Fetch 探测显式设置 `referrerPolicy=no-referrer`；探测另记录最终响应 Host、HTTP 状态分类与 referrer policy，仍不记录签名 URL。目的是验证页面 Referer 是否参与 403 条件，并非已确认这是根因。
-- v0.1.32 代码/测试提交 `64feb521ccbbc9c3ba03e41d9f7df6ad835860d5` 的 GitHub Actions [Run #57](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46393712263) 已全部通过：Windows npm test、静态检查、Pages Functions 与 Workers 构建及两边运行时 smoke。v0.1.33 为新增诊断实验，当前提交 CI 状态需另行核验。
+- v0.1.32 代码/测试提交 `64feb521ccbbc9c3ba03e41d9f7df6ad835860d5` 的 GitHub Actions [Run #57](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46393712263) 已全部通过。v0.1.33 首次 CI 的 Linux 检查发现全直连页面资源版本断言未更新（仍期待 v0.1.32），已修正测试断言并提交后重新验证；最终状态以本轮后续 CI 为准。
 - 自动化通过不等于真实 EME/CENC 播放已成功。v0.1.32 的实测已确认浏览器请求收到 403；v0.1.33 的 no-referrer 尝试、兼容模式对照、连续播放/切集/seek、以及测试站是否部署到新版本仍待验证。生产仓库 `xiaobei206/beixiaoguo-CF`、生产 Pages/DNS/Worker route 未修改。
 - 下一步：在独立测试站确认加载 0.1.33 后，用同一分集复测路线 A；优先看 `playback.cenc.eme-direct.cors-probe` 的 `httpStatus`、`httpFailureClass`、`responseHost` 和 `referrerPolicy`。如果仍 403，应与默认 CF Range 解密模式做同剧同集对照，确认服务器端取媒体是否正常；再决定路线 A 是否被上游浏览器请求策略限制。路线 B 不提前冒进。全直连 device_register Fetch 失败继续独立排查。
 

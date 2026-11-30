@@ -1,5 +1,7 @@
 # 开发日志 — 贝小果 Next
 
+- 本轮 CI 首次发现 `tests/browser-client.test.mjs` 仍有一个转义正则硬编码 v0.1.32（检查 `/direct.html` 的 `direct-app.js` 缓存版本）。该断言已对齐 v0.1.33；之前的失败不是应用代码或运行时 smoke 失败。
+
 ## 2026-11-30 — v0.1.33：追查路线 A 的上游 HTTP 403
 
 - 用户已在测试站真实运行 v0.1.32。第 3–6 集均取得播放模型和 ClearKey，但随后媒体 error code 4、没有 EME `encrypted` 或 metadata；单字节 Range 探测每次都可被 CORS 读取，却返回 HTTP 403、`Content-Type: video/mp4`、Range 未返回 206。
