@@ -1,5 +1,11 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — v0.0.6 CI 修复：修正 IndexedDB 注入式实现断言
+
+- 第二轮 CI 的 Go vet/test、静态构建、SDK WASM 编译、CENC WASM 编译及两项 WASM smoke test 均通过。
+- Node 测试有一条测试契约把 `indexedDBImpl.open` 错写成 `indexedDB.open`；运行代码支持传入的 IndexedDB 实现，修正断言后再跑完整 CI。
+
+
 ## 2026-11-30 — v0.0.6 CI 修复：WASM 编译前解析模块依赖
 
 - 第一轮 CI 的 go vet 和 go test 通过；SDK WASM 交叉编译首次触发时发现主机架构的检查没有生成 SDK 所需的 go.sum，因此在 npm build 中断。

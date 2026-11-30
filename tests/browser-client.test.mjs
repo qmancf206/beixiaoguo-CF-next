@@ -79,7 +79,7 @@ test("browser profile storage marks browser-managed cookies without repeating re
   assert.equal(profile.ttreq, "__bxg_browser_managed_cookie__");
   const existing = normalizeBrowserProfile(JSON.stringify({ device_id_str: "100", install_id_str: "200", ttreq: "already-set" }));
   assert.equal(JSON.parse(existing).ttreq, "already-set");
-  assert.match(runtime, /indexedDB\.open/);
+  assert.match(runtime, /indexedDBImpl\.open/);
   assert.match(runtime, /deviceResets/);
 });
 
