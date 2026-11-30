@@ -1,27 +1,30 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.37 — 路线 A 的有界媒体元数据与 EME 诊断
+## 当前阶段：v0.1.38 — CENC 并发缓存与流租约修复
 
-### 真机前精审修复（v0.1.37，2026-11-30）
-- 主站 DEBUG 结构化保存现已补齐：限深/限量保留数组与嵌套对象，允许 PSSH System ID 与 EME key status 进入导出包，同时按敏感字段名屏蔽 ClearKey、KID、sign/signature 等。
-- 追加接线：主站 public/assets/app.js 现在接收并写入 EME message、key status、license-updated、waitingforkey、重复 initData 与矩阵异常事件；记录主站最终 video.play() resolve/reject。此前 clear-key.js 已发出但主站未转发的事件现在可进入导出 DEBUG。
-- 修正 tenc 的固定字段边界、default_isProtected、IV 大小及 constant-IV-size 偏移，并把测试夹具改为规范布局；增加多字节 HEVC constraint flags 的 codec string 回归用例。
-- 将七组 EME 能力矩阵改为后台诊断，不再阻塞实际播放配置；元数据 Range 探测总超时收紧至 2.5 秒。video.play() 采用非阻塞观察，清理函数不等待播放 Promise；增加 keystatuseschange、message、license-updated、waitingforkey、重复 initData 去重。
-- API DEBUG 对敏感键（包括 clearKeyHex、keyHex、KID、sign/signature）统一脱敏，并保留受限长度的安全数组/嵌套字段，避免 PSSH/状态数组被静默丢弃。
-- 上述为源码与自动化回归修复；不代表真实浏览器已成功解密出画。须核验本次代码提交的最新 CI 后，再部署独立测试站；不改生产仓库或正式流量。
+### 当前代码与 CI 证据（2026-11-30）
+- 主线提交：`53f971571d548737e65330bbcdd83de384eedaf7`；[GitHub Actions CI Run #116](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46448991510) 已全绿：Windows npm test、Linux 静态检查、Pages Functions 构建与 WASM smoke、Workers 构建与 WASM smoke。
+- Go/WASM 的 8 项布局 LRU 改为“空闲布局目标上限”：只淘汰没有活动 lease 的最老布局；活动布局允许短时软溢出，异常保护上限为 64。
+- 同 token 冷布局初始化增加 singleflight；多个 Range 请求共用同一次布局解析，但每个媒体响应有独立 lease ID，释放一个请求不会影响同 token 的其他请求。
+- `cencFetchContexts` 改为活动初始化保护的 32 项软上限注册表，连续 120 秒无 Range 活动会触发兜底回收。
+- 媒体流正常完成、上游截断、解密失败和浏览器 cancel/seek/切集，均进入幂等 lease release。加入 20 路首块后取消、33 个并发 context、9 个活动 layout、同 token singleflight 和双租约隔离回归。
+- Go `Layout.Decrypt` 源码注明可对不重叠缓冲区并发调用；当前每个媒体 Range 解密独立响应 buffer，布局元数据只读。
+- CI 通过只证明自动化测试/构建覆盖，不代表真实 Cloudflare isolate 压测、CF CPU 成本或真实视频播放验收。本轮未部署测试站，也未触碰生产仓库、生产域名、Pages/Worker routes 或正式用户流量。
 
-### 本轮代码与证据边界
-- 新增 `assets/cenc-probe.js`（发布副本为 `public/assets/cenc-probe.js`）：以 CORS Range 定位顶层 Box、读取完整 moov（硬上限 2 MiB），解析 hvcC/RFC 6381、frma、schm、tenc、moov 中的 pssh 及常见 AAC esds 摘要。只保留脱敏标量，不输出媒体 URL、Key、KID 或正文。
-- Route A 启动前逐项运行 EME A1–A7；如果读到了有效 hvcC，实际播放配置改用真实视频 codec，否则保留之前的候选配置。元数据 Range 失败会记录失败类别并继续旧播放尝试，不把诊断失败当成播放失败。
-- 原生 video 在 18 秒仍没有 loadedmetadata 时记录一次状态快照。测试夹具已增加到 `tests/cenc-probe.test.mjs`；静态检查确认开发模块与 public 发布副本一致。
-- **尚未验收真实 CENC 出画、连续播放和 seek；路线 B 的 fMP4/MSE 交付仍未实现；本轮没有部署 Pages，也没有修改生产仓库或正式环境。** 诊断与 Stage 0 代码的已验证提交为 `0c335e2ea7fcba302155f1605ac0c1321c795565`（https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46436975205）；后续文档提交不改变代码。
+### 当前路线边界
+1. **默认兼容模式 / 路线 B 基线**：继续由 Cloudflare 边缘逐块读取 Range，并由 edge-cenc WASM 解密；流式媒体正文仍不是整段缓存。当前本轮修的是 isolate 内缓存生命周期，不改变播放模式。
+2. **路线 A — 原生 Range + EME ClearKey**：仍是限时取证路线，Firefox 的 `NotSupportedError` 不能仅凭现有日志认定根因；Edge 的 EME 初始化完成也不等于媒体已打开/出画。若主站记录到 `NotAllowedError`，立即再次点击播放，把用户激活限制与媒体/EME失败分开。
+3. **路线 C — 浏览器 Fetch Range + 本地 CENC WASM + fMP4/MSE**：尚未实现/验收；必须先证明媒体结构、时间线重封装和 SourceBuffer 调度的必要前置条件。
+4. `/direct.html` 是全直连 SDK 实验页，不等于路线 A 或路线 C。当前不引入 Shaka Player。
 
 ### 下一步
-1. 核验最新 CI 的 Windows npm test 与 Linux Pages/Workers 构建和 smoke，修复失败后再看最终结论。
-2. 部署到独立测试站，Firefox 161 / Edge 158 各播放一集，复制 DEBUG；对照 `metadata-probe`、A1–A7、`encrypted`、`media-open-timeout` 和浏览器 Network 的原生 video 请求。
-3. 若 Edge 仍为 `readyState=0`，再获取 `edge://media-internals`。不根据单个前端快照直接下结论；路线 B 仍按 Stage 0 解密等价和 Stage 1 首帧分段 MSE 原型推进。
+1. 在独立测试环境对真实 Cloudflare isolate 做 9 路活动流、33 路交错初始化和 20 路首块后取消压测；确认没有 layout/context 丢失、取消后租约可回收。观察 HTTP 结果与 DEBUG，不把 Node/WASM CI 代替 Cloudflare 证据。
+2. 路线 A 做 Edge 158 / Firefox 161 有限真机定性，保留 Network 原生 Range、EME A1/A2/A4、`encrypted`、`loadedmetadata`、play reject 和 `media-internals` 证据；遇到 `NotAllowedError` 二次点击复测。
+3. 路线 B 的真实成本用 Cloudflare CPU time / `cpuTime` / `outcome` 核验，禁止用 Worker 同步 `Date.now()` 或 `performance.now()` 差值推断纯 CPU 时间；本地 Node 同 WASM 64 KiB / 256 KiB / 1 MiB 分块基准仅作参考。
+4. 在前述结果后再做路线 C 的随机 Range / MP4 结构体检；不得直接把 progressive MP4 任意 Range 当作合法 MSE media segment。
 
 ## 历史阶段：v0.1.36 — A/B 路线评审与真实浏览器证据校准
+ — A/B 路线评审与真实浏览器证据校准
 
 ### 仓库与 CI
 - 开发仓库：xiaobei206/beixiaoguo-CF-next；v0.1.36 应用代码基线为 40d198fbe58c0e828904b35a7fb78b337a7442be。

@@ -1,5 +1,15 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — CENC 并发布局租约、singleflight 与流取消释放
+
+- 复核确认旧 8 项 WASM LRU 会无视仍在播放的活动流淘汰布局；同 token 冷初始化也未复用进行中的解析。
+- Go/WASM 对布局增加独立 lease ID：8 项是空闲缓存目标，活动 layout 允许软溢出，64 项作为隔离内存风险的保护上限；同 token 冷启动通过 in-flight singleflight 只解析一次。
+- 32 项 CENC fetch context 改为软上限，初始化中的 context 不参加常规 LRU 淘汰；120 秒无 Range 活动作异常泄漏兜底。
+- 把幂等 release 接入媒体流自然结束、上游截断、解密错误及 ReadableStream.cancel()；取消路径不再依赖流自然 done 才释放。
+- 新增 20 路首块后 cancel、33 路 context、9 路活动 layout、同 token singleflight、双 lease 独立释放回归。CI Run #116 全绿；这不是 Cloudflare isolate 真实压测或浏览器播放成功的证明。
+- 本轮只推送开发仓库 main；未部署 Pages/Worker，没有修改生产域名、路由、Secret 或正式用户流量。
+
+
 ## 2026-11-30 — 修复前端 DEBUG 数组/嵌套字段丢失
 
 - 主站 debugWrite() 之前仅接受 scalar，导致 psshSystemIds、statusNames 等数组虽已从 EME/MP4 探针产生，仍不会进入本地 DEBUG 导出。
