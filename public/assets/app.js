@@ -20,8 +20,8 @@
   let playerControlsTimer = 0;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.28";
-  const EDGE_PREFETCH_COUNT = 6;
+  const APP_VERSION = "0.1.29";
+  const EDGE_PREFETCH_COUNT = 0;
   const BROWSER_PRELOAD_COUNT = 0;
   const MAX_DEBUG_ENTRIES = 180;
   let debugEntries = loadDebugEntries();
@@ -2105,6 +2105,15 @@
 
   async function ensureEdgePlaybackPrefetch(currentIndex) {
     const playback = state.playback;
+    if (EDGE_PREFETCH_COUNT <= 0) {
+      if (!playback.edgePrefetchDisabledLogged) {
+        playback.edgePrefetchDisabledLogged = true;
+        debugWrite("info", "playback.edge.prefetch.disabled", {
+          edgePrefetchCount:EDGE_PREFETCH_COUNT, browserPreloadCount:BROWSER_PRELOAD_COUNT
+        });
+      }
+      return;
+    }
     if (!playback.seriesId || currentIndex < 0) return;
     if (playback.prefetchInFlight) return;
     const pending = playback.prefetchPending || (playback.prefetchPending = new Set());

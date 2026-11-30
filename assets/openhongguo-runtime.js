@@ -129,6 +129,7 @@ async function readResponseLimited(response, maxBytes) {
 export function createBrowserTransport(fetchImpl = globalThis.fetch, options = {}) {
   const timeoutMs = options.timeoutMs || 30000;
   const maxBytes = options.maxResponseBytes || MAX_RESPONSE_BYTES;
+  const credentialsMode = options.credentialsMode === "omit" ? "omit" : "include";
   const clientOrigin = options.clientOrigin || (globalThis.location && globalThis.location.origin) || "";
   if (typeof fetchImpl !== "function") throw new TypeError("Fetch is unavailable");
   const onEvent = typeof options.onEvent === "function" ? options.onEvent : () => {};
@@ -157,11 +158,11 @@ export function createBrowserTransport(fetchImpl = globalThis.fetch, options = {
     if (nonSimpleHeaderNames.length) preflightReasons.push("non-safelisted header names: " + nonSimpleHeaderNames.join(", "));
     if (unsafeContentType) preflightReasons.push("non-safelisted content-type: " + contentType);
     const preflightLikely = crossOrigin && preflightReasons.length > 0;
-    const requestContext = { requestId, target, crossOrigin, preflightLikely, preflightReasons };
+    const requestContext = { requestId, target, crossOrigin, preflightLikely, preflightReasons, credentialsMode };
     emit("debug", "transport.request", {
       ...requestContext, method, queryKeys, headerNames: requestedHeaders, nonSimpleHeaderNames, contentType,
       bodyBytes: request.body && Number(request.body.byteLength || request.body.length) || 0,
-      credentials: "include", cache: "no-store", timeoutMs
+      credentials: credentialsMode, cache: "no-store", timeoutMs
     });
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let responseReceived = false;
@@ -172,7 +173,7 @@ export function createBrowserTransport(fetchImpl = globalThis.fetch, options = {
         if (lower === "cookie" || lower === "host" || lower === "content-length" || lower === "origin" || lower === "referer" || lower.startsWith("sec-")) continue;
         headers[name] = value;
       }
-      const init = { method, headers, credentials: "include", redirect: "follow", cache: "no-store", signal: controller.signal };
+      const init = { method, headers, credentials: credentialsMode, redirect: "follow", cache: "no-store", signal: controller.signal };
       if (method !== "GET" && method !== "HEAD") init.body = request.body || new Uint8Array(0);
       const response = await fetchImpl(request.url, init);
       responseReceived = true;
@@ -206,7 +207,9 @@ export function createBrowserTransport(fetchImpl = globalThis.fetch, options = {
         responseReceived, timedOut: controller.signal.aborted,
         hint: errorCategory === "fetch-unreadable"
           ? preflightLikely
-            ? "请求跨域且包含非简单请求头/Content-Type，浏览器很可能发起 OPTIONS 预检；Fetch 没有暴露可读取的 Response，脚本无法读取被拦截的预检结果。TLS、DNS 或网络失败也仍可能。请结合 DevTools Network 核实。"
+            ? credentialsMode === "include"
+              ? "跨域请求含非简单请求头/Content-Type，浏览器很可能先发 OPTIONS 预检；include 模式还要求 Access-Control-Allow-Origin 精确匹配页面 Origin，并返回 Access-Control-Allow-Credentials: true。请在 DevTools Network 核对 OPTIONS；TLS、DNS 或网络失败仍未排除。"
+              : "omit 模式不会发送或接收跨域 Cookie，但非简单请求仍会触发 OPTIONS 预检；上游仍须允许页面 Origin、POST 方法及所需请求头。请在 DevTools Network 核对 OPTIONS；TLS、DNS 或网络失败仍未排除。"
             : "Fetch 未返回可读取的 Response；可能是 CORS、TLS、DNS 或网络失败，单凭此错误不能判定原因。"
           : errorCategory === "timeout" ? "请求超出浏览器传输超时。" :
             responseReceived ? "已收到 HTTP 响应，但读取响应正文时失败；查看前面的 transport.response 和本事件的 requestId。" : ""
@@ -280,11 +283,20 @@ export async function createOpenHongguoClient(options = {}) {
     });
     throw error;
   }
+  let lastTransportError = "";
+  const browserTransport = createBrowserTransport(options.fetchImpl || globalThis.fetch, {
+    ...(options.transportOptions || {}),
+    onEvent
+  });
+  const transport = async (request) => {
+    try { return await browserTransport(request); }
+    catch (error) {
+      lastTransportError = String(error && error.message || error || "Unknown browser transport error");
+      throw error;
+    }
+  };
   const bridge = wasm.newClient({
-    transport: createBrowserTransport(options.fetchImpl || globalThis.fetch, {
-      ...(options.transportOptions || {}),
-      onEvent
-    }),
+    transport,
     profile: createIndexedDBProfileStore({ indexedDBImpl: options.indexedDBImpl, onEvent: options.onEvent }),
     options: JSON.stringify({
       apiOrigin: options.apiOrigin || "",
@@ -299,11 +311,16 @@ export async function createOpenHongguoClient(options = {}) {
   return {
     call: async (method, args = []) => {
       let result;
+      lastTransportError = "";
       try {
         result = await bridge.call(String(method), JSON.stringify(args));
       } catch (error) {
         const code = error && error.code ? String(error.code) + ": " : "";
-        throw new Error(code + String(error && error.message ? error.message : error));
+        let message = code + String(error && error.message ? error.message : error);
+        if (lastTransportError && !message.includes(lastTransportError)) {
+          message += "\n浏览器传输详情：" + lastTransportError;
+        }
+        throw new Error(message);
       }
       if (typeof result !== "string") return result;
       try { return JSON.parse(result); }

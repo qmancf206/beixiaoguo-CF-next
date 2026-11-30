@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#111116">
   <meta name="description" content="贝小果 Next 全直连实验：浏览器本地 SDK、匿名 API 与媒体 CDN 直接访问。">
   <title>贝小果 Next · 全直连实验</title>
-  <link rel="stylesheet" href="/assets/direct-client.css?v=0.1.28">
+  <link rel="stylesheet" href="/assets/direct-client.css?v=0.1.29">
 </head>
 <body>
   <div class="app-shell">
@@ -55,7 +55,7 @@
       <section id="detail-view" class="detail-panel" hidden></section>
       <section id="player-panel" class="player-panel" hidden></section>
     </main>
-    <footer class="app-footer"><span>贝小果 Next <strong>0.1.28</strong></span><span>全直连模式 · 无本站账号 · 本地收藏与历史</span></footer>
+    <footer class="app-footer"><span>贝小果 Next <strong>0.1.29</strong></span><span>全直连模式 · 无本站账号 · 本地收藏与历史</span></footer>
   </div>
 
   <dialog id="direct-debug-dialog" class="direct-debug-dialog">
@@ -74,6 +74,15 @@
         </select>
         <button id="direct-mode-apply" class="secondary-button" type="button">应用连接等级</button>
       </div>
+      <div class="direct-mode-picker">
+        <label for="direct-credentials-select">跨域 Cookie 凭据</label>
+        <select id="direct-credentials-select">
+          <option value="include" selected>include：允许浏览器携带/接收 Cookie</option>
+          <option value="omit">omit：不发送或接收跨域 Cookie（诊断对照）</option>
+        </select>
+        <button id="direct-credentials-apply" class="secondary-button" type="button">应用并重试推荐</button>
+        <p class="local-note">omit 仅用于判断凭据 CORS 是否是额外障碍；设备注册仍需上游允许浏览器的 OPTIONS 预检，不能绕过跨域安全策略。</p>
+      </div>
       <div class="direct-debug-actions">
         <button id="direct-debug-refresh" class="secondary-button" type="button">刷新事件</button>
         <button id="direct-debug-copy" class="primary-button" type="button">复制完整诊断包</button>
@@ -82,6 +91,6 @@
       <pre id="direct-debug-output" class="direct-debug-output">等待请求事件…</pre>
     </div>
   </dialog>
-  <script type="module" src="/assets/direct-app.js?v=0.1.28"></script>
+  <script type="module" src="/assets/direct-app.js?v=0.1.29"></script>
 </body>
 </html>
