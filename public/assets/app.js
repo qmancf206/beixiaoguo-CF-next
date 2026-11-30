@@ -228,7 +228,7 @@
       .replace(/https?:\/\/[^\s"'<>]+/gi, (raw) => {
         try { const u = new URL(raw); return u.origin + u.pathname; } catch (_) { return "[URL]"; }
       })
-      .replace(/(authorization|cookie|set-cookie|token|secret|password|session)(\s*[:=]\s*)[^\s,;]+/gi, "$1$2[REDACTED]")
+      .replace(/(authorization|cookie|set-cookie|token|secret|password|session|clear[_-]?key(?:[_-]?hex)?|key[_-]?hex|kids?|sign(?:ature)?)(\s*[:=]\s*)[^\s,;]+/gi, "$1$2[REDACTED]")
       .replace(/([?&](?:token|sign|signature|device_id|session_id|auth)=)[^&\s]+/gi, "$1[REDACTED]")
       .replace(/[A-Za-z0-9_-]{48,}/g, "[LONG_TOKEN]")
       .slice(0, 600);
@@ -242,14 +242,32 @@
     } catch (_) { return "[unknown endpoint]"; }
   }
 
+  function isSensitiveDebugKey(key) {
+    const normalized=String(key||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+    return ["authorization","cookie","setcookie","token","secret","password","session",
+      "clearkey","clearkeyhex","key","keyhex","kid","kids","sign","signature","license",
+      "licenseresponse"].includes(normalized);
+  }
+
+  function safeDebugDetail(key,value,depth=0) {
+    if(isSensitiveDebugKey(key))return "[REDACTED]";
+    if(value===null||typeof value==="number"||typeof value==="boolean")return value;
+    if(typeof value==="string")return safeDebugMessage(value);
+    if(Array.isArray(value))return value.slice(0,12).map((item)=>safeDebugDetail("",item,depth+1));
+    if(value&&typeof value==="object"){
+      if(depth>=2)return "[object]";
+      return Object.fromEntries(Object.entries(value).slice(0,12).map(([nestedKey,nestedValue])=>
+        [nestedKey,safeDebugDetail(nestedKey,nestedValue,depth+1)]
+      ));
+    }
+    return "[unsupported]";
+  }
+
   function debugWrite(level, event, detail) {
     const entry = {time:new Date().toISOString(),level,event};
     if (detail && typeof detail === "object") {
-      Object.keys(detail).forEach((key) => {
-        const value = detail[key];
-        if (value === null || ["string","number","boolean"].includes(typeof value)) {
-          entry[key] = typeof value === "string" ? safeDebugMessage(value) : value;
-        }
+      Object.entries(detail).slice(0,32).forEach(([key,value]) => {
+        entry[key]=safeDebugDetail(key,value);
       });
     }
     debugEntries.push(entry);

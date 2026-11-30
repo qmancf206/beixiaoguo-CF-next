@@ -64,7 +64,13 @@ if (clearKey !== publicClearKey ||
     !js.includes("playback.cenc.eme-direct.media-open-timeout")) {
   throw new Error("Route A must pass the selected codec, declare EME audio/video capabilities, and expose scalar MP4 diagnostics.");
 }
-if (!js.includes('event.type==="eme-message"') ||
+if (!js.includes("function safeDebugDetail") ||
+    !js.includes("function isSensitiveDebugKey") ||
+    !js.includes("Array.isArray(value)") ||
+    !js.includes("Object.entries(detail).slice(0,32)") ||
+    !js.includes('clear[_-]?key') ||
+    !js.includes("key[_-]?hex") ||
+    !js.includes('event.type==="eme-message"') ||
     !js.includes('event.type==="eme-keystatuseschange"') ||
     !js.includes('event.type==="eme-license-updated"') ||
     !js.includes('event.type==="waitingforkey"') ||

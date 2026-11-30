@@ -1,5 +1,13 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-11-30 — 修复前端 DEBUG 数组/嵌套字段丢失
+
+- 主站 debugWrite() 之前仅接受 scalar，导致 psshSystemIds、statusNames 等数组虽已从 EME/MP4 探针产生，仍不会进入本地 DEBUG 导出。
+- 改为限深、限量保存数组与嵌套对象；敏感字段名（ClearKey、KeyHex、KID、signature 等）在前端统一脱敏，文本脱敏关键词同步加强。
+- 静态检查新增结构化 DEBUG 留存与敏感字段脱敏门禁。新提交 CI 通过前，不部署测试站。
+
+
+
 ## 2026-11-30 — 接通主站 DEBUG 的 EME 会话事件
 
 - 主站 public/assets/app.js 原先只接收 encrypted、EME 配置、codec 能力和 license-error；新增的 message、key status、license-updated、waitingforkey、重复 initData、后台矩阵异常等事件没有进入可导出的 DEBUG。

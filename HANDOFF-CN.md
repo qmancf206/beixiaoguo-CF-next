@@ -3,6 +3,7 @@
 ## 当前阶段：v0.1.37 — 路线 A 的有界媒体元数据与 EME 诊断
 
 ### 真机前精审修复（v0.1.37，2026-11-30）
+- 主站 DEBUG 结构化保存现已补齐：限深/限量保留数组与嵌套对象，允许 PSSH System ID 与 EME key status 进入导出包，同时按敏感字段名屏蔽 ClearKey、KID、sign/signature 等。
 - 追加接线：主站 public/assets/app.js 现在接收并写入 EME message、key status、license-updated、waitingforkey、重复 initData 与矩阵异常事件；记录主站最终 video.play() resolve/reject。此前 clear-key.js 已发出但主站未转发的事件现在可进入导出 DEBUG。
 - 修正 tenc 的固定字段边界、default_isProtected、IV 大小及 constant-IV-size 偏移，并把测试夹具改为规范布局；增加多字节 HEVC constraint flags 的 codec string 回归用例。
 - 将七组 EME 能力矩阵改为后台诊断，不再阻塞实际播放配置；元数据 Range 探测总超时收紧至 2.5 秒。video.play() 采用非阻塞观察，清理函数不等待播放 Promise；增加 keystatuseschange、message、license-updated、waitingforkey、重复 initData 去重。
