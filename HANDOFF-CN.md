@@ -1,6 +1,6 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.40 — Route A 无 PSSH 的 CENC / EME 初始化补全（待 CI 与 Edge 复测）
+## 当前阶段：v0.1.40 — Route A 无 PSSH 的 CENC / EME 初始化补全（CI 已通过，待 Edge 复测）
 
 ### 2026-12-01 最新 Edge 证据
 - 当前测试环境为 Edge 158、Route A eme-direct，同一分集 3。媒体元数据已读出，总时长为 160.78 秒（约 2 分 41 秒），bufferedEnd 一度达到 29.38 秒；说明已能读取并解析媒体数据，不再是单纯因为拿不到媒体元数据而失败。
@@ -11,7 +11,7 @@
 - CENC tenc 解析现在提取默认 KID（内部使用，不写入 DEBUG）。
 - 当媒体 moov 没有 PSSH、视频轨明确受保护且默认 KID 为有效 16 字节时，主动构造标准 keyids initData，并经 MediaKeySession.generateRequest("keyids", ...) 进入既有 ClearKey 响应及 session.update() 路径；正常存在 PSSH 的文件仍走原生 encrypted 事件路径。
 - EME 配置同时声明 cenc 与 keyids 初始化数据类型。新增单元测试覆盖 KID 解析、keyids 数据、ClearKey 响应及缺失 KID 的拒绝路径。
-- 代码提交：[a8f17af](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/a8f17af7faa6722881349837a20394662c42c947)；v0.1.40 版本及诊断提交：[ebcb338](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/ebcb33803edf2f4b1b9bc83e205f55bc70320d22)。这两次提交的 CI 结果尚待核查；本次修复也尚未经过实际浏览器播放验收。
+- 相关代码提交：[a8f17af](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/a8f17af7faa6722881349837a20394662c42c947)、版本与诊断提交 [ebcb338](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/ebcb33803edf2f4b1b9bc83e205f55bc70320d22)、语法修正 [8584f40](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/8584f40190c17b0a124bcdb4027365cb47a15d3d)、依赖缓存版本修正 [362cce2](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/362cce2d102560cf33d1440ef358d8852c785814)。最新 [CI Run #46555439442](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46555439442) 已全绿：Windows npm test；Linux 静态检查/SDK 测试；Cloudflare Pages Functions 与 Workers 构建和 WASM runtime smoke。CI 通过不代表真实浏览器播放已通过验收。
 
 ### 下一次 Edge 复测的关键证据
 1. 用测试 Pages 的 v0.1.40 重新加载同一集。

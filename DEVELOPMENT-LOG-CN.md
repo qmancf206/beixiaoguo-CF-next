@@ -6,7 +6,7 @@
 - 元数据探测显示 videoScheme=cenc、defaultIsProtected=1、tencValid=true，但 hasPssh=false；运行时 encryptedEventSeen=false、initDataBytes=0。旧逻辑只在 encrypted 事件后创建 ClearKey 会话，因而对该文件没有启动可观察的许可证请求/密钥更新流程。
 - 新增 tenc 默认 KID 解析；当 PSSH 缺失且视频轨受保护、KID 有效时，主动创建 keyids 初始化数据并走现有 EME ClearKey license-response/session.update 流程。带 PSSH 的文件保持原有事件路径。没有把 KID 或 ClearKey 写入 DEBUG。
 - EME 配置增加 keyids 支持声明；补充测试覆盖默认 KID 解析、keyids initData 编码、ClearKey 响应的 KID 对应关系和非法 KID 拒绝。诊断补充 keyids-fallback 状态、初始化类型与会话请求源。
-- 相关提交：[a8f17af](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/a8f17af7faa6722881349837a20394662c42c947)、[ebcb338](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/ebcb33803edf2f4b1b9bc83e205f55bc70320d22)。本版本 CI 与 Edge 实际播放均尚待结果；不能仅凭代码或 CI 宣称修复成功。
+- 相关提交：[a8f17af](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/a8f17af7faa6722881349837a20394662c42c947)、[ebcb338](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/ebcb33803edf2f4b1b9bc83e205f55bc70320d22)、[8584f40](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/8584f40190c17b0a124bcdb4027365cb47a15d3d)、[362cce2](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/362cce2d102560cf33d1440ef358d8852c785814)。CI Run #46555439442 已全绿（Windows npm test、Linux 静态检查/SDK 测试、Pages/Workers 构建及 WASM runtime smoke）；实际 Edge 播放仍未验证，不能把 CI 通过等同于播放修复成功。
 
 ## 2026-12-01 — v0.1.39：修复 Edge 路线 A 原生媒体 Referer ACL
 
