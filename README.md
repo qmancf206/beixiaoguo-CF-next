@@ -8,7 +8,7 @@
 - 这不是播放成功：第 3、4、5 集仍在音频包解码阶段报 PIPELINE_ERROR_DECODE，错误包含 timestamp=-46440、size=185、encrypted=0。不能再将它归因于没有创建 EME 会话或没有拿到密钥；负时间戳也还不能单独判定为根因。
 - v0.1.41 针对下一层媒体语义修正：完整 MP4 moov 探针现在分别识别音轨 sample entry / scheme / tenc，只有对 mp4a、无保护 scheme 且无 tenc 的明确清音轨才标记为 audioProtectionState=clear。Route A 的 EME 配置此时不再把清音轨作为受保护音频能力提交给 ClearKey CDM；明确加密或未知状态仍保留音频能力，避免误把未知当成清流。
 - 新增音轨保护状态解析测试、清音轨 EME 配置测试以及静态一致性门禁。同步提高页面和模块缓存版本到 0.1.41。该调整是针对真实日志的有根据修正，尚不能宣称已解决 Edge 解码失败；必须以新测试站播放结果验证。
-- 本版本触发的 GitHub Actions CI 结果以对应提交的最新 Run 为准。CI 通过仍不等于 Pages 已部署或真实浏览器播放成功。
+- GitHub Actions [Run #46558753342](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46558753342) 已全绿：Windows npm test、Linux 静态检查/SDK 测试、Pages Functions 与 Workers 构建及运行时 smoke。CI 通过仍不等于测试 Pages 已部署或真实浏览器播放成功。
 - 生产参考仓库、正式 Pages/DNS/Worker routes 与用户流量保持不变。
 
 ## 当前播放架构

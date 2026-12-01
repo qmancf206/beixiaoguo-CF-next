@@ -1,6 +1,6 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.41 — 根据 Edge 音频解码失败修正 EME 音轨能力声明（CI 正在修正版本联动后重跑）
+## 当前阶段：v0.1.41 — 根据 Edge 音频解码失败修正 EME 音轨能力声明（代码 CI 已全绿，待测试 Pages / Edge 实测）
 
 ### 0.1.40 浏览器证据（2026-12-01）
 - 导出的文件明确标记 version: 0.1.40，生成于 2026-12-01 01:55:49（页面时区 Asia/Shanghai）。
@@ -16,7 +16,7 @@
 - 页面、静态模块查询参数、应用版本统一至 0.1.41。该变更是有界、可回归的协议语义修正，不保证一定解决当前 AAC 包解码错误；真实 Edge 结果仍是必要验收。
 
 ### 当前验证与下一步
-1. 本次功能提交将触发 GitHub Actions。先核对 Windows npm test、Linux 构建/静态检查、Pages Functions 与 Workers smoke 全部通过；若失败，根据真实日志修复后再提交。
+1. [GitHub Actions Run #46558753342](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46558753342) 已全绿：Windows npm test、Linux 静态检查/SDK 测试、Pages Functions 与 Workers 构建及 runtime smoke。首次 Run #46558515979 仅因 Functions 内部版本常量未同步失败，后续提交已修正。
 2. 代码 CI 全绿后，测试 Pages 需实际更新至 0.1.41。Edge 158 再播放同一分集，检查新 DEBUG 中 audioProtectionState、audioCapabilityPolicy、eme-config.audioCapabilities、license usable 和最终错误。
 3. 若仍是同一 PIPELINE_ERROR_DECODE，下一步需要更深的音轨/MP4 样本级证据；不要再反复检查已经通过的 Referer / keyids / usable 环节。不要仅因 timestamp=-46440 就硬改时间戳。
 4. Firefox 161 继续暂缓；先完成 Edge 路线 A 的实际播放验证。
