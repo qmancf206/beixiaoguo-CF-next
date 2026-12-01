@@ -113,6 +113,7 @@ if (!cencProbe.includes("audioProtectionState") ||
     !clearKey.includes("audioProtectionState:actualAudioProtectionState") ||
     !clearKey.includes("omit-clear-audio-track") ||
     !clearKey.includes("audioTrackCanPlayType") ||
+    !clearKey.includes("actualAudioProtectionState].join") ||
     !js.includes("audioProtectionState:r.audioProtectionState") ||
     !js.includes('audioCapabilityPolicy:event.audioCapabilityPolicy') ||
     !js.includes("audioTrackCanPlayType:event.audioTrackCanPlayType") ||

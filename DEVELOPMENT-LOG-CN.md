@@ -7,9 +7,7 @@
 - cenc-probe.js 现增加独立音轨 protection summary：sample entry type、scheme、tenc 字段；仅普通 mp4a 且无 scheme/tenc 时分类为 clear，enca 或明确 protected tenc 分类为 protected，其余 unknown。
 - Route A 遇到明确 clear 音轨时，不再将该音轨的 AAC MIME 声明成 ClearKey 保护能力，只为 EME 声明受保护的视频轨；unknown/protected 保留原配置。另单独保留 audio canPlayType / MSE 支持诊断，避免将“没有 EME audio capability”误解为浏览器不能解码 AAC。
 - 新增清/加密音轨 parser tests、清音轨 EME 配置 test、实际媒体 A7 matrix test 和静态一致性门禁。同步 VERSION、package/UI 静态缓存、模块 URL 至 0.1.41。
-- 当前提交 CI 与真实媒体结果尚待核验；此改动不等于已修复真实播放。只更改 Next 开发仓库，不操作 Pages 部署或生产线。
-
-## 2026-12-01 — v0.1.40：为无 PSSH 的 CENC 文件补齐 EME keyids 初始化
+- 首次 CI 在静态门禁阶段发现 Functions 内部版本常量仍为 0.1.40，与 VERSION 0.1.41 不一致；已在后续校正提交中同步，并加强音轨保护状态矩阵缓存键，CI 将重新运行。真实媒体结果仍待核验；只更改 Next 开发仓库，不操作 Pages 部署或生产线。
 
 ## 2026-12-01 — v0.1.40：为无 PSSH 的 CENC 文件补齐 EME keyids 初始化
 

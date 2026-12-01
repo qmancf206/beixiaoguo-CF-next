@@ -235,7 +235,7 @@ export async function startClearKeyPlayback(video, options) {
     const actualAudioProtectionState=metadata&&metadata.ok?String(metadata.audioProtectionState||"unknown"):"unknown";
     const resolvedStream=actualVideoCodec?{...stream,codec:actualVideoCodec+(actualAudioCodec?","+actualAudioCodec:"")}:stream;
     if(actualVideoCodec)report({type:"codec-source-selected",source:"hvcC",videoCodec:actualVideoCodec,audioCodec:actualAudioCodec,videoScheme:metadata.videoScheme||""});
-    const matrixKey=[metadata&&metadata.responseHost||"",actualVideoCodec||String(stream.codec||""),actualAudioCodec||"mp4a.40.2"].join("|");
+    const matrixKey=[metadata&&metadata.responseHost||"",actualVideoCodec||String(stream.codec||""),actualAudioCodec||"mp4a.40.2",actualAudioProtectionState].join("|");
     const fallbackConfiguration=buildClearKeyConfiguration(stream,{audioProtectionState:actualAudioProtectionState});
     const reportMatrixResults=(items,cacheHit)=>{
       for(const item of items)report({type:"eme-probe-case",...item,cacheHit});

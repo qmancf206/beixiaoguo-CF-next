@@ -1,6 +1,6 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.41 — 根据 Edge 音频解码失败修正 EME 音轨能力声明（CI 待核验）
+## 当前阶段：v0.1.41 — 根据 Edge 音频解码失败修正 EME 音轨能力声明（CI 正在修正版本联动后重跑）
 
 ### 0.1.40 浏览器证据（2026-12-01）
 - 导出的文件明确标记 version: 0.1.40，生成于 2026-12-01 01:55:49（页面时区 Asia/Shanghai）。
@@ -25,7 +25,6 @@
 - 本轮只修改 xiaobei206/beixiaoguo-CF-next 开发仓库的主干，不操作 Pages 控制台，不宣称测试站已部署。
 - 生产仓库 xiaobei206/beixiaoguo-CF、生产域名、DNS、正式 Pages/Worker routes、Secrets 和用户流量保持不变。
 
----
 ---
 
 ## 当前阶段：v0.1.39 — Route A Edge Referer ACL 修复（待真实复测）
