@@ -82,7 +82,7 @@ if (clearKey.includes("video.referrerPolicy") || !clearKey.includes('referrerPol
 if (!js.includes("function safeDebugDetail") ||
     !js.includes("function isSensitiveDebugKey") ||
     !js.includes("Array.isArray(value)") ||
-    !js.includes("Object.entries(detail).slice(0,64)") ||
+    !js.includes("Object.entries(detail).slice(0,80)") ||
     !js.includes('clear[_-]?key') ||
     !js.includes("key[_-]?hex") ||
     !js.includes('event.type==="eme-message"') ||

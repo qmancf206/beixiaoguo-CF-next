@@ -266,7 +266,7 @@
   function debugWrite(level, event, detail) {
     const entry = {time:new Date().toISOString(),level,event};
     if (detail && typeof detail === "object") {
-      Object.entries(detail).slice(0,64).forEach(([key,value]) => {
+      Object.entries(detail).slice(0,80).forEach(([key,value]) => {
         entry[key]=safeDebugDetail(key,value);
       });
     }
