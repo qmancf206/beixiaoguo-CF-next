@@ -1,4 +1,4 @@
-import { probeDirectMediaMetadata, runClearKeyEmeMatrix } from "./cenc-probe.js?v=0.1.41";
+import { probeDirectMediaMetadata, runClearKeyEmeMatrix } from "./cenc-probe.js?v=0.1.42";
 
 function bytesToBase64URL(bytes) {
   let binary = "";
@@ -329,14 +329,31 @@ export async function startClearKeyPlayback(video, options) {
     onWaitingForKey=()=>{if(!disposed)report({type:"waitingforkey"});};
     video.addEventListener("waitingforkey",onWaitingForKey);
     if(metadata&&metadata.ok&&metadata.hasPssh===false){
-      const defaultKid=String(metadata.videoDefaultKid||"");
-      if(metadata.defaultIsProtected===1&&/^[0-9a-fA-F]{32}$/.test(defaultKid)){
+      const fallbackKids=[];
+      const fallbackKidTracks=[];
+      const addProtectedTrackKid=(track,kid,isProtected,tencValid)=>{
+        const value=String(kid||"").toLowerCase();
+        if(isProtected===1&&tencValid===true&&/^[0-9a-f]{32}$/.test(value)){
+          if(!fallbackKids.includes(value))fallbackKids.push(value);
+          if(!fallbackKidTracks.includes(track))fallbackKidTracks.push(track);
+        }
+      };
+      addProtectedTrackKid("video",metadata.videoDefaultKid,metadata.defaultIsProtected,metadata.tencValid);
+      addProtectedTrackKid("audio",metadata.audioDefaultKid,metadata.audioDefaultIsProtected,metadata.audioTencValid);
+      if(fallbackKids.length){
         await runStage("synthesize-keyids-init-data",async()=>{
-          await requestLicenseForInitData("keyids",buildKeyIdsInitData([defaultKid]),"tenc-default-kid");
+          await requestLicenseForInitData("keyids",buildKeyIdsInitData(fallbackKids),"tenc-default-kids");
         });
-        report({type:"keyids-fallback",state:"requested",reason:"missing-pssh",kidCount:1});
+        report({
+          type:"keyids-fallback",state:"requested",reason:"missing-pssh",kidCount:fallbackKids.length,
+          kidTracks:fallbackKidTracks.join(","),
+          videoAudioDefaultKidMatch:metadata.videoAudioDefaultKidMatch??null
+        });
       }else{
-        report({type:"keyids-fallback",state:"skipped",reason:"missing-video-default-kid",kidCount:0});
+        report({
+          type:"keyids-fallback",state:"skipped",reason:"missing-protected-track-default-kids",kidCount:0,
+          kidTracks:"",videoAudioDefaultKidMatch:metadata.videoAudioDefaultKidMatch??null
+        });
       }
     }
     startMatrixDiagnostic();

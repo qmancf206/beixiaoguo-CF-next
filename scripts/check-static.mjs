@@ -110,15 +110,21 @@ if (!cencProbe.includes("audioProtectionState") ||
 }
 if (!cencProbe.includes("audioProtectionState") ||
     !cencProbe.includes('audioSampleEntryType: audio ? audio.sampleEntryType || "" : ""') ||
+    !cencProbe.includes("videoAudioDefaultKidMatch") ||
+    !cencProbe.includes("audioEncryptionInfoBoxes") ||
     !clearKey.includes("audioProtectionState:actualAudioProtectionState") ||
     !clearKey.includes("omit-clear-audio-track") ||
     !clearKey.includes("audioTrackCanPlayType") ||
-    !clearKey.includes("actualAudioProtectionState].join") ||
+    !clearKey.includes("tenc-default-kids") ||
+    !clearKey.includes("videoAudioDefaultKidMatch:metadata.videoAudioDefaultKidMatch") ||
     !js.includes("audioProtectionState:r.audioProtectionState") ||
     !js.includes('audioCapabilityPolicy:event.audioCapabilityPolicy') ||
     !js.includes("audioTrackCanPlayType:event.audioTrackCanPlayType") ||
-    !js.includes("audioTrackMediaSourceSupport:event.audioTrackMediaSourceSupport")) {
-  throw new Error("Route A must identify audio protection state, omit known-clear audio from EME, and preserve the new fields in exported DEBUG.");
+    !js.includes("audioTrackMediaSourceSupport:event.audioTrackMediaSourceSupport") ||
+    !js.includes("videoAudioDefaultKidMatch:r.videoAudioDefaultKidMatch") ||
+    !js.includes("audioEncryptionInfoBoxes:r.audioEncryptionInfoBoxes") ||
+    !js.includes("kidTracks:event.kidTracks")) {
+  throw new Error("Route A must expose per-track CENC/KID diagnostics, request all validated protected track KIDs, and preserve those fields in DEBUG.");
 }
 if (!worker.includes("normalizePlaybackMediaMode") ||
     !worker.includes("buildEmeDirectPlaybackInfo") ||

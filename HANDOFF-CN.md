@@ -1,29 +1,35 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.41 — 根据 Edge 音频解码失败修正 EME 音轨能力声明（代码 CI 已全绿，待测试 Pages / Edge 实测）
+## 当前阶段：v0.1.42 — 补齐逐轨 CENC/KID 诊断及无 PSSH 多 KID 初始化（CI 待核验）
 
-### 0.1.40 浏览器证据（2026-12-01）
-- 导出的文件明确标记 version: 0.1.40，生成于 2026-12-01 01:55:49（页面时区 Asia/Shanghai）。
-- hasPssh=false，但新 fallback 已实际运行：license-session-requested 的 initDataType=keyids、source=tenc-default-kid；随后 eme-license-updated 成功，eme-keystatuseschange 为 usable。因此缺失 PSSH 的 EME 会话启动缺口已被代码补上。
-- 播放器能够读取 metadata，时长 103.44 秒（另一分集 160.78 / 138.86 秒），缓冲一度增长至约 20–30 秒；随后仍报 PIPELINE_ERROR_DECODE: Failed to send audio packet for decoding: timestamp=-46440 duration=23220 size=185 is_key_frame=1 encrypted=0。
-- encrypted=0 表示这条出错音频包在 Chromium 管线中被视为未加密。仅凭这一点无法断言音频样本数据损坏，也不能把负时间戳单独认定为根因；后续要核对音轨本身的保护标记及 EME configuration 是否准确描述了哪些轨道需要受保护能力。
+### v0.1.41 实测结论（2026-12-01）
+- 用户提供的测试站 DEBUG 确认真实运行的是 0.1.41。第 4、5 集初始化元数据：`audioSampleEntryType=enca`、`audioScheme=cenc`，最终 EME config 的 `audioProtectionState=protected`。因此 v0.1.41 的清音轨能力过滤没有对这条媒体生效，不能把它算作本轮播放修复。
+- 没有 PSSH 时，`keyids` fallback 请求了一个视频 default KID，license update 成功，key status 为 `usable`，播放器读到了 metadata 并发出 `media-opened`；之后三集依旧报同一音频解码错误：`timestamp=-46440 duration=23220 size=185 encrypted=0`。
+- `PIPELINE_ERROR_DECODE` 的 `encrypted=0` 不应被解释为 MP4 音轨肯定是清流。现有日志也没有把音轨 TENC 的关键字段完整留下，因为 metadata DEBUG 对每条事件只保留前 32 个字段，音频字段位于截断位置之后。
 
-### v0.1.41 本轮改动
-- assets/cenc-probe.js 与 public/assets/cenc-probe.js 现分别输出音轨 sample-entry type、scheme、tenc 状态和 audioProtectionState。只有看到普通 mp4a 且无保护 scheme / tenc 时才判定 clear；遇到 enca / protected tenc 判定 protected，不确定情形保留 unknown。
-- Route A 的 EME configuration 只在 audioProtectionState=clear 时省略 audioCapabilities。这样不再把已知清音轨错误声明为受保护音频能力，同时保护视频仍声明实际视频 codec；音频为加密或未知时保留旧行为。
-- DEBUG 新增 audioProtectionState、audioCapabilityPolicy，并继续单独记录浏览器对音频 MIME 的 canPlayType / MSE 支持，避免因为 EME configuration 不再包含清音频能力而丢失普通解码能力证据。
-- EME matrix 的 A7 实际音视频组合会按已识别音轨保护状态调整；新增 mp4a 清流 / enca 加密音轨解析测试、清音轨能力配置测试和静态门禁。
-- 页面、静态模块查询参数、应用版本统一至 0.1.41。该变更是有界、可回归的协议语义修正，不保证一定解决当前 AAC 包解码错误；真实 Edge 结果仍是必要验收。
+### v0.1.42 改动
+- CENC metadata probe 按各自的 `trak/stbl` 记录视频和音轨的 `senc/saiz/saio/sbgp/sgpd` 框名，而不是只提供一个全文件布尔值。
+- 新增 `videoDefaultKidPresent` 与 `videoAudioDefaultKidMatch`（仅输出存在性和 true/false/null，不输出真实 KID）。这能识别音视频是否声明同一个 default KID。
+- 对于无 PSSH 的流，fallback 会收集所有 `tenc` 有效且 `default_IsProtected=1` 的视频/音轨 default KID，去重后生成一份 `keyids` initData。DEBUG 会报告 `kidCount`、`kidTracks`、KID 是否一致；ClearKey、原始 KID 不会写入日志。
+- 约束：现有上游数据只给客户端一个 ClearKey，ClearKey response 将同一把 key 绑定到本次请求列出的 KID。若音视频 KID 不同且实际使用不同密钥，这个单 key 数据源仍不足以解密两条轨道；v0.1.42 的目的首先是测试 KID 覆盖假设并保留足够诊断，不能保证一定能播。
+- 把高价值音轨字段移入 metadata DEBUG 的前 32 个字段，避免再次被 `debugWrite` 截断。页面/模块缓存及 Functions 版本统一升级至 0.1.42。
 
-### 当前验证与下一步
-1. [GitHub Actions Run #46558753342](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46558753342) 已全绿：Windows npm test、Linux 静态检查/SDK 测试、Pages Functions 与 Workers 构建及 runtime smoke。首次 Run #46558515979 仅因 Functions 内部版本常量未同步失败，后续提交已修正。
-2. 代码 CI 全绿后，测试 Pages 需实际更新至 0.1.41。Edge 158 再播放同一分集，检查新 DEBUG 中 audioProtectionState、audioCapabilityPolicy、eme-config.audioCapabilities、license usable 和最终错误。
-3. 若仍是同一 PIPELINE_ERROR_DECODE，下一步需要更深的音轨/MP4 样本级证据；不要再反复检查已经通过的 Referer / keyids / usable 环节。不要仅因 timestamp=-46440 就硬改时间戳。
-4. Firefox 161 继续暂缓；先完成 Edge 路线 A 的实际播放验证。
+### CI 与下一步实测
+1. 本次提交会触发 GitHub Actions；需要确认 Windows `npm test`、Linux 静态/SDK 测试、Pages Functions 与 Workers 构建和 runtime smoke 全部成功。
+2. 测试站实际更新至 0.1.42 后，用 Edge 158 播放之前同一集。重点查看：`videoAudioDefaultKidMatch`、`videoEncryptionInfoBoxes`、`audioEncryptionInfoBoxes`、音轨 `audioTencValid/audioDefaultIsProtected/audioDefaultPerSampleIvSize`、`keyids-fallback.kidCount/kidTracks`、`eme-keystatuseschange.keyCount/statusNames`，以及相同音频包解码错误是否消失。
+3. 若音视频 KID 相同但仍失败，就不继续盲改 EME capability；根据逐轨辅助框信息继续判定加密样本表和 AAC packet/decode 路径。若 KID 不同且仍失败，则需要确认上游接口能否提供每个 KID 对应的独立 key。
+4. 不要仅因为 timestamp 为负值就平移时间轴；Firefox 161 仍暂缓，先把 Edge Route A 的这条链路定位清楚。
 
-### 安全与发布边界
-- 本轮只修改 xiaobei206/beixiaoguo-CF-next 开发仓库的主干，不操作 Pages 控制台，不宣称测试站已部署。
-- 生产仓库 xiaobei206/beixiaoguo-CF、生产域名、DNS、正式 Pages/Worker routes、Secrets 和用户流量保持不变。
+### 发布安全边界
+- 只提交至 `xiaobei206/beixiaoguo-CF-next` 开发仓库 main；本次不从 GitHub connector 手动发布 Pages。
+- 生产仓库 `xiaobei206/beixiaoguo-CF`、生产域名、DNS、正式 Pages/Worker routes、Secrets 和用户流量保持不变。
+
+---
+
+## v0.1.41 历史记录 — 清音轨 EME 能力声明
+- v0.1.41 识别 `mp4a` 未加密轨并在 EME config 中省略该轨道的 protected capability；这仍是有效的通用规则，但此次用户提供的样本是 `enca/cenc`，因此该分支没有触发，也没有改变这些分集的配置。
+- [功能代码 CI Run #46558753342](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46558753342) 全绿；真实 Edge 播放未通过验收。
+
 
 ---
 

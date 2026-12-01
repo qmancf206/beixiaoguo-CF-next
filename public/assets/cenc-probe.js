@@ -140,12 +140,16 @@ export function parseIsoBmffInitializationMetadata(input) {
     const handler = hdlr && hdlr.size >= hdlr.header + 12 ? fourcc(b, hdlr.start + hdlr.header + 8) : "";
     const minf = pick(mdiaKids, "minf"), minfKids = minf ? boxList(b, minf.start + minf.header, minf.end) : null;
     const stbl = pick(minfKids, "stbl"), stblKids = stbl ? boxList(b, stbl.start + stbl.header, stbl.end) : null;
-    if (stblKids && stblKids.some((x) => ["senc", "saiz", "saio", "sbgp", "sgpd"].includes(x.type))) encryptedSampleInfoPresent = true;
+    const trackEncryptionInfoBoxes = stblKids
+      ? stblKids.filter((x) => ["senc", "saiz", "saio", "sbgp", "sgpd"].includes(x.type)).map((x) => x.type)
+      : [];
+    if (trackEncryptionInfoBoxes.length) encryptedSampleInfoPresent = true;
     const stsd = pick(stblKids, "stsd");
     if (!stsd || stsd.size < stsd.header + 8 || u32(b, stsd.start + stsd.header + 4) < 1) continue;
     const p = stsd.start + stsd.header + 8, entry = readBox(b, p, p, b.length);
     if (!entry || entry.invalid || entry.end > stsd.end) continue;
     const info = parseSampleEntry(b, entry, handler);
+    info.encryptionInfoBoxes = trackEncryptionInfoBoxes;
     if (handler === "vide" && !video) video = info;
     if (handler === "soun" && !audio) audio = info;
   }
@@ -155,6 +159,12 @@ export function parseIsoBmffInitializationMetadata(input) {
   } else if (audio && audio.sampleEntryType === "mp4a" && !audio.audioScheme && audio.tencPresent === false) {
     audioProtectionState = "clear";
   }
+  const videoDefaultKid = video ? String(video.defaultKid || "").toLowerCase() : "";
+  const audioDefaultKid = audio ? String(audio.defaultKid || "").toLowerCase() : "";
+  const validKid = (kid) => /^[0-9a-f]{32}$/.test(kid);
+  const videoAudioDefaultKidMatch = validKid(videoDefaultKid) && validKid(audioDefaultKid)
+    ? videoDefaultKid === audioDefaultKid
+    : null;
   return {
     ok: true, failureClass: "", moovSize: b.length, trackCount: tracks.length,
     hasPssh: pssh.length > 0, psshCount: pssh.length, psshSystemIds,
@@ -168,6 +178,10 @@ export function parseIsoBmffInitializationMetadata(input) {
     defaultIsProtected: video ? video.defaultIsProtected ?? null : null, defaultPerSampleIvSize: video ? video.defaultPerSampleIvSize ?? null : null,
     constantIvSize: video ? video.constantIvSize ?? null : null,
     videoDefaultKid: video ? video.defaultKid || "" : "", audioDefaultKid: audio ? audio.defaultKid || "" : "",
+    videoDefaultKidPresent: validKid(videoDefaultKid),
+    videoAudioDefaultKidMatch,
+    videoEncryptionInfoBoxes: video ? (video.encryptionInfoBoxes || []).join(",") : "",
+    audioEncryptionInfoBoxes: audio ? (audio.encryptionInfoBoxes || []).join(",") : "",
     audioCodecString: audio ? audio.audioCodecString || "" : "", audioSampleEntry: audio ? audio.audioSampleEntry || "" : "",
     audioSampleEntryType: audio ? audio.sampleEntryType || "" : "",
     audioScheme: audio ? audio.audioScheme || "" : "",
@@ -175,6 +189,7 @@ export function parseIsoBmffInitializationMetadata(input) {
     audioTencValid: audio ? audio.tencValid ?? null : null,
     audioDefaultIsProtected: audio ? audio.defaultIsProtected ?? null : null,
     audioDefaultPerSampleIvSize: audio ? audio.defaultPerSampleIvSize ?? null : null,
+    audioDefaultKidPresent: validKid(audioDefaultKid),
     audioProtectionState,
     encryptedSampleInfoPresent
   };

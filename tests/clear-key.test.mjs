@@ -92,6 +92,21 @@ test("PSSH-less CENC fallback creates standard keyids init data and a matching C
   assert.equal(response.keys[0].k.length, 22);
 });
 
+test("PSSH-less fallback can request distinct video and audio KIDs without exposing raw KIDs", () => {
+  const videoKid = "ab".repeat(16);
+  const audioKid = "cd".repeat(16);
+  const payload = JSON.parse(new TextDecoder().decode(buildKeyIdsInitData([videoKid, audioKid, videoKid])));
+  assert.equal(payload.kids.length, 2);
+  assert.notEqual(payload.kids[0], payload.kids[1]);
+  const response = JSON.parse(new TextDecoder().decode(buildClearKeyResponse(
+    new TextEncoder().encode(JSON.stringify({kids:payload.kids})),
+    "01".repeat(16)
+  )));
+  assert.equal(response.keys.length, 2);
+  assert.deepEqual(response.keys.map((item) => item.kid), payload.kids);
+  assert.equal(response.keys[0].k, response.keys[1].k);
+});
+
 test("keyids init data refuses to run without a valid 16-byte KID", () => {
   assert.throws(() => buildKeyIdsInitData([]), /valid 16-byte default KID/);
   assert.throws(() => buildKeyIdsInitData(["not-a-kid"]), /valid 16-byte default KID/);

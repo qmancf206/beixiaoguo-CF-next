@@ -21,7 +21,7 @@
   let clearKeyPlaybackDisposer = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.41";
+  const APP_VERSION = "0.1.42";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -2435,21 +2435,20 @@
               const r=event.result||{};
               debugWrite(r.ok?"info":"warn","playback.cenc.eme-direct.metadata-probe",{
                 episodeNumber,mediaHost:mediaURL.hostname,cacheHit:!!event.cacheHit,ok:!!r.ok,
-                failureClass:r.failureClass||"",httpStatus:r.httpStatus??null,responseHost:r.responseHost||"",
-                rangeRequests:r.rangeRequests??0,totalBytes:r.totalBytes??null,moovOffset:r.moovOffset??null,
-                moovSize:r.moovSize??null,hasPssh:r.hasPssh??null,psshCount:r.psshCount??null,
-                psshSystemIds:r.psshSystemIds||[],videoFrma:r.videoFrma||"",videoScheme:r.videoScheme||"",
-                videoCodecString:r.videoCodecString||"",videoProfile:r.videoProfile??null,videoTier:r.videoTier||"",
-                videoLevel:r.videoLevel??null,videoBitDepthLuma:r.videoBitDepthLuma??null,
-                videoBitDepthChroma:r.videoBitDepthChroma??null,hvcCValid:r.hvcCValid??false,
-                tencPresent:r.tencPresent??false,tencValid:r.tencValid??null,defaultIsProtected:r.defaultIsProtected??null,
-                defaultPerSampleIvSize:r.defaultPerSampleIvSize??null,constantIvSize:r.constantIvSize??null,
+                failureClass:r.failureClass||"",responseHost:r.responseHost||"",totalBytes:r.totalBytes??null,
+                moovOffset:r.moovOffset??null,moovSize:r.moovSize??null,hasPssh:r.hasPssh??null,
+                videoFrma:r.videoFrma||"",videoScheme:r.videoScheme||"",videoCodecString:r.videoCodecString||"",
+                hvcCValid:r.hvcCValid??false,tencPresent:r.tencPresent??false,tencValid:r.tencValid??null,
+                defaultIsProtected:r.defaultIsProtected??null,defaultPerSampleIvSize:r.defaultPerSampleIvSize??null,
+                videoDefaultKidPresent:r.videoDefaultKidPresent??false,
                 audioCodecString:r.audioCodecString||"",audioSampleEntry:r.audioSampleEntry||"",
                 audioSampleEntryType:r.audioSampleEntryType||"",audioScheme:r.audioScheme||"",
                 audioTencPresent:r.audioTencPresent??false,audioTencValid:r.audioTencValid??null,
                 audioDefaultIsProtected:r.audioDefaultIsProtected??null,audioDefaultPerSampleIvSize:r.audioDefaultPerSampleIvSize??null,
                 audioProtectionState:r.audioProtectionState||"unknown",
-                trackCount:r.trackCount??null,encryptedSampleInfoPresent:r.encryptedSampleInfoPresent??false
+                videoAudioDefaultKidMatch:r.videoAudioDefaultKidMatch??null,
+                videoEncryptionInfoBoxes:r.videoEncryptionInfoBoxes||"",audioEncryptionInfoBoxes:r.audioEncryptionInfoBoxes||"",
+                encryptedSampleInfoPresent:r.encryptedSampleInfoPresent??false
               });
             }else if(event.type==="codec-source-selected"){
               debugWrite("info","playback.cenc.eme-direct.codec-source-selected",{
@@ -2517,7 +2516,7 @@
               debugWrite("warn","playback.cenc.eme-direct.initial-play-error",{episodeNumber,errorName:event.errorName||"Error"});
             }else if(event.type==="license-error"){
               debugWrite("error","playback.cenc.eme-direct.license-error",{episodeNumber,errorName:event.errorName});
-            }else if(event.type==="keyids-fallback"){if(emeDirectState)emeDirectState.keyIdsFallbackState=event.state||"unknown";debugWrite(event.state==="requested"?"info":event.state==="skipped"?"warn":"error","playback.cenc.eme-direct.keyids-fallback",{episodeNumber,mediaHost:mediaURL.hostname,state:event.state||"unknown",reason:event.reason||"",kidCount:event.kidCount??0});}else if(event.type==="license-session-requested"){debugWrite("info","playback.cenc.eme-direct.license-session-requested",{episodeNumber,mediaHost:mediaURL.hostname,initDataType:event.initDataType||"",initDataBytes:event.initDataBytes??0,source:event.source||""});}else if(event.type==="init-stage"){
+            }else if(event.type==="keyids-fallback"){if(emeDirectState)emeDirectState.keyIdsFallbackState=event.state||"unknown";debugWrite(event.state==="requested"?"info":event.state==="skipped"?"warn":"error","playback.cenc.eme-direct.keyids-fallback",{episodeNumber,mediaHost:mediaURL.hostname,state:event.state||"unknown",reason:event.reason||"",kidCount:event.kidCount??0,kidTracks:event.kidTracks||"",videoAudioDefaultKidMatch:event.videoAudioDefaultKidMatch??null});}else if(event.type==="license-session-requested"){debugWrite("info","playback.cenc.eme-direct.license-session-requested",{episodeNumber,mediaHost:mediaURL.hostname,initDataType:event.initDataType||"",initDataBytes:event.initDataBytes??0,source:event.source||""});}else if(event.type==="init-stage"){
               debugWrite(event.state==="started"?"debug":"info","playback.cenc.eme-direct.init-stage",{episodeNumber,mediaHost:mediaURL.hostname,stage:event.stage,state:event.state});
             }else if(event.type==="init-error"||event.type==="encrypted-error"){
               debugWrite("error","playback.cenc.eme-direct.init-error",{episodeNumber,mediaHost:mediaURL.hostname,stage:event.stage||"encrypted-event",errorName:event.errorName});

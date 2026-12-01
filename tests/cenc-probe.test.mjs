@@ -18,10 +18,10 @@ function join(...chunks) {
 function u32(value) { return new Uint8Array([value >>> 24, value >>> 16, value >>> 8, value]); }
 function ascii(value) { return new TextEncoder().encode(value); }
 function fullBox(type, body) { return box(type, join(new Uint8Array([0, 0, 0, 0]), body)); }
-function fixtureAudioTrack(protection = "clear") {
+function fixtureAudioTrack(protection = "clear", kidByte = 0xcd, encryptionBoxTypes = []) {
   const children = [box("esds", new Uint8Array(12))];
   if (protection === "protected") {
-    const audioTenc = fullBox("tenc", join(new Uint8Array([0, 0, 1, 8]), new Uint8Array(16).fill(0xcd)));
+    const audioTenc = fullBox("tenc", join(new Uint8Array([0, 0, 1, 8]), new Uint8Array(16).fill(kidByte)));
     children.push(box("sinf", join(
       box("frma", ascii("mp4a")),
       fullBox("schm", join(ascii("cenc"), u32(0x00010000))),
@@ -31,10 +31,11 @@ function fixtureAudioTrack(protection = "clear") {
   const entry = box(protection === "protected" ? "enca" : "mp4a", join(new Uint8Array(28), ...children));
   const stsd = fullBox("stsd", join(u32(1), entry));
   const hdlr = fullBox("hdlr", join(u32(0), ascii("soun"), new Uint8Array(12)));
-  return box("trak", box("mdia", join(hdlr, box("minf", box("stbl", stsd)))));
+  const sampleEncryptionBoxes = encryptionBoxTypes.map((type) => box(type, new Uint8Array(4)));
+  return box("trak", box("mdia", join(hdlr, box("minf", box("stbl", join(stsd, ...sampleEncryptionBoxes))))));
 }
 
-function fixtureMoov(withPssh = true, constraints = [0xB0, 0, 0, 0, 0, 0], tencFields = [0, 0, 1, 8], constantIvTail = [], audioMode = "none") {
+function fixtureMoov(withPssh = true, constraints = [0xB0, 0, 0, 0, 0, 0], tencFields = [0, 0, 1, 8], constantIvTail = [], audioMode = "none", audioKidByte = 0xcd, audioEncryptionBoxTypes = [], videoEncryptionBoxTypes = []) {
   const record = new Uint8Array(23);
   record[0] = 1; record[1] = 1; record[2] = 0x60; record.set(constraints, 6);
   record[12] = 93; record[17] = 2; record[18] = 2;
@@ -48,9 +49,10 @@ function fixtureMoov(withPssh = true, constraints = [0xB0, 0, 0, 0, 0, 0], tencF
   const entry = box("encv", join(new Uint8Array(78), hvcC, sinf));
   const stsd = fullBox("stsd", join(u32(1), entry));
   const hdlr = fullBox("hdlr", join(u32(0), ascii("vide"), new Uint8Array(12)));
-  const track = box("trak", box("mdia", join(hdlr, box("minf", box("stbl", stsd)))));
+  const videoSampleEncryptionBoxes = videoEncryptionBoxTypes.map((type) => box(type, new Uint8Array(4)));
+  const track = box("trak", box("mdia", join(hdlr, box("minf", box("stbl", join(stsd, ...videoSampleEncryptionBoxes))))));
   const pssh = box("pssh", join(new Uint8Array(4), new Uint8Array(16).fill(0x11), u32(0)));
-  const audioTracks = audioMode === "none" ? [] : [fixtureAudioTrack(audioMode)];
+  const audioTracks = audioMode === "none" ? [] : [fixtureAudioTrack(audioMode, audioKidByte, audioEncryptionBoxTypes)];
   return box("moov", join(track, ...audioTracks, ...(withPssh ? [pssh] : [])));
 }
 function progressiveFixture() {
@@ -103,6 +105,23 @@ test("metadata parser distinguishes a clear mp4a audio track from a protected en
   assert.equal(protectedAudio.audioTencPresent, true);
   assert.equal(protectedAudio.audioDefaultIsProtected, 1);
   assert.equal(protectedAudio.audioProtectionState, "protected");
+});
+
+test("metadata reports per-track CENC boxes and whether default KIDs match without conflating tracks", () => {
+  const differentKids = parseIsoBmffInitializationMetadata(
+    fixtureMoov(true, undefined, undefined, [], "protected", 0xcd, ["senc", "saiz"], ["saio", "sgpd"])
+  );
+  assert.equal(differentKids.videoAudioDefaultKidMatch, false);
+  assert.equal(differentKids.videoEncryptionInfoBoxes, "saio,sgpd");
+  assert.equal(differentKids.audioEncryptionInfoBoxes, "senc,saiz");
+  assert.equal(differentKids.audioDefaultKidPresent, true);
+  assert.equal(differentKids.videoDefaultKidPresent, true);
+  assert.equal(differentKids.encryptedSampleInfoPresent, true);
+
+  const sameKids = parseIsoBmffInitializationMetadata(
+    fixtureMoov(true, undefined, undefined, [], "protected", 0xab)
+  );
+  assert.equal(sameKids.videoAudioDefaultKidMatch, true);
 });
 
 test("HEVC codec string separates each non-trailing-zero constraint byte", () => {

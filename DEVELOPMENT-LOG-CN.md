@@ -1,5 +1,14 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-12-01 — v0.1.42：按音视频逐轨 KID 覆盖修正无 PSSH 初始化
+
+- Edge 158 对 v0.1.41 的实测显示：第 4、5 集音轨 sample entry 为 `enca`、scheme 为 `cenc`、`audioProtectionState=protected`；故 v0.1.41 的清音轨过滤分支未触发，不是这次媒体的解法。
+- 没有 PSSH 时，现有 fallback 仅从视频 default KID 合成 `keyids` initData；日志却显示音轨也有 CENC protection scheme。现有 DEBUG 没有证明音视频 default KID 是否相同，且前 32 字段限制截掉了 audio TENC 末尾字段。
+- v0.1.42 的 probe 按轨道输出 `senc/saiz/saio/sbgp/sgpd` 框名、音轨 TENC 字段和安全的 KID 关系布尔值；原始 KID 与 ClearKey 不输出。metadata DEBUG 将这些字段排到前 32 位，以便用户复制出来的诊断能保留实际证据。
+- PSSH 缺失时，fallback 收集视频与音轨所有通过 TENC 校验、明确受保护且 KID 格式有效的 default KID，去重后提交多 KID keyids session；新增测试覆盖相同/不同 default KID、逐轨辅助框列表、重复 KID 去重及多 KID response。
+- 当前接口只给单个 ClearKey，response 会把同一 key 映射至请求中列出的每个 KID。如果音视频 KID 确实不同且密钥不同，这仍不是完整的多密钥授权方案；本改动是验证并补齐 KID 覆盖，不预先宣称播放修复。
+- 真实 Edge 解码错误仍待复测；本提交只动 Next 测试仓库，不触发手工 Pages 部署，不改生产链。
+
 ## 2026-12-01 — v0.1.41：按真实音轨保护状态构造 Route A EME 能力
 
 - 用户提供的 v0.1.40 Edge DEBUG 证明 PSSH 缺失 fallback 已实际请求 keyids session，license update 成功，key status 为 usable；媒体元数据已打开，但第 3/4/5 集仍在音频包解码时报 PIPELINE_ERROR_DECODE，包摘要为 timestamp=-46440 duration=23220 size=185 encrypted=0。
