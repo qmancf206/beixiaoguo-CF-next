@@ -24,7 +24,7 @@ try {
   const saved = JSON.parse(sessionStorage.getItem(DIRECT_DEBUG_KEY) || "[]");
   if (Array.isArray(saved)) directDebugEvents = saved.slice(-DIRECT_DEBUG_LIMIT);
 } catch {}
-const DIRECT_APP_VERSION = "0.1.42";
+const DIRECT_APP_VERSION = "0.1.43";
 const DIRECT_PAGE_STARTED_AT = performance.now();
 const DIRECT_PAGE_RUN_ID = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
   ? crypto.randomUUID()

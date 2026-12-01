@@ -90,6 +90,200 @@ function parseAacObjectType(b, esds) {
   }
   return null;
 }
+function signed32(value) {
+  const n = value >>> 0;
+  return n >= 0x80000000 ? n - 0x100000000 : n;
+}
+function signed64(b, p) {
+  if (p < 0 || p + 8 > b.length) return null;
+  const value = (BigInt(u32(b, p)) << 32n) | BigInt(u32(b, p + 4));
+  const signed = BigInt.asIntN(64, value);
+  return signed >= BigInt(Number.MIN_SAFE_INTEGER) && signed <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(signed) : null;
+}
+function sampleGroupType(b, box) {
+  const p = box.start + box.header;
+  return p + 8 <= box.end ? fourcc(b, p + 4) : "";
+}
+function parseSeigEntry(b, p, end) {
+  if (p < 0 || p + 20 > end) return null;
+  const isProtected = b[p + 2];
+  const multiKey = (b[p] & 0x80) !== 0;
+  let ivSize = null, kid = "", length = 0;
+  if (multiKey) {
+    if (p + 5 > end) return null;
+    const keyCount = (b[p + 3] << 8) | b[p + 4];
+    if (keyCount < 1 || keyCount > 32) return null;
+    let cursor = p + 5;
+    for (let i = 0; i < keyCount; i++) {
+      if (cursor + 17 > end) return null;
+      const thisIvSize = b[cursor];
+      const thisKid = Array.from(b.subarray(cursor + 1, cursor + 17), (v) => v.toString(16).padStart(2, "0")).join("");
+      if (i === 0) { ivSize = thisIvSize; kid = thisKid; }
+      cursor += 17;
+      if (isProtected === 1 && thisIvSize === 0) {
+        if (cursor + 1 > end) return null;
+        const constantIvSize = b[cursor++];
+        if (cursor + constantIvSize > end) return null;
+        cursor += constantIvSize;
+      }
+    }
+    length = cursor - p;
+  } else {
+    ivSize = b[p + 3];
+    kid = Array.from(b.subarray(p + 4, p + 20), (v) => v.toString(16).padStart(2, "0")).join("");
+    length = 20;
+    if (isProtected === 1 && ivSize === 0) {
+      if (p + 21 > end) return null;
+      const constantIvSize = b[p + 20];
+      if (p + 21 + constantIvSize > end) return null;
+      length = 21 + constantIvSize;
+    }
+  }
+  return { isProtected, ivSize, kid, length };
+}
+function parseSeigDescriptions(b, sgpd) {
+  if (!sgpd) return null;
+  const p = sgpd.start + sgpd.header;
+  if (p + 12 > sgpd.end || sampleGroupType(b, sgpd) !== "seig") return null;
+  const version = b[p];
+  let cursor = p + 8, defaultLength = null;
+  if (version >= 1) {
+    if (cursor + 4 > sgpd.end) return null;
+    defaultLength = u32(b, cursor);
+    cursor += 4;
+  }
+  if (version >= 2) {
+    if (cursor + 4 > sgpd.end) return null;
+    cursor += 4;
+  }
+  if (cursor + 4 > sgpd.end) return null;
+  const declaredCount = u32(b, cursor);
+  cursor += 4;
+  const count = Math.min(declaredCount, 512), entries = [];
+  for (let i = 0; i < count; i++) {
+    let entryLength = defaultLength;
+    if (version >= 1 && defaultLength === 0) {
+      if (cursor + 4 > sgpd.end) break;
+      entryLength = u32(b, cursor);
+      cursor += 4;
+    }
+    const parsed = parseSeigEntry(b, cursor, sgpd.end);
+    if (!parsed || (entryLength !== null && cursor + entryLength > sgpd.end)) break;
+    entries.push({ isProtected: parsed.isProtected, ivSize: parsed.ivSize, kid: parsed.kid });
+    cursor += entryLength !== null ? entryLength : parsed.length;
+  }
+  return { declaredCount, entries };
+}
+function parseFirstSeigGroupIndex(b, sbgp) {
+  if (!sbgp) return null;
+  const p = sbgp.start + sbgp.header;
+  if (p + 12 > sbgp.end || sampleGroupType(b, sbgp) !== "seig") return null;
+  const version = b[p];
+  let cursor = p + 8;
+  if (version >= 1) cursor += 4;
+  if (cursor + 4 > sbgp.end) return null;
+  const count = u32(b, cursor);
+  cursor += 4;
+  if (count > 10000 || cursor + count * 8 > sbgp.end) return null;
+  for (let i = 0; i < count; i++) {
+    const sampleCount = u32(b, cursor), groupIndex = u32(b, cursor + 4);
+    if (sampleCount > 0) return groupIndex;
+    cursor += 8;
+  }
+  return null;
+}
+function parseSampleGroupSummary(b, stblKids, defaultKid, defaultProtected, defaultIvSize) {
+  const sgpdBoxes = (stblKids || []).filter((x) => x.type === "sgpd");
+  const sbgpBoxes = (stblKids || []).filter((x) => x.type === "sbgp");
+  const sgpdTypes = [...new Set(sgpdBoxes.map((x) => sampleGroupType(b, x)).filter(Boolean))];
+  const sbgpTypes = [...new Set(sbgpBoxes.map((x) => sampleGroupType(b, x)).filter(Boolean))];
+  const sgpd = sgpdBoxes.find((x) => sampleGroupType(b, x) === "seig") || null;
+  const sbgp = sbgpBoxes.find((x) => sampleGroupType(b, x) === "seig") || null;
+  const descriptions = parseSeigDescriptions(b, sgpd);
+  const firstSampleGroupIndex = parseFirstSeigGroupIndex(b, sbgp);
+  const validDefaultKid = /^[0-9a-f]{32}$/i.test(String(defaultKid || ""));
+  let selected = null, source = "tenc-default";
+  if (sbgp && firstSampleGroupIndex === null) {
+    source = "unknown";
+  } else if (firstSampleGroupIndex === 0 || firstSampleGroupIndex === null) {
+    selected = null;
+  } else if (firstSampleGroupIndex >= 1 && firstSampleGroupIndex < 0x10000 && descriptions?.entries[firstSampleGroupIndex - 1]) {
+    selected = descriptions.entries[firstSampleGroupIndex - 1];
+    source = "seig";
+  } else {
+    source = "unknown";
+  }
+  const isProtected = selected ? selected.isProtected : (source === "tenc-default" ? defaultProtected : null);
+  const state = isProtected === 1 ? "protected" : isProtected === 0 ? "clear" : "unknown";
+  const selectedKid = selected ? selected.kid : "";
+  const kidMatch = selected && validDefaultKid && /^[0-9a-f]{32}$/i.test(selectedKid)
+    ? selectedKid.toLowerCase() === String(defaultKid).toLowerCase()
+    : null;
+  return {
+    sgpdTypes: sgpdTypes.join(","),
+    sbgpTypes: sbgpTypes.join(","),
+    seigDescriptionCount: descriptions ? descriptions.declaredCount : null,
+    firstSampleGroupIndex,
+    firstSampleProtectionSource: source,
+    firstSampleProtectionState: state,
+    firstSampleIvSize: selected ? selected.ivSize : (source === "tenc-default" ? defaultIvSize : null),
+    firstSampleKidMatchesDefault: kidMatch
+  };
+}
+function parseTrackTimingSummary(b, trakKids, mdiaKids, stblKids) {
+  const mdhd = pick(mdiaKids, "mdhd");
+  const mdhdAt = mdhd ? mdhd.start + mdhd.header : -1;
+  const mediaVersion = mdhd && mdhdAt < mdhd.end ? b[mdhdAt] : -1;
+  const timescaleOffset = mediaVersion === 1 ? 20 : 12;
+  const mediaTimescale = mdhd && mdhdAt + timescaleOffset + 4 <= mdhd.end ? u32(b, mdhdAt + timescaleOffset) : null;
+  const stsz = pick(stblKids, "stsz");
+  let sampleCount = null, firstSampleSize = null;
+  if (stsz) {
+    const p = stsz.start + stsz.header;
+    if (p + 12 <= stsz.end) {
+      const fixedSize = u32(b, p + 4);
+      sampleCount = u32(b, p + 8);
+      if (sampleCount > 0) {
+        if (fixedSize) firstSampleSize = fixedSize;
+        else if (p + 16 <= stsz.end) firstSampleSize = u32(b, p + 12);
+      }
+    }
+  }
+  const stts = pick(stblKids, "stts");
+  let sttsFirstSampleDelta = null;
+  if (stts) {
+    const p = stts.start + stts.header;
+    if (p + 16 <= stts.end && u32(b, p + 4) > 0 && u32(b, p + 8) > 0) sttsFirstSampleDelta = u32(b, p + 12);
+  }
+  const ctts = pick(stblKids, "ctts");
+  let cttsFirstSampleOffset = null;
+  if (ctts) {
+    const p = ctts.start + ctts.header;
+    if (p + 16 <= ctts.end && u32(b, p + 4) > 0 && u32(b, p + 8) > 0) {
+      const value = u32(b, p + 12);
+      cttsFirstSampleOffset = b[p] === 1 ? signed32(value) : value;
+    }
+  }
+  const edts = (trakKids || []).find((x) => x.type === "edts");
+  const elst = edts ? pick(boxList(b, edts.start + edts.header, edts.end), "elst") : null;
+  let editListVersion = null, editListEntryCount = null, editListFirstMediaTime = null;
+  if (elst) {
+    const p = elst.start + elst.header;
+    if (p + 8 <= elst.end) {
+      editListVersion = b[p];
+      editListEntryCount = u32(b, p + 4);
+      if (editListEntryCount > 0) {
+        if (editListVersion === 1 && p + 24 <= elst.end) editListFirstMediaTime = signed64(b, p + 16);
+        else if (editListVersion === 0 && p + 16 <= elst.end) editListFirstMediaTime = signed32(u32(b, p + 12));
+      }
+    }
+  }
+  return {
+    sampleCount, firstSampleSize, mediaTimescale,
+    sttsFirstSampleDelta, cttsFirstSampleOffset,
+    editListVersion, editListEntryCount, editListFirstMediaTime
+  };
+}
 function parseSampleEntry(b, entry, handler) {
   let fixed = handler === "vide" ? 78 : 28;
   if (handler === "soun") {
@@ -134,7 +328,8 @@ export function parseIsoBmffInitializationMetadata(input) {
   });
   let video = null, audio = null, encryptedSampleInfoPresent = false;
   for (const trak of tracks) {
-    const mdia = pick(boxList(b, trak.start + trak.header, trak.end), "mdia");
+    const trakKids = boxList(b, trak.start + trak.header, trak.end);
+    const mdia = pick(trakKids, "mdia");
     const mdiaKids = mdia ? boxList(b, mdia.start + mdia.header, mdia.end) : null;
     const hdlr = pick(mdiaKids, "hdlr");
     const handler = hdlr && hdlr.size >= hdlr.header + 12 ? fourcc(b, hdlr.start + hdlr.header + 8) : "";
@@ -151,7 +346,11 @@ export function parseIsoBmffInitializationMetadata(input) {
     const info = parseSampleEntry(b, entry, handler);
     info.encryptionInfoBoxes = trackEncryptionInfoBoxes;
     if (handler === "vide" && !video) video = info;
-    if (handler === "soun" && !audio) audio = info;
+    if (handler === "soun" && !audio) {
+      Object.assign(info, parseTrackTimingSummary(b, trakKids, mdiaKids, stblKids));
+      Object.assign(info, parseSampleGroupSummary(b, stblKids, info.defaultKid || "", info.defaultIsProtected, info.defaultPerSampleIvSize));
+      audio = info;
+    }
   }
   let audioProtectionState = "unknown";
   if (audio && (audio.sampleEntryType === "enca" || (audio.tencPresent === true && audio.defaultIsProtected === 1))) {
@@ -191,6 +390,22 @@ export function parseIsoBmffInitializationMetadata(input) {
     audioDefaultPerSampleIvSize: audio ? audio.defaultPerSampleIvSize ?? null : null,
     audioDefaultKidPresent: validKid(audioDefaultKid),
     audioProtectionState,
+    audioSampleCount: audio ? audio.sampleCount ?? null : null,
+    audioFirstSampleSize: audio ? audio.firstSampleSize ?? null : null,
+    audioMediaTimescale: audio ? audio.mediaTimescale ?? null : null,
+    audioSttsFirstSampleDelta: audio ? audio.sttsFirstSampleDelta ?? null : null,
+    audioCttsFirstSampleOffset: audio ? audio.cttsFirstSampleOffset ?? null : null,
+    audioEditListVersion: audio ? audio.editListVersion ?? null : null,
+    audioEditListEntryCount: audio ? audio.editListEntryCount ?? null : null,
+    audioEditListFirstMediaTime: audio ? audio.editListFirstMediaTime ?? null : null,
+    audioSgpdGroupingTypes: audio ? audio.sgpdTypes || "" : "",
+    audioSbgpGroupingTypes: audio ? audio.sbgpTypes || "" : "",
+    audioSeigDescriptionCount: audio ? audio.seigDescriptionCount ?? null : null,
+    audioFirstSampleGroupIndex: audio ? audio.firstSampleGroupIndex ?? null : null,
+    audioFirstSampleProtectionSource: audio ? audio.firstSampleProtectionSource || "unknown" : "unknown",
+    audioFirstSampleProtectionState: audio ? audio.firstSampleProtectionState || "unknown" : "unknown",
+    audioFirstSampleIvSize: audio ? audio.firstSampleIvSize ?? null : null,
+    audioFirstSampleKidMatchesDefault: audio ? audio.firstSampleKidMatchesDefault ?? null : null,
     encryptedSampleInfoPresent
   };
 }

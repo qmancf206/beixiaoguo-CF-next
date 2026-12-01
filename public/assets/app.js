@@ -21,7 +21,7 @@
   let clearKeyPlaybackDisposer = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.42";
+  const APP_VERSION = "0.1.43";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -266,7 +266,7 @@
   function debugWrite(level, event, detail) {
     const entry = {time:new Date().toISOString(),level,event};
     if (detail && typeof detail === "object") {
-      Object.entries(detail).slice(0,32).forEach(([key,value]) => {
+      Object.entries(detail).slice(0,48).forEach(([key,value]) => {
         entry[key]=safeDebugDetail(key,value);
       });
     }
@@ -2448,7 +2448,18 @@
                 audioProtectionState:r.audioProtectionState||"unknown",
                 videoAudioDefaultKidMatch:r.videoAudioDefaultKidMatch??null,
                 videoEncryptionInfoBoxes:r.videoEncryptionInfoBoxes||"",audioEncryptionInfoBoxes:r.audioEncryptionInfoBoxes||"",
-                encryptedSampleInfoPresent:r.encryptedSampleInfoPresent??false
+                encryptedSampleInfoPresent:r.encryptedSampleInfoPresent??false,
+                audioSampleCount:r.audioSampleCount??null,audioFirstSampleSize:r.audioFirstSampleSize??null,
+                audioMediaTimescale:r.audioMediaTimescale??null,audioSttsFirstSampleDelta:r.audioSttsFirstSampleDelta??null,
+                audioCttsFirstSampleOffset:r.audioCttsFirstSampleOffset??null,
+                audioEditListVersion:r.audioEditListVersion??null,audioEditListEntryCount:r.audioEditListEntryCount??null,
+                audioEditListFirstMediaTime:r.audioEditListFirstMediaTime??null,
+                audioSgpdGroupingTypes:r.audioSgpdGroupingTypes||"",audioSbgpGroupingTypes:r.audioSbgpGroupingTypes||"",
+                audioSeigDescriptionCount:r.audioSeigDescriptionCount??null,audioFirstSampleGroupIndex:r.audioFirstSampleGroupIndex??null,
+                audioFirstSampleProtectionSource:r.audioFirstSampleProtectionSource||"unknown",
+                audioFirstSampleProtectionState:r.audioFirstSampleProtectionState||"unknown",
+                audioFirstSampleIvSize:r.audioFirstSampleIvSize??null,
+                audioFirstSampleKidMatchesDefault:r.audioFirstSampleKidMatchesDefault??null
               });
             }else if(event.type==="codec-source-selected"){
               debugWrite("info","playback.cenc.eme-direct.codec-source-selected",{

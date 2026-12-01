@@ -1,5 +1,12 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-12-01 — v0.1.43：按 AAC 首包失败证据增加样本组/时间线诊断
+
+- 用户提供 v0.1.42 的 Edge 158 DEBUG：第 5、6、7 集 `videoAudioDefaultKidMatch=true`、`kidCount=1`、`kidTracks=video,audio`；license 更新完成，key status 为 `usable`。KID 不一致和 EME session 无可用 key 不再是首要假设。
+- 三集均在 currentTime=0 报同一 AAC 包错误：`timestamp=-46440 duration=23220 size=185 encrypted=0`。公开同类 Chromium 案例表明该错误也会出现于 AAC packet/MP4 音轨样本或时间封装不兼容；它不是 EME 专属错误，因此不能只靠继续调整 EME 初始化解决。这里是排查方向，不作为片源已损坏的结论。
+- v0.1.43 增加音轨 `stsz/stts/ctts/mdhd/elst` 首样本/时间线摘要，并解析 `sgpd/sbgp` 中的 `seig` 首样本映射，区分 TENC 默认参数与首样本组覆盖，比较首样本 KID 与默认 KID但不输出原始 KID。
+- 新增单元测试覆盖 sample-group clear/protected 覆盖、KID 同异、首样本大小、timescale、stts/ctts 和带符号 edit-list media_time；metadata DEBUG 上限调整至 48 项以容纳标量摘要。
+- 本轮代码提交后的 CI 和测试站实播尚待核验。没有修改 Route A 之外的播放路径，也没有手动部署 Pages；生产仓库、域名、DNS、Secrets 和生产流量未改。
 ## 2026-12-01 — v0.1.42：按音视频逐轨 KID 覆盖修正无 PSSH 初始化
 
 - Edge 158 对 v0.1.41 的实测显示：第 4、5 集音轨 sample entry 为 `enca`、scheme 为 `cenc`、`audioProtectionState=protected`；故 v0.1.41 的清音轨过滤分支未触发，不是这次媒体的解法。

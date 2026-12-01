@@ -1,29 +1,30 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.42 — 补齐逐轨 CENC/KID 诊断及无 PSSH 多 KID 初始化（CI 全绿，待 Edge 实测）
+## 当前阶段：v0.1.43 — 针对 AAC 首包失败增加样本组与时间线诊断（CI 待验证，Edge 真实播放仍未解决）
 
-### v0.1.41 实测结论（2026-12-01）
-- 用户提供的测试站 DEBUG 确认真实运行的是 0.1.41。第 4、5 集初始化元数据：`audioSampleEntryType=enca`、`audioScheme=cenc`，最终 EME config 的 `audioProtectionState=protected`。因此 v0.1.41 的清音轨能力过滤没有对这条媒体生效，不能把它算作本轮播放修复。
-- 没有 PSSH 时，`keyids` fallback 请求了一个视频 default KID，license update 成功，key status 为 `usable`，播放器读到了 metadata 并发出 `media-opened`；之后三集依旧报同一音频解码错误：`timestamp=-46440 duration=23220 size=185 encrypted=0`。
-- `PIPELINE_ERROR_DECODE` 的 `encrypted=0` 不应被解释为 MP4 音轨肯定是清流。现有日志也没有把音轨 TENC 的关键字段完整留下，因为 metadata DEBUG 对每条事件只保留前 32 个字段，音频字段位于截断位置之后。
+### v0.1.42 Edge 真实证据（2026-12-01）
+- 用户在 Edge 158 的测试站确认正在运行 v0.1.42。第 5、6、7 集的 `videoAudioDefaultKidMatch=true`、`kidCount=1`、`kidTracks=video,audio`；三个样本都完成了 `eme-license-updated`，而 `eme-keystatuseschange.statusNames=["usable"]`。这排除了“音视频 default KID 不一致”以及“ClearKey session 完全没有可用 key”作为当前首要解释。
+- 浏览器读取到了完整时长和 metadata，但在 currentTime=0 附近反复报 `PIPELINE_ERROR_DECODE: Failed to send audio packet for decoding: {timestamp=-46440 duration=23220 size=185 ...}`。报错聚焦 AAC 音频包解码；`encrypted=0` 只描述送入解码器时的 packet 标记，不能单凭该值断定源样本是明文。三集均重复同一时间戳与包长，需核对每条音轨的时间表、编辑列表、样本组及 AAC 首样本，而不是再反复改 EME capability。
+- `audioEncryptionInfoBoxes=senc,saiz,saio,sgpd,sbgp` 说明音轨有 sample-group 元数据，但 v0.1.42 仅记录了框名，未解析 `seig` 映射及首个 sample 的保护覆盖。因此暂时不能确认首样本采用 TENC 默认值，还是被 `sgpd/sbgp` 覆盖。
+- 外部公开案例中同样的 Chromium 报错可由 AAC packet/MP4 音轨内容或时间封装问题触发；这属于旁证，不能据此直接判定片源已损坏。当前未拿到媒体正文，也未完成原始 AAC 解码验证。
 
-### v0.1.42 改动
-- CENC metadata probe 按各自的 `trak/stbl` 记录视频和音轨的 `senc/saiz/saio/sbgp/sgpd` 框名，而不是只提供一个全文件布尔值。
-- 新增 `videoDefaultKidPresent` 与 `videoAudioDefaultKidMatch`（仅输出存在性和 true/false/null，不输出真实 KID）。这能识别音视频是否声明同一个 default KID。
-- 对于无 PSSH 的流，fallback 会收集所有 `tenc` 有效且 `default_IsProtected=1` 的视频/音轨 default KID，去重后生成一份 `keyids` initData。DEBUG 会报告 `kidCount`、`kidTracks`、KID 是否一致；ClearKey、原始 KID 不会写入日志。
-- 约束：现有上游数据只给客户端一个 ClearKey，ClearKey response 将同一把 key 绑定到本次请求列出的 KID。若音视频 KID 不同且实际使用不同密钥，这个单 key 数据源仍不足以解密两条轨道；v0.1.42 的目的首先是测试 KID 覆盖假设并保留足够诊断，不能保证一定能播。
-- 把高价值音轨字段移入 metadata DEBUG 的前 32 个字段，避免再次被 `debugWrite` 截断。页面/模块缓存及 Functions 版本统一升级至 0.1.42。
+### v0.1.43 诊断改动
+- 新增 audio sample table 摘要：首样本大小、样本数、`mdhd` timescale、`stts` 首个 delta、`ctts` 首个 composition offset，以及 `elst` 首项 media_time/版本/条数。
+- 新增 CENC sample-group 摘要：`sgpd/sbgp` grouping type、`seig` 描述数量、首样本 group index、首样本可判定的保护状态/IV 长度、其 KID 是否匹配 TENC 默认 KID。仅导出布尔值与标量，不导出原始 KID、密钥或媒体字节。
+- 增加单元测试覆盖 clear/protected 的首样本 `seig` 覆盖、KID 匹配与不匹配、AAC 采样时间表及有符号编辑时间解析。DEBUG 单条事件字段上限由 32 调整至 48，确保这些小型标量可以一起导出。
+- 版本与静态缓存查询统一升至 0.1.43。上述更改是下一步定位工具，不应描述为已经修复播放。
 
-### CI 与下一步实测
-1. [GitHub Actions Run #46562432923](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46562432923) 已通过：Windows `npm test`、Linux 静态检查/SDK 测试、Pages Functions 与 Workers 构建及 runtime smoke。功能验证全绿不等于真实 Edge 播放成功。
-2. 测试站实际更新至 0.1.42 后，用 Edge 158 播放之前同一集。重点查看：`videoAudioDefaultKidMatch`、`videoEncryptionInfoBoxes`、`audioEncryptionInfoBoxes`、音轨 `audioTencValid/audioDefaultIsProtected/audioDefaultPerSampleIvSize`、`keyids-fallback.kidCount/kidTracks`、`eme-keystatuseschange.keyCount/statusNames`，以及相同音频包解码错误是否消失。
-3. 若音视频 KID 相同但仍失败，就不继续盲改 EME capability；根据逐轨辅助框信息继续判定加密样本表和 AAC packet/decode 路径。若 KID 不同且仍失败，则需要确认上游接口能否提供每个 KID 对应的独立 key。
-4. 不要仅因为 timestamp 为负值就平移时间轴；Firefox 161 仍暂缓，先把 Edge Route A 的这条链路定位清楚。
+### v0.1.43 验收 / 下一步
+1. 先核对 v0.1.43 对应 GitHub Actions 的 Windows `npm test`、Linux 静态/SDK 测试、Pages Functions / Workers build + smoke。CI 完成前不要标成通过。
+2. 测试站实际更新至 v0.1.43 后，在 Edge 158 播放第 5 集一次即可；查看新字段 `audioFirstSampleSize`、`audioMediaTimescale`、`audioSttsFirstSampleDelta`、`audioCttsFirstSampleOffset`、`audioEditListFirstMediaTime`、`audioFirstSampleGroupIndex`、`audioFirstSampleProtectionSource/State`、`audioFirstSampleKidMatchesDefault`，并确认失败仍发生在同一 AAC packet。
+3. 若首样本 `seig` 显示 clear/protected 覆盖，结合 edit list、AAC sample size 与时间戳判断接下来是 sample encryption metadata 还是 AAC sample/timing 路径；如果字段合法而 Chrome 仍拒绝该包，需要进一步取得不含密钥的本地受控播放/解码验证，不能再盲改 keyids。
+4. Route A 仍保持明确的实验模式；不悄悄切走用户指定的原生直连路径。未得到成功播放实测前，不得将 Route A 标为可用。
 
-### 发布安全边界
-- 只提交至 `xiaobei206/beixiaoguo-CF-next` 开发仓库 main；本次不从 GitHub connector 手动发布 Pages。
-- 生产仓库 `xiaobei206/beixiaoguo-CF`、生产域名、DNS、正式 Pages/Worker routes、Secrets 和用户流量保持不变。
+### 安全边界
+- 只提交至 `xiaobei206/beixiaoguo-CF-next` 开发仓库 main；本次通过 GitHub 提交代码不代表已手动部署测试 Pages。
+- 不修改生产仓库 `xiaobei206/beixiaoguo-CF`、正式域名、DNS、生产 Pages/Worker routes、Secrets 或用户流量。
 
+---
 ---
 
 ## v0.1.41 历史记录 — 清音轨 EME 能力声明
