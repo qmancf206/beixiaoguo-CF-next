@@ -5,7 +5,8 @@
 - 用户提供 v0.1.43 Edge DEBUG：第 5 集 audio media_time=2048 / timescale=44100，stts 首 delta=1024，首样本大小=185；报错 timestamp=-46440 μs、duration=23220 μs、size=185。第 6 集同样是 185 字节、1024/44100 的 AAC 样本和 2048 media_time。负时间戳绝对值正好等于 edit-list media_time，duration 正好等于一帧 AAC sample duration。
 - 音轨 `sgpd/sbgp` grouping type 为 `roll`。ISO/Apple 定义它为 AAC decoder preroll/recovery group；Apple QuickTime 的典型 roll distance 是 -1，但编码器可使用其他值。它不是 seig 加密覆盖，v0.1.43 因此没有得出首样本的 roll distance。
 - v0.1.44 诊断新增：signed roll_distance + sbgp 运行映射；edit-list media_time 微秒与 AAC frame 数换算；首个 senc 记录的 IV 长度、subsample count、clear/encrypted 字节统计，并与 saiz 长度和 stsz sample size 交叉校验。不输出 raw IV/KID/key/媒体正文。
-- 新增 roll / senc / saiz fixtures tests。CI 和测试站真实播放待核实；该提交只增加诊断，不改变 EME 或默认播放/回退行为。
+- 新增 roll / senc / saiz fixtures tests；metadata DEBUG 单事件字段上限同步提升到 80，避免末尾样本校验项被截断。
+- 最终代码 HEAD `6d306b774d4eaf8fa0376e6b1ff73535de0f5004` 的 [GitHub Actions Run #46585078498](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46585078498) 全绿：Windows npm test、Linux 静态/SDK smoke、Pages Functions 与 Workers 构建及 runtime smoke。测试站真实播放仍待用户复测；该提交只增加诊断，不改变 EME 或默认播放/回退行为。
 ## 2026-12-01 — v0.1.43：按 AAC 首包失败证据增加样本组/时间线诊断
 
 - 用户提供 v0.1.42 的 Edge 158 DEBUG：第 5、6、7 集 `videoAudioDefaultKidMatch=true`、`kidCount=1`、`kidTracks=video,audio`；license 更新完成，key status 为 `usable`。KID 不一致和 EME session 无可用 key 不再是首要假设。

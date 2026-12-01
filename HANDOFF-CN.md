@@ -1,6 +1,6 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.44 — AAC roll / 首样本 CENC 辅助信息诊断（CI 待验证，Edge 实播仍未解决）
+## 当前阶段：v0.1.44 — AAC roll / 首样本 CENC 辅助信息诊断（CI 全绿，Edge 实播仍未解决）
 
 ### v0.1.43 Edge 实测结论（2026-12-01）
 - 第 5 集：`audioSampleCount=5982`、`audioFirstSampleSize=185`、`audioMediaTimescale=44100`、`audioSttsFirstSampleDelta=1024`、`audioEditListFirstMediaTime=2048`。第 6 集同样是 185 字节首样本、44100 timescale、1024 delta、2048 edit media_time；错误包同样为 size 185、duration 23220 μs、timestamp -46440 μs。
@@ -12,14 +12,15 @@
 - 解析 `sgpd('roll')` 的 signed 16-bit roll_distance、`sbgp('roll')` 首个 run、分组覆盖样本数及是否覆盖整条 AAC track。
 - 将 edit-list `media_time` 换算成微秒和 AAC sample duration 个数，便于直接与 Chrome 的负时间戳/包 duration 对照。
 - 从音轨 `senc` 只读首个样本的 IV 长度、subsample 条目数、clear/encrypted byte 总量；与 `saiz` 首项长度交叉校验，并检查 sub-sample byte 总和是否吻合 `stsz` sample size。不会记录/输出 IV、KID、ClearKey 或媒体正文。
-- 新增 roll group 及 senc/saiz 首样本摘要测试，DEBUG 字段上限同步提升到 64，静态门禁检查新诊断能力。诊断扩展不是播放修复。
+- 新增 roll group 及 senc/saiz 首样本摘要测试，DEBUG 字段上限同步提升到 80，静态门禁检查新诊断能力。诊断扩展不是播放修复。
 
 ### v0.1.44 验收 / 下一步
 1. 确认 GitHub Actions 全部成功后，测试 Pages 实际显示 0.1.44 再测。
 2. Edge 158 播放第 5 集一次，关注 `audioRollDistance`、`audioRollFirstGroupIndex`、`audioRollFirstRunSampleCount`、`audioRollCoversAllSamples`、`audioEditListDelayFrames`、`audioFirstSampleSubsampleCount`、`audioFirstSampleClearBytes`、`audioFirstSampleEncryptedBytes`、`audioFirstSampleAuxMatchesSaiz`、`audioFirstSampleSubsampleRangesFit`。
 3. 若 roll distance 与 AAC priming 延迟相符且首样本 CENC auxiliary 结构长度/范围正确，下一步要把未泄露密钥的首个 AAC 样本实际解密结果拿到受控的本地 AAC 解码器验证；不能再只调 EME capabilities。
 4. 若 senc/saiz 长度或 subsample 总字节数不吻合，才进一步定位 CENC sample auxiliary data / 上游媒体打包。
-5. 未经 Edge 实际播放成功，不把 Route A 标为可用或自动回退。
+5. [最终 GitHub Actions Run #46585078498](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46585078498) 已通过 Windows npm test、Linux 静态/SDK smoke、Pages Functions 与 Workers 构建及 runtime smoke。最终代码 HEAD：`6d306b774d4eaf8fa0376e6b1ff73535de0f5004`。CI 全绿不代表真实 Edge 播放成功；测试站仍需实测。
+6. 未经 Edge 实际播放成功，不把 Route A 标为可用或自动回退。
 
 ### 参考语义
 - Apple QuickTime 文档：AAC encoder delay 由 edit list 与 `roll` sample group 一起表达；典型 AAC `roll_distance=-1`，实际值可依编码器而异。参考 `https://developer.apple.com/documentation/quicktime-file-format/using_track_structures_to_represent_encode_delay_explictly` 与 `https://developer.apple.com/documentation/quicktime-file-format/example_representing_encoder_delay_explicitly`。
