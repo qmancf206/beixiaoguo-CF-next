@@ -7,7 +7,7 @@
 - v0.1.42 的 probe 按轨道输出 `senc/saiz/saio/sbgp/sgpd` 框名、音轨 TENC 字段和安全的 KID 关系布尔值；原始 KID 与 ClearKey 不输出。metadata DEBUG 将这些字段排到前 32 位，以便用户复制出来的诊断能保留实际证据。
 - PSSH 缺失时，fallback 收集视频与音轨所有通过 TENC 校验、明确受保护且 KID 格式有效的 default KID，去重后提交多 KID keyids session；新增测试覆盖相同/不同 default KID、逐轨辅助框列表、重复 KID 去重及多 KID response。
 - 当前接口只给单个 ClearKey，response 会把同一 key 映射至请求中列出的每个 KID。如果音视频 KID 确实不同且密钥不同，这仍不是完整的多密钥授权方案；本改动是验证并补齐 KID 覆盖，不预先宣称播放修复。
-- 真实 Edge 解码错误仍待复测；本提交只动 Next 测试仓库，不触发手工 Pages 部署，不改生产链。
+- [GitHub Actions Run #46562432923](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46562432923) 已通过 Windows `npm test`、Linux 静态/SDK 测试及 Pages Functions / Workers 构建与 runtime smoke。真实 Edge 播放仍待复测；本提交只动 Next 测试仓库，不触发手工 Pages 部署，不改生产链。
 
 ## 2026-12-01 — v0.1.41：按真实音轨保护状态构造 Route A EME 能力
 

@@ -1,6 +1,6 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.42 — 补齐逐轨 CENC/KID 诊断及无 PSSH 多 KID 初始化（CI 待核验）
+## 当前阶段：v0.1.42 — 补齐逐轨 CENC/KID 诊断及无 PSSH 多 KID 初始化（CI 全绿，待 Edge 实测）
 
 ### v0.1.41 实测结论（2026-12-01）
 - 用户提供的测试站 DEBUG 确认真实运行的是 0.1.41。第 4、5 集初始化元数据：`audioSampleEntryType=enca`、`audioScheme=cenc`，最终 EME config 的 `audioProtectionState=protected`。因此 v0.1.41 的清音轨能力过滤没有对这条媒体生效，不能把它算作本轮播放修复。
@@ -15,7 +15,7 @@
 - 把高价值音轨字段移入 metadata DEBUG 的前 32 个字段，避免再次被 `debugWrite` 截断。页面/模块缓存及 Functions 版本统一升级至 0.1.42。
 
 ### CI 与下一步实测
-1. 本次提交会触发 GitHub Actions；需要确认 Windows `npm test`、Linux 静态/SDK 测试、Pages Functions 与 Workers 构建和 runtime smoke 全部成功。
+1. [GitHub Actions Run #46562432923](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46562432923) 已通过：Windows `npm test`、Linux 静态检查/SDK 测试、Pages Functions 与 Workers 构建及 runtime smoke。功能验证全绿不等于真实 Edge 播放成功。
 2. 测试站实际更新至 0.1.42 后，用 Edge 158 播放之前同一集。重点查看：`videoAudioDefaultKidMatch`、`videoEncryptionInfoBoxes`、`audioEncryptionInfoBoxes`、音轨 `audioTencValid/audioDefaultIsProtected/audioDefaultPerSampleIvSize`、`keyids-fallback.kidCount/kidTracks`、`eme-keystatuseschange.keyCount/statusNames`，以及相同音频包解码错误是否消失。
 3. 若音视频 KID 相同但仍失败，就不继续盲改 EME capability；根据逐轨辅助框信息继续判定加密样本表和 AAC packet/decode 路径。若 KID 不同且仍失败，则需要确认上游接口能否提供每个 KID 对应的独立 key。
 4. 不要仅因为 timestamp 为负值就平移时间轴；Firefox 161 仍暂缓，先把 Edge Route A 的这条链路定位清楚。

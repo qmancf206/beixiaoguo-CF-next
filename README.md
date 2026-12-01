@@ -9,7 +9,7 @@
 - 源码复核发现旧 fallback 只从视频 `tenc` 的 default KID 生成 `keyids` init data，没有把音轨的 default KID 纳入请求。v0.1.42 现在分别输出视频/音轨的 CENC 辅助框名称，以及只表示相等与否的 `videoAudioDefaultKidMatch`；原始 KID 和 ClearKey 不写入 DEBUG。
 - 当 PSSH 缺失时，v0.1.42 会收集所有可验证、受保护音轨/视频轨的 distinct default KID，构造一个多 KID `keyids` 请求，并把 `kidCount`、`kidTracks` 和 KID 是否一致写入 DEBUG。当前上游接口只提供一个 ClearKey，因此实现会将这个已知 key 映射到本次请求列出的每个 KID；如果实际不同的 KID 对应不同密钥，仅凭单 key 接口仍无法保证解密成功。这是带边界的验证尝试，不等于确认已修复。
 - 同时修正了 DEBUG 的字段顺序：以前单条事件最多保留前 32 个字段，音轨 TENC / 加密辅助框信息在导出时被截掉；现在把关键字段放在这个上限内。
-- v0.1.42 的回归测试覆盖逐轨 CENC 辅助框、默认 KID 相同/不同、多 KID initData 与 ClearKey response。**自动化 CI 和 Edge 实际播放尚待本版本验证；不能把代码提交或 `usable` 状态等同于播放成功。**
+- v0.1.42 的回归测试覆盖逐轨 CENC 辅助框、默认 KID 相同/不同、多 KID initData 与 ClearKey response。[CI Run #46562432923](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46562432923) 已通过 Windows `npm test` 与 Linux 静态/SDK、Pages Functions/Workers 构建和 runtime smoke。**Edge 实际播放仍待本版本验证；不能把代码提交或 `usable` 状态等同于播放成功。**
 - 生产参考仓库、正式 Pages/DNS/Worker routes 与用户流量保持不变。
 
 ## 当前播放架构
