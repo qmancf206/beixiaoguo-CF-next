@@ -55,6 +55,7 @@ if (cencProbe !== publicCencProbe ||
   throw new Error("Bounded CENC metadata/EME diagnostics must be published identically and expose the expected probes.");
 }
 if (clearKey.includes("video.referrerPolicy") || !clearKey.includes('referrerPolicy:"no-referrer"') || clearKey !== publicClearKey ||
+    !clearKey.includes('from "./cenc-probe.js?v=' + version + '"') ||
     !clearKey.includes("buildClearKeyConfiguration") ||
     !clearKey.includes("summarizeCodecSupport") ||
     !clearKey.includes("codecCapabilityBasis") ||
