@@ -93,8 +93,12 @@ if (!js.includes("function safeDebugDetail") ||
   throw new Error("ClearKey playback must not await play() before returning cleanup; EME state and secret-safe nested DEBUG must remain observable.");
 }
 if (!cencProbe.includes("protectedFlag === 1 && iv === 0") ||
-    !cencProbe.includes('join(".")')) {
-  throw new Error("CENC metadata parsing must enforce the protected constant-IV rule and dot-separated HEVC constraints.");
+     !cencProbe.includes('join(".")') ||
+     !cencProbe.includes("videoDefaultKid") ||
+     !clearKey.includes("buildKeyIdsInitData") ||
+     !clearKey.includes("metadata.hasPssh===false") ||
+     !clearKey.includes('requestLicenseForInitData("keyids"')) {
+  throw new Error("CENC metadata must expose the default KID and synthesize keyids init data when PSSH is absent.");
 }
 if (!worker.includes("normalizePlaybackMediaMode") ||
     !worker.includes("buildEmeDirectPlaybackInfo") ||

@@ -25,6 +25,17 @@ export function buildClearKeyResponse(message, keyHex) {
   return new TextEncoder().encode(JSON.stringify({ keys, type: "temporary" }));
 }
 
+export function buildKeyIdsInitData(kidsHex) {
+  if (!Array.isArray(kidsHex)) throw new TypeError("CENC KIDs must be provided as an array.");
+  const normalized = [...new Set(kidsHex.map((value) => String(value || "").toLowerCase()).filter((value) => /^[0-9a-f]{32}$/.test(value)))];
+  if (!normalized.length) throw new TypeError("A valid 16-byte default KID is required for keyids init data.");
+  const kids = normalized.map((kid) => {
+    const bytes = new Uint8Array(kid.match(/../g).map((part) => parseInt(part, 16)));
+    return bytesToBase64URL(bytes);
+  });
+  return new TextEncoder().encode(JSON.stringify({ kids }));
+}
+
 function readUint32BE(bytes, offset) {
   return (((bytes[offset] << 24) >>> 0) + (bytes[offset + 1] << 16) + (bytes[offset + 2] << 8) + bytes[offset + 3]) >>> 0;
 }
@@ -137,7 +148,7 @@ export function buildClearKeyConfiguration(stream = {}) {
   const uniqueVideo = [...new Set(videoCodecs.length ? videoCodecs : DEFAULT_VIDEO_CODECS)];
   const uniqueAudio = [...new Set(audioCodecs.length ? audioCodecs : DEFAULT_AUDIO_CODECS)];
   return {
-    initDataTypes: ["cenc"],
+    initDataTypes: ["cenc", "keyids"],
     sessionTypes: ["temporary"],
     videoCapabilities: uniqueVideo.map((codec) => ({contentType: 'video/mp4; codecs="' + codec + '"'})),
     audioCapabilities: uniqueAudio.map((codec) => ({contentType: 'audio/mp4; codecs="' + codec + '"'}))
@@ -257,17 +268,15 @@ export async function startClearKeyPlayback(video, options) {
         return Array.isArray(request&&request.kids)?request.kids.length:0;
       }catch{return null;}
     };
-    const encrypted=async(event)=>{
-      if(disposed)return;
-      const initDataType=String(event.initDataType||"");
-      const initData=event.initData?new Uint8Array(event.initData):new Uint8Array(0);
-      const initDataKey=initDataType+":"+bytesToBase64URL(initData);
+    const requestLicenseForInitData=async(initDataType,initData,source)=>{
+      if(disposed)return false;
+      const initDataBytes=new Uint8Array(initData||new ArrayBuffer(0));
+      const initDataKey=String(initDataType||"")+":"+bytesToBase64URL(initDataBytes);
       if(seenInitData.has(initDataKey)){
-        report({type:"encrypted-duplicate",initDataType,initDataBytes:initData.byteLength});
-        return;
+        report({type:"encrypted-duplicate",initDataType,initDataBytes:initDataBytes.byteLength,source});
+        return false;
       }
       seenInitData.add(initDataKey);
-      report({type:"encrypted",initDataType,initDataBytes:initData.byteLength});
       const session=mediaKeys.createSession("temporary");sessions.add(session);
       session.addEventListener("keystatuseschange",()=>{
         if(disposed)return;
@@ -278,17 +287,26 @@ export async function startClearKeyPlayback(video, options) {
       session.addEventListener("message",(messageEvent)=>{
         if(disposed)return;
         const kidCount=kidCountFromMessage(messageEvent.message);
-        report({type:"eme-message",messageType:String(messageEvent.messageType||""),kidCount});
+        report({type:"eme-message",messageType:String(messageEvent.messageType||""),kidCount,source});
         Promise.resolve().then(async()=>{
           const license=buildClearKeyResponse(messageEvent.message,keyHex);
           await session.update(license);
-          report({type:"eme-license-updated",kidCount});
+          report({type:"eme-license-updated",kidCount,source});
         }).catch((error)=>{
-          report({type:"license-error",errorName:String(error&&error.name||"Error")});
+          report({type:"license-error",errorName:String(error&&error.name||"Error"),source});
           video.dispatchEvent(new CustomEvent("bxg-playback-error",{detail:String(error&&error.message?error.message:error)}));
         });
       });
-      await session.generateRequest(event.initDataType,event.initData);
+      await session.generateRequest(initDataType,initData);
+      report({type:"license-session-requested",initDataType,initDataBytes:initDataBytes.byteLength,source});
+      return true;
+    };
+    const encrypted=async(event)=>{
+      if(disposed)return;
+      const initDataType=String(event.initDataType||"");
+      const initData=event.initData?new Uint8Array(event.initData):new Uint8Array(0);
+      report({type:"encrypted",initDataType,initDataBytes:initData.byteLength});
+      await requestLicenseForInitData(initDataType,initData,"encrypted-event");
     };
     onEncrypted=(event)=>{encrypted(event).catch((error)=>{
       report({type:"encrypted-error",errorName:String(error&&error.name||"Error")});
@@ -297,6 +315,17 @@ export async function startClearKeyPlayback(video, options) {
     video.addEventListener("encrypted",onEncrypted);
     onWaitingForKey=()=>{if(!disposed)report({type:"waitingforkey"});};
     video.addEventListener("waitingforkey",onWaitingForKey);
+    if(metadata&&metadata.ok&&metadata.hasPssh===false){
+      const defaultKid=String(metadata.videoDefaultKid||"");
+      if(metadata.defaultIsProtected===1&&/^[0-9a-fA-F]{32}$/.test(defaultKid)){
+        await runStage("synthesize-keyids-init-data",async()=>{
+          await requestLicenseForInitData("keyids",buildKeyIdsInitData([defaultKid]),"tenc-default-kid");
+        });
+        report({type:"keyids-fallback",state:"requested",reason:"missing-pssh",kidCount:1});
+      }else{
+        report({type:"keyids-fallback",state:"skipped",reason:"missing-video-default-kid",kidCount:0});
+      }
+    }
     startMatrixDiagnostic();
     await runStage("assign-media-source",async()=>{video.src=stream.url;video.load();});
     if(options.playOnStart!==false){

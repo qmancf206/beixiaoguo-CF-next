@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildClearKeyConfiguration, summarizeIsoBmff, summarizeCodecSupport, codecCapabilityBasis } from "../assets/clear-key.js";
+import { buildClearKeyConfiguration, buildKeyIdsInitData, buildClearKeyResponse, summarizeIsoBmff, summarizeCodecSupport, codecCapabilityBasis } from "../assets/clear-key.js";
 
 test("ClearKey EME config declares non-empty audio/video MP4 capabilities", () => {
   const config = buildClearKeyConfiguration({codec:"h264"});
-  assert.deepEqual(config.initDataTypes, ["cenc"]);
+  assert.deepEqual(config.initDataTypes, ["cenc", "keyids"]);
   assert.deepEqual(config.sessionTypes, ["temporary"]);
   assert.ok(config.videoCapabilities.some((item) => item.contentType === 'video/mp4; codecs="avc1.42E01E"'));
   assert.ok(config.audioCapabilities.some((item) => item.contentType === 'audio/mp4; codecs="mp4a.40.2"'));
@@ -64,4 +64,25 @@ test("ISO-BMFF sample summary exposes scalar box layout and codec markers", () =
   assert.equal(summary.topLevelBoxes,"ftyp:16,moov:16,mdat:8");
   assert.ok(summary.boxMarkersSeen.includes("moov"));
   assert.equal(summary.codecMarkersSeen,"avc1");
+});
+
+test("PSSH-less CENC fallback creates standard keyids init data and a matching ClearKey response", () => {
+  const kidHex = "ab".repeat(16);
+  const initData = buildKeyIdsInitData([kidHex]);
+  const payload = JSON.parse(new TextDecoder().decode(initData));
+  assert.equal(payload.kids.length, 1);
+  assert.equal(payload.kids[0].length, 22);
+  const response = JSON.parse(new TextDecoder().decode(buildClearKeyResponse(
+    new TextEncoder().encode(JSON.stringify({ kids: payload.kids })),
+    "01".repeat(16)
+  )));
+  assert.equal(response.type, "temporary");
+  assert.equal(response.keys.length, 1);
+  assert.equal(response.keys[0].kid, payload.kids[0]);
+  assert.equal(response.keys[0].k.length, 22);
+});
+
+test("keyids init data refuses to run without a valid 16-byte KID", () => {
+  assert.throws(() => buildKeyIdsInitData([]), /valid 16-byte default KID/);
+  assert.throws(() => buildKeyIdsInitData(["not-a-kid"]), /valid 16-byte default KID/);
 });

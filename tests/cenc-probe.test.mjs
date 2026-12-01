@@ -67,6 +67,7 @@ test("complete moov parser derives HEVC RFC 6381 and CENC metadata without expos
   assert.equal(result.videoBitDepthLuma, 10);
   assert.equal(result.defaultIsProtected, 1);
   assert.equal(result.defaultPerSampleIvSize, 8);
+  assert.equal(result.videoDefaultKid, "ab".repeat(16));
   assert.equal(result.tencValid, true);
   assert.equal(result.hasPssh, true);
   assert.equal(result.psshCount, 1);
