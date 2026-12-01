@@ -21,7 +21,7 @@
   let clearKeyPlaybackDisposer = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.39";
+  const APP_VERSION = "0.1.40";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -2394,7 +2394,7 @@
              audioCanPlayType:directState&&directState.codecSupport?directState.codecSupport.audioCanPlayType:"",
              videoMediaSourceSupport:directState&&directState.codecSupport?directState.codecSupport.videoMediaSourceSupport:"",
              audioMediaSourceSupport:directState&&directState.codecSupport?directState.codecSupport.audioMediaSourceSupport:"",
-            encryptedEventSeen:!!(directState&&directState.encryptedEventSeen),initDataBytes:directState?directState.initDataBytes:0,
+            encryptedEventSeen:!!(directState&&directState.encryptedEventSeen),initDataBytes:directState?directState.initDataBytes:0,keyIdsFallbackState:directState?directState.keyIdsFallbackState:"not-attempted",
             loadedMetadataSeen:!!(directState&&directState.loadedMetadataSeen),...details
           });
           if(code===4&&directState&&!directState.corsProbeStarted){
@@ -2424,7 +2424,7 @@
         video.crossOrigin="anonymous";
         if(mediaURL.protocol!=="https:"||mediaURL.origin===window.location.origin||mediaURL.username||mediaURL.password)
           throw new Error("路线 A 返回的媒体地址不是有效的 HTTPS 上游地址。");
-        emeDirectState={episodeNumber,mediaURL:mediaURL.href,mediaHost:mediaURL.hostname,encryptedEventSeen:false,initDataBytes:0,loadedMetadataSeen:false,corsProbeStarted:false,codecSupport:null};
+        emeDirectState={episodeNumber,mediaURL:mediaURL.href,mediaHost:mediaURL.hostname,encryptedEventSeen:false,initDataBytes:0,loadedMetadataSeen:false,corsProbeStarted:false,codecSupport:null,keyIdsFallbackState:"not-attempted"};
         debugWrite("info","playback.cenc.eme-direct.start",{episodeNumber,mediaHost:mediaURL.hostname,codec:String(info.codec||""),contentKeyPresent:!!clearKeyHex,mediaBodyVia:"browser-to-upstream",cfMediaProxy:false,referrerPolicy:"document-no-referrer"});
         const clearKeyModule=await import("/assets/clear-key.js?v="+APP_VERSION);
         if(requestID!==playback.requestId)return;
@@ -2508,7 +2508,7 @@
               debugWrite("warn","playback.cenc.eme-direct.initial-play-error",{episodeNumber,errorName:event.errorName||"Error"});
             }else if(event.type==="license-error"){
               debugWrite("error","playback.cenc.eme-direct.license-error",{episodeNumber,errorName:event.errorName});
-            }else if(event.type==="init-stage"){
+            }else if(event.type==="keyids-fallback"){if(emeDirectState)emeDirectState.keyIdsFallbackState=event.state||"unknown";debugWrite(event.state==="requested"?"info":event.state==="skipped"?"warn":"error","playback.cenc.eme-direct.keyids-fallback",{episodeNumber,mediaHost:mediaURL.hostname,state:event.state||"unknown",reason:event.reason||"",kidCount:event.kidCount??0});}else if(event.type==="license-session-requested"){debugWrite("info","playback.cenc.eme-direct.license-session-requested",{episodeNumber,mediaHost:mediaURL.hostname,initDataType:event.initDataType||"",initDataBytes:event.initDataBytes??0,source:event.source||""});}}else if(event.type==="init-stage"){
               debugWrite(event.state==="started"?"debug":"info","playback.cenc.eme-direct.init-stage",{episodeNumber,mediaHost:mediaURL.hostname,stage:event.stage,state:event.state});
             }else if(event.type==="init-error"||event.type==="encrypted-error"){
               debugWrite("error","playback.cenc.eme-direct.init-error",{episodeNumber,mediaHost:mediaURL.hostname,stage:event.stage||"encrypted-event",errorName:event.errorName});
