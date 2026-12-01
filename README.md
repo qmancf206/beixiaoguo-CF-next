@@ -2,12 +2,13 @@
 
 贝小果 Next（xiaobei206/beixiaoguo-CF-next）是从既有贝小果 CF 应用中分离出来的匿名浏览器客户端实验线。它保留完整的发现、搜索、短剧详情、分集、收藏/历史、播放设置与 DEBUG，重点比较不同程度的浏览器直连，同时保留现有 CF 兼容播放作为基线。它不是生产仓库，也不是单纯的 CORS 检测页。
 
-## 当前版本与判断（v0.1.39，2026-12-01）
+## 当前版本与判断（v0.1.40，2026-12-01）
 
 - 本轮优先修复 Edge 158 的路线 A 原生媒体请求：Network 已确认上游 Tengine 返回 403 `denied by Referer ACL`，浏览器原生 video 请求携带了测试站 Referer。
 - 同一轮 DEBUG 中的 JavaScript Range 探测使用 Fetch `referrerPolicy: "no-referrer"` 并曾成功得到 206；源码复核发现给 `<video>` 设置 `video.referrerPolicy` 只是无效 expando，并非标准媒体请求策略。
 - v0.1.39 在主页最早期设置文档级 `<meta name="referrer" content="no-referrer">`，并将 `public/_headers` 的全局响应策略从 `strict-origin-when-cross-origin` 改为 `no-referrer`。原策略会把测试站 Origin 作为跨域 Referer 发送，正好对应 Edge 报告中的请求头；现在由 HTTP 响应头作为主策略、meta 作为文档级兜底。没有伪造 Referer、不引入媒体代理、不改变默认兼容模式。仍须在独立测试 Pages 更新后由 Edge 158 实测确认。
-- Edge 的 `org.w3.clearkey` CDM 已附加（`kIsCdmAttached=true`），但此前 403 发生在媒体打开阶段，尚不能证明许可证更新、解密或视频播放成功。Firefox 161 的 EME `NotSupportedError` 暂缓处理，先完成 Edge 验收。
+- Edge 的 `org.w3.clearkey` CDM 已附加（`kIsCdmAttached=true`），但 CDM attached 只说明系统已附加，并不证明许可证更新、解密或视频播放成功。Firefox 161 的 EME `NotSupportedError` 暂缓处理，先完成 Edge 验收。
+- 2026-12-01 新的 Edge DEBUG 已读出时长 160.78 秒、缓冲至约 29.38 秒，随后出现 PIPELINE_ERROR_DECODE；同时 encryptedEventSeen=false、initDataBytes=0，MP4 hasPssh=false。v0.1.40 为这种无 PSSH 的 CENC 流新增 tenc 默认 KID → EME keyids 初始化会话的兜底。CI 与真实 Edge 播放仍待验证。
 - 本轮代码提交 `0cb1f1a41e8a747d82ec8a19595011a043a4edc1` 的 [CI Run #119](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46465440816) 已通过 Windows npm test、Linux 静态检查/SDK smoke、Pages Functions 与 Workers 构建及运行时 smoke；这不等于 Edge 真机播放验收通过。
 - 生产参考仓库、正式 Pages/DNS/Worker routes 与用户流量保持不变。
 ## 当前播放架构

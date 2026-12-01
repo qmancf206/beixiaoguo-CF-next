@@ -1,5 +1,13 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-12-01 — v0.1.40：为无 PSSH 的 CENC 文件补齐 EME keyids 初始化
+
+- Edge 158 的新一轮日志显示媒体时长 160.78 秒，缓冲曾推进到 29.38 秒；最终报 PIPELINE_ERROR_DECODE（音频包解码管线失败），errorCode=3。这不是播放成功，只说明媒体元数据和部分媒体字节已经可读。
+- 元数据探测显示 videoScheme=cenc、defaultIsProtected=1、tencValid=true，但 hasPssh=false；运行时 encryptedEventSeen=false、initDataBytes=0。旧逻辑只在 encrypted 事件后创建 ClearKey 会话，因而对该文件没有启动可观察的许可证请求/密钥更新流程。
+- 新增 tenc 默认 KID 解析；当 PSSH 缺失且视频轨受保护、KID 有效时，主动创建 keyids 初始化数据并走现有 EME ClearKey license-response/session.update 流程。带 PSSH 的文件保持原有事件路径。没有把 KID 或 ClearKey 写入 DEBUG。
+- EME 配置增加 keyids 支持声明；补充测试覆盖默认 KID 解析、keyids initData 编码、ClearKey 响应的 KID 对应关系和非法 KID 拒绝。诊断补充 keyids-fallback 状态、初始化类型与会话请求源。
+- 相关提交：[a8f17af](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/a8f17af7faa6722881349837a20394662c42c947)、[ebcb338](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/ebcb33803edf2f4b1b9bc83e205f55bc70320d22)。本版本 CI 与 Edge 实际播放均尚待结果；不能仅凭代码或 CI 宣称修复成功。
+
 ## 2026-12-01 — v0.1.39：修复 Edge 路线 A 原生媒体 Referer ACL
 
 - 用户提供 Edge 158 Network：原生 `<video>` Range GET 被上游 Tengine 以 HTTP 403 拒绝，正文为 `denied by Referer ACL`；请求实际发送测试站页面 Referer。`media-internals` 显示 ClearKey CDM 已附加，但这不等于媒体已打开或已解密。

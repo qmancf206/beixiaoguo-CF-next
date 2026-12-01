@@ -1,5 +1,26 @@
 # 贝小果 Next 当前交接状态
 
+## 当前阶段：v0.1.40 — Route A 无 PSSH 的 CENC / EME 初始化补全（待 CI 与 Edge 复测）
+
+### 2026-12-01 最新 Edge 证据
+- 当前测试环境为 Edge 158、Route A eme-direct，同一分集 3。媒体元数据已读出，总时长为 160.78 秒（约 2 分 41 秒），bufferedEnd 一度达到 29.38 秒；说明已能读取并解析媒体数据，不再是单纯因为拿不到媒体元数据而失败。
+- 最终错误为 PipelineStatus::PIPELINE_ERROR_DECODE: Failed to send audio packet for decoding: {timestamp=-46440 duration=23220 size=185 is_key_frame=1 encrypted=0}，errorCode=3。这证明播放仍失败，不能把“出现时长”当作播放成功。
+- 同一轮日志明确显示 encryptedEventSeen=false、initDataBytes=0；媒体初始化元数据为 hasPssh=false、videoScheme=cenc、defaultIsProtected=1、tencValid=true。这解释了现有实现的缺口：原先只等待浏览器 encrypted 事件，再用其 initData 建立 ClearKey 会话；这个文件没有 PSSH，运行中没有触发该事件，因此没有生成许可证/更新密钥的证据。
+
+### v0.1.40 已推送的代码修复
+- CENC tenc 解析现在提取默认 KID（内部使用，不写入 DEBUG）。
+- 当媒体 moov 没有 PSSH、视频轨明确受保护且默认 KID 为有效 16 字节时，主动构造标准 keyids initData，并经 MediaKeySession.generateRequest("keyids", ...) 进入既有 ClearKey 响应及 session.update() 路径；正常存在 PSSH 的文件仍走原生 encrypted 事件路径。
+- EME 配置同时声明 cenc 与 keyids 初始化数据类型。新增单元测试覆盖 KID 解析、keyids 数据、ClearKey 响应及缺失 KID 的拒绝路径。
+- 代码提交：[a8f17af](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/a8f17af7faa6722881349837a20394662c42c947)；v0.1.40 版本及诊断提交：[ebcb338](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/ebcb33803edf2f4b1b9bc83e205f55bc70320d22)。这两次提交的 CI 结果尚待核查；本次修复也尚未经过实际浏览器播放验收。
+
+### 下一次 Edge 复测的关键证据
+1. 用测试 Pages 的 v0.1.40 重新加载同一集。
+2. 日志应出现 playback.cenc.eme-direct.keyids-fallback 的 state=requested、license-session-requested 且 initDataType=keyids，随后观察 eme-message、eme-license-updated、eme-keystatuseschange 和 player.media.playing。
+3. 若仍报解码错误，保留新的完整 DEBUG 与 Network 媒体请求/响应状态；按新的错误和 key status 继续定位，不再回到已被本轮日志排除的“完全拿不到媒体元数据”方向。
+4. Firefox 161 暂缓，先以 Edge 完成真实播放验证。
+
+---
+
 ## 当前阶段：v0.1.39 — Route A Edge Referer ACL 修复（待真实复测）
 
 ### 已确认的 Edge 证据
