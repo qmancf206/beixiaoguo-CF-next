@@ -1,4 +1,4 @@
-import { probeDirectMediaMetadata, runClearKeyEmeMatrix } from "./cenc-probe.js?v=0.1.43";
+import { probeDirectMediaMetadata, runClearKeyEmeMatrix } from "./cenc-probe.js?v=0.1.44";
 
 function bytesToBase64URL(bytes) {
   let binary = "";

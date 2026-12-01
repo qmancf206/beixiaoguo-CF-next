@@ -21,7 +21,7 @@
   let clearKeyPlaybackDisposer = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.43";
+  const APP_VERSION = "0.1.44";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -266,7 +266,7 @@
   function debugWrite(level, event, detail) {
     const entry = {time:new Date().toISOString(),level,event};
     if (detail && typeof detail === "object") {
-      Object.entries(detail).slice(0,48).forEach(([key,value]) => {
+      Object.entries(detail).slice(0,64).forEach(([key,value]) => {
         entry[key]=safeDebugDetail(key,value);
       });
     }
@@ -2454,12 +2454,27 @@
                 audioCttsFirstSampleOffset:r.audioCttsFirstSampleOffset??null,
                 audioEditListVersion:r.audioEditListVersion??null,audioEditListEntryCount:r.audioEditListEntryCount??null,
                 audioEditListFirstMediaTime:r.audioEditListFirstMediaTime??null,
+                audioEditListDelayFrames:r.audioEditListDelayFrames??null,audioEditListMediaTimeUs:r.audioEditListMediaTimeUs??null,
                 audioSgpdGroupingTypes:r.audioSgpdGroupingTypes||"",audioSbgpGroupingTypes:r.audioSbgpGroupingTypes||"",
                 audioSeigDescriptionCount:r.audioSeigDescriptionCount??null,audioFirstSampleGroupIndex:r.audioFirstSampleGroupIndex??null,
                 audioFirstSampleProtectionSource:r.audioFirstSampleProtectionSource||"unknown",
                 audioFirstSampleProtectionState:r.audioFirstSampleProtectionState||"unknown",
                 audioFirstSampleIvSize:r.audioFirstSampleIvSize??null,
-                audioFirstSampleKidMatchesDefault:r.audioFirstSampleKidMatchesDefault??null
+                audioFirstSampleKidMatchesDefault:r.audioFirstSampleKidMatchesDefault??null,
+                audioRollDescriptionCount:r.audioRollDescriptionCount??null,audioRollDistance:r.audioRollDistance??null,
+                audioRollSbgpEntryCount:r.audioRollSbgpEntryCount??null,audioRollFirstRunSampleCount:r.audioRollFirstRunSampleCount??null,
+                audioRollFirstGroupIndex:r.audioRollFirstGroupIndex??null,audioRollCoversAllSamples:r.audioRollCoversAllSamples??null,
+                audioSencPresent:r.audioSencPresent??false,audioSencSampleCount:r.audioSencSampleCount??null,
+                audioSencHasSubsampleEncryption:r.audioSencHasSubsampleEncryption??null,
+                audioSencHasOverrideTrackEncryption:r.audioSencHasOverrideTrackEncryption??null,
+                audioFirstSampleIvBytes:r.audioFirstSampleIvBytes??null,
+                audioFirstSampleSubsampleCount:r.audioFirstSampleSubsampleCount??null,
+                audioFirstSampleClearBytes:r.audioFirstSampleClearBytes??null,
+                audioFirstSampleEncryptedBytes:r.audioFirstSampleEncryptedBytes??null,
+                audioFirstSampleAuxRecordBytes:r.audioFirstSampleAuxRecordBytes??null,
+                audioSaizFirstSampleBytes:r.audioSaizFirstSampleBytes??null,
+                audioFirstSampleAuxMatchesSaiz:r.audioFirstSampleAuxMatchesSaiz??null,
+                audioFirstSampleSubsampleRangesFit:r.audioFirstSampleSubsampleRangesFit??null
               });
             }else if(event.type==="codec-source-selected"){
               debugWrite("info","playback.cenc.eme-direct.codec-source-selected",{

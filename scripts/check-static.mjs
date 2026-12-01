@@ -54,7 +54,11 @@ if (cencProbe !== publicCencProbe ||
     !cencProbe.includes("runClearKeyEmeMatrix") ||
     !cencProbe.includes("audioFirstSampleProtectionState") ||
     !cencProbe.includes("audioEditListFirstMediaTime") ||
-    !cencProbe.includes("audioSttsFirstSampleDelta")) {
+    !cencProbe.includes("audioSttsFirstSampleDelta") ||
+    !cencProbe.includes("parseRollGroupSummary") ||
+    !cencProbe.includes("parseFirstSampleAuxSummary") ||
+    !cencProbe.includes("audioRollDistance") ||
+    !cencProbe.includes("audioFirstSampleAuxMatchesSaiz")) {
   throw new Error("Bounded CENC metadata/EME diagnostics must be published identically and expose the expected probes.");
 }
 if (clearKey.includes("video.referrerPolicy") || !clearKey.includes('referrerPolicy:"no-referrer"') || clearKey !== publicClearKey ||
@@ -78,7 +82,7 @@ if (clearKey.includes("video.referrerPolicy") || !clearKey.includes('referrerPol
 if (!js.includes("function safeDebugDetail") ||
     !js.includes("function isSensitiveDebugKey") ||
     !js.includes("Array.isArray(value)") ||
-    !js.includes("Object.entries(detail).slice(0,48)") ||
+    !js.includes("Object.entries(detail).slice(0,64)") ||
     !js.includes('clear[_-]?key') ||
     !js.includes("key[_-]?hex") ||
     !js.includes('event.type==="eme-message"') ||

@@ -230,6 +230,156 @@ function parseSampleGroupSummary(b, stblKids, defaultKid, defaultProtected, defa
     firstSampleKidMatchesDefault: kidMatch
   };
 }
+function parseRollDescriptions(b, sgpd) {
+  if (!sgpd) return null;
+  const p = sgpd.start + sgpd.header;
+  if (p + 12 > sgpd.end || sampleGroupType(b, sgpd) !== "roll") return null;
+  const version = b[p];
+  let cursor = p + 8, defaultLength = null;
+  if (version >= 1) {
+    if (cursor + 4 > sgpd.end) return null;
+    defaultLength = u32(b, cursor);
+    cursor += 4;
+  }
+  if (version >= 2) {
+    if (cursor + 4 > sgpd.end) return null;
+    cursor += 4;
+  }
+  if (cursor + 4 > sgpd.end) return null;
+  const declaredCount = u32(b, cursor);
+  cursor += 4;
+  const entries = [];
+  for (let i = 0; i < Math.min(declaredCount, 512); i++) {
+    let entryLength = version >= 1 ? defaultLength : 2;
+    if (version >= 1 && defaultLength === 0) {
+      if (cursor + 4 > sgpd.end) break;
+      entryLength = u32(b, cursor);
+      cursor += 4;
+    }
+    if (!Number.isInteger(entryLength) || entryLength < 2 || cursor + entryLength > sgpd.end) break;
+    const raw = (b[cursor] << 8) | b[cursor + 1];
+    entries.push(raw & 0x8000 ? raw - 0x10000 : raw);
+    cursor += entryLength;
+  }
+  return { declaredCount, entries };
+}
+function parseSbgpRuns(b, sbgp, groupingType) {
+  if (!sbgp) return null;
+  const p = sbgp.start + sbgp.header;
+  if (p + 12 > sbgp.end || sampleGroupType(b, sbgp) !== groupingType) return null;
+  const version = b[p];
+  let cursor = p + 8;
+  if (version >= 1) cursor += 4;
+  if (cursor + 4 > sbgp.end) return null;
+  const declaredCount = u32(b, cursor);
+  cursor += 4;
+  if (declaredCount > 10000 || cursor + declaredCount * 8 > sbgp.end) return null;
+  const runs = [];
+  for (let i = 0; i < declaredCount; i++) {
+    runs.push({ sampleCount: u32(b, cursor), groupIndex: u32(b, cursor + 4) });
+    cursor += 8;
+  }
+  const first = runs.find((run) => run.sampleCount > 0) || null;
+  return { declaredCount, runs, first };
+}
+function parseRollGroupSummary(b, stblKids, sampleCount) {
+  const sgpd = (stblKids || []).find((x) => x.type === "sgpd" && sampleGroupType(b, x) === "roll") || null;
+  const sbgp = (stblKids || []).find((x) => x.type === "sbgp" && sampleGroupType(b, x) === "roll") || null;
+  const descriptions = parseRollDescriptions(b, sgpd);
+  const mapping = parseSbgpRuns(b, sbgp, "roll");
+  const groupIndex = mapping?.first?.groupIndex ?? null;
+  const selected = groupIndex !== null && groupIndex > 0 && groupIndex < 0x10000
+    ? descriptions?.entries[groupIndex - 1]
+    : null;
+  const coversAll = !!mapping && mapping.runs.length === 1 &&
+    mapping.runs[0].sampleCount === sampleCount && mapping.runs[0].groupIndex > 0;
+  return {
+    rollDescriptionCount: descriptions ? descriptions.declaredCount : null,
+    rollDistance: Number.isInteger(selected) ? selected : null,
+    rollSbgpEntryCount: mapping ? mapping.declaredCount : null,
+    rollFirstRunSampleCount: mapping?.first?.sampleCount ?? null,
+    rollFirstGroupIndex: groupIndex,
+    rollCoversAllSamples: coversAll
+  };
+}
+function readSaizFirstSampleSize(b, saiz) {
+  if (!saiz) return null;
+  const p = saiz.start + saiz.header;
+  if (p + 9 > saiz.end) return null;
+  const flags = u32(b, p) & 0xffffff;
+  let cursor = p + 4;
+  if (flags & 1) cursor += 8;
+  if (cursor + 5 > saiz.end) return null;
+  const defaultSize = b[cursor];
+  const count = u32(b, cursor + 1);
+  if (!count) return null;
+  if (defaultSize) return defaultSize;
+  return cursor + 5 < saiz.end ? b[cursor + 5] : null;
+}
+function parseFirstSampleAuxSummary(b, stblKids, defaultIvSize, constantIvSize, sampleSize) {
+  const senc = pick(stblKids, "senc");
+  const saiz = pick(stblKids, "saiz");
+  const result = {
+    sencPresent: !!senc,
+    sencSampleCount: null,
+    sencHasSubsampleEncryption: null,
+    sencHasOverrideTrackEncryption: null,
+    firstSampleIvBytes: null,
+    firstSampleSubsampleCount: null,
+    firstSampleClearBytes: null,
+    firstSampleEncryptedBytes: null,
+    firstSampleAuxRecordBytes: null,
+    saizFirstSampleBytes: readSaizFirstSampleSize(b, saiz),
+    firstSampleAuxMatchesSaiz: null,
+    firstSampleSubsampleRangesFit: null
+  };
+  if (!senc) return result;
+  const p = senc.start + senc.header;
+  if (p + 8 > senc.end) return result;
+  const flags = u32(b, p) & 0xffffff;
+  result.sencHasSubsampleEncryption = (flags & 2) !== 0;
+  result.sencHasOverrideTrackEncryption = (flags & 1) !== 0;
+  let cursor = p + 4, ivSize = defaultIvSize;
+  if (flags & 1) {
+    if (cursor + 20 > senc.end) return result;
+    ivSize = b[cursor + 3];
+    cursor += 20;
+  }
+  if (cursor + 4 > senc.end) return result;
+  result.sencSampleCount = u32(b, cursor);
+  cursor += 4;
+  if (!result.sencSampleCount) return result;
+  const recordStart = cursor;
+  if (!Number.isInteger(ivSize) || ivSize < 0 || ivSize > 16 || cursor + ivSize > senc.end) return result;
+  result.firstSampleIvBytes = ivSize;
+  cursor += ivSize;
+  if (flags & 2) {
+    if (cursor + 2 > senc.end) return result;
+    const count = (b[cursor] << 8) | b[cursor + 1];
+    cursor += 2;
+    if (count > 10000 || cursor + count * 6 > senc.end) return result;
+    let clearBytes = 0, encryptedBytes = 0;
+    for (let i = 0; i < count; i++) {
+      clearBytes += (b[cursor] << 8) | b[cursor + 1];
+      encryptedBytes += u32(b, cursor + 2);
+      cursor += 6;
+    }
+    result.firstSampleSubsampleCount = count;
+    result.firstSampleClearBytes = clearBytes;
+    result.firstSampleEncryptedBytes = encryptedBytes;
+    result.firstSampleSubsampleRangesFit = Number.isSafeInteger(clearBytes + encryptedBytes) &&
+      (sampleSize === null || sampleSize === undefined || clearBytes + encryptedBytes === sampleSize);
+  } else {
+    result.firstSampleClearBytes = 0;
+    result.firstSampleEncryptedBytes = Number.isFinite(sampleSize) ? sampleSize : null;
+    result.firstSampleSubsampleRangesFit = Number.isFinite(sampleSize) ? true : null;
+  }
+  result.firstSampleAuxRecordBytes = cursor - recordStart;
+  result.firstSampleAuxMatchesSaiz = result.saizFirstSampleBytes === null
+    ? null
+    : result.firstSampleAuxRecordBytes === result.saizFirstSampleBytes;
+  return result;
+}
 function parseTrackTimingSummary(b, trakKids, mdiaKids, stblKids) {
   const mdhd = pick(mdiaKids, "mdhd");
   const mdhdAt = mdhd ? mdhd.start + mdhd.header : -1;
@@ -278,10 +428,18 @@ function parseTrackTimingSummary(b, trakKids, mdiaKids, stblKids) {
       }
     }
   }
+  const editListDelayFrames = Number.isFinite(editListFirstMediaTime) &&
+    Number.isFinite(sttsFirstSampleDelta) && sttsFirstSampleDelta > 0 &&
+    editListFirstMediaTime % sttsFirstSampleDelta === 0
+      ? editListFirstMediaTime / sttsFirstSampleDelta : null;
+  const editListMediaTimeUs = Number.isFinite(editListFirstMediaTime) &&
+    Number.isFinite(mediaTimescale) && mediaTimescale > 0
+      ? Math.round(editListFirstMediaTime * 1_000_000 / mediaTimescale) : null;
   return {
     sampleCount, firstSampleSize, mediaTimescale,
     sttsFirstSampleDelta, cttsFirstSampleOffset,
-    editListVersion, editListEntryCount, editListFirstMediaTime
+    editListVersion, editListEntryCount, editListFirstMediaTime,
+    editListDelayFrames, editListMediaTimeUs
   };
 }
 function parseSampleEntry(b, entry, handler) {
@@ -349,6 +507,8 @@ export function parseIsoBmffInitializationMetadata(input) {
     if (handler === "soun" && !audio) {
       Object.assign(info, parseTrackTimingSummary(b, trakKids, mdiaKids, stblKids));
       Object.assign(info, parseSampleGroupSummary(b, stblKids, info.defaultKid || "", info.defaultIsProtected, info.defaultPerSampleIvSize));
+      Object.assign(info, parseRollGroupSummary(b, stblKids, info.sampleCount));
+      Object.assign(info, parseFirstSampleAuxSummary(b, stblKids, info.defaultPerSampleIvSize, info.constantIvSize, info.firstSampleSize));
       audio = info;
     }
   }
@@ -398,6 +558,8 @@ export function parseIsoBmffInitializationMetadata(input) {
     audioEditListVersion: audio ? audio.editListVersion ?? null : null,
     audioEditListEntryCount: audio ? audio.editListEntryCount ?? null : null,
     audioEditListFirstMediaTime: audio ? audio.editListFirstMediaTime ?? null : null,
+    audioEditListDelayFrames: audio ? audio.editListDelayFrames ?? null : null,
+    audioEditListMediaTimeUs: audio ? audio.editListMediaTimeUs ?? null : null,
     audioSgpdGroupingTypes: audio ? audio.sgpdTypes || "" : "",
     audioSbgpGroupingTypes: audio ? audio.sbgpTypes || "" : "",
     audioSeigDescriptionCount: audio ? audio.seigDescriptionCount ?? null : null,
@@ -406,6 +568,24 @@ export function parseIsoBmffInitializationMetadata(input) {
     audioFirstSampleProtectionState: audio ? audio.firstSampleProtectionState || "unknown" : "unknown",
     audioFirstSampleIvSize: audio ? audio.firstSampleIvSize ?? null : null,
     audioFirstSampleKidMatchesDefault: audio ? audio.firstSampleKidMatchesDefault ?? null : null,
+    audioRollDescriptionCount: audio ? audio.rollDescriptionCount ?? null : null,
+    audioRollDistance: audio ? audio.rollDistance ?? null : null,
+    audioRollSbgpEntryCount: audio ? audio.rollSbgpEntryCount ?? null : null,
+    audioRollFirstRunSampleCount: audio ? audio.rollFirstRunSampleCount ?? null : null,
+    audioRollFirstGroupIndex: audio ? audio.rollFirstGroupIndex ?? null : null,
+    audioRollCoversAllSamples: audio ? audio.rollCoversAllSamples ?? null : null,
+    audioSencPresent: audio ? audio.sencPresent ?? false : false,
+    audioSencSampleCount: audio ? audio.sencSampleCount ?? null : null,
+    audioSencHasSubsampleEncryption: audio ? audio.sencHasSubsampleEncryption ?? null : null,
+    audioSencHasOverrideTrackEncryption: audio ? audio.sencHasOverrideTrackEncryption ?? null : null,
+    audioFirstSampleIvBytes: audio ? audio.firstSampleIvBytes ?? null : null,
+    audioFirstSampleSubsampleCount: audio ? audio.firstSampleSubsampleCount ?? null : null,
+    audioFirstSampleClearBytes: audio ? audio.firstSampleClearBytes ?? null : null,
+    audioFirstSampleEncryptedBytes: audio ? audio.firstSampleEncryptedBytes ?? null : null,
+    audioFirstSampleAuxRecordBytes: audio ? audio.firstSampleAuxRecordBytes ?? null : null,
+    audioSaizFirstSampleBytes: audio ? audio.saizFirstSampleBytes ?? null : null,
+    audioFirstSampleAuxMatchesSaiz: audio ? audio.firstSampleAuxMatchesSaiz ?? null : null,
+    audioFirstSampleSubsampleRangesFit: audio ? audio.firstSampleSubsampleRangesFit ?? null : null,
     encryptedSampleInfoPresent
   };
 }

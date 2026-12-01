@@ -1,30 +1,33 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.43 — 针对 AAC 首包失败增加样本组与时间线诊断（CI 待验证，Edge 真实播放仍未解决）
+## 当前阶段：v0.1.44 — AAC roll / 首样本 CENC 辅助信息诊断（CI 待验证，Edge 实播仍未解决）
 
-### v0.1.42 Edge 真实证据（2026-12-01）
-- 用户在 Edge 158 的测试站确认正在运行 v0.1.42。第 5、6、7 集的 `videoAudioDefaultKidMatch=true`、`kidCount=1`、`kidTracks=video,audio`；三个样本都完成了 `eme-license-updated`，而 `eme-keystatuseschange.statusNames=["usable"]`。这排除了“音视频 default KID 不一致”以及“ClearKey session 完全没有可用 key”作为当前首要解释。
-- 浏览器读取到了完整时长和 metadata，但在 currentTime=0 附近反复报 `PIPELINE_ERROR_DECODE: Failed to send audio packet for decoding: {timestamp=-46440 duration=23220 size=185 ...}`。报错聚焦 AAC 音频包解码；`encrypted=0` 只描述送入解码器时的 packet 标记，不能单凭该值断定源样本是明文。三集均重复同一时间戳与包长，需核对每条音轨的时间表、编辑列表、样本组及 AAC 首样本，而不是再反复改 EME capability。
-- `audioEncryptionInfoBoxes=senc,saiz,saio,sgpd,sbgp` 说明音轨有 sample-group 元数据，但 v0.1.42 仅记录了框名，未解析 `seig` 映射及首个 sample 的保护覆盖。因此暂时不能确认首样本采用 TENC 默认值，还是被 `sgpd/sbgp` 覆盖。
-- 外部公开案例中同样的 Chromium 报错可由 AAC packet/MP4 音轨内容或时间封装问题触发；这属于旁证，不能据此直接判定片源已损坏。当前未拿到媒体正文，也未完成原始 AAC 解码验证。
+### v0.1.43 Edge 实测结论（2026-12-01）
+- 第 5 集：`audioSampleCount=5982`、`audioFirstSampleSize=185`、`audioMediaTimescale=44100`、`audioSttsFirstSampleDelta=1024`、`audioEditListFirstMediaTime=2048`。第 6 集同样是 185 字节首样本、44100 timescale、1024 delta、2048 edit media_time；错误包同样为 size 185、duration 23220 μs、timestamp -46440 μs。
+- 2048/44100 秒 = 46.4399 ms；1024/44100 秒 = 23.21995 ms；因此 edit media_time 对应两个 AAC sample duration，报错 timestamp 正好是其负值，packet duration 也正好等于单个 AAC sample duration。该相关性很强，说明 Chromium 首先失败的正是编辑列表起点前的 AAC priming/preroll 区域；它并不单独证明负 timestamp 非法或就是根因。
+- 音轨 `sgpd/sbgp` grouping type 是 `roll`，不是 `seig`。该 group 是 AAC decoder preroll/recovery 描述，不是 CENC KID override。v0.1.43 未解析 roll_distance 和 sample-to-group 映射，所以还不知道此 track 声明了多少 preroll。
+- EME 仍是 license updated + key status usable，音视频 default KID match；当前不能把故障归因于“没拿到 key”。但 `usable` 不验证每一个样本的 IV / subsample map 与密文正确性。
 
-### v0.1.43 诊断改动
-- 新增 audio sample table 摘要：首样本大小、样本数、`mdhd` timescale、`stts` 首个 delta、`ctts` 首个 composition offset，以及 `elst` 首项 media_time/版本/条数。
-- 新增 CENC sample-group 摘要：`sgpd/sbgp` grouping type、`seig` 描述数量、首样本 group index、首样本可判定的保护状态/IV 长度、其 KID 是否匹配 TENC 默认 KID。仅导出布尔值与标量，不导出原始 KID、密钥或媒体字节。
-- 增加单元测试覆盖 clear/protected 的首样本 `seig` 覆盖、KID 匹配与不匹配、AAC 采样时间表及有符号编辑时间解析。DEBUG 单条事件字段上限由 32 调整至 48，确保这些小型标量可以一起导出。
-- 版本与静态缓存查询统一升至 0.1.43。上述更改是下一步定位工具，不应描述为已经修复播放。
+### v0.1.44 改动
+- 解析 `sgpd('roll')` 的 signed 16-bit roll_distance、`sbgp('roll')` 首个 run、分组覆盖样本数及是否覆盖整条 AAC track。
+- 将 edit-list `media_time` 换算成微秒和 AAC sample duration 个数，便于直接与 Chrome 的负时间戳/包 duration 对照。
+- 从音轨 `senc` 只读首个样本的 IV 长度、subsample 条目数、clear/encrypted byte 总量；与 `saiz` 首项长度交叉校验，并检查 sub-sample byte 总和是否吻合 `stsz` sample size。不会记录/输出 IV、KID、ClearKey 或媒体正文。
+- 新增 roll group 及 senc/saiz 首样本摘要测试，DEBUG 字段上限同步提升到 64，静态门禁检查新诊断能力。诊断扩展不是播放修复。
 
-### v0.1.43 验收 / 下一步
-1. 先核对 v0.1.43 对应 GitHub Actions 的 Windows `npm test`、Linux 静态/SDK 测试、Pages Functions / Workers build + smoke。CI 完成前不要标成通过。
-2. 测试站实际更新至 v0.1.43 后，在 Edge 158 播放第 5 集一次即可；查看新字段 `audioFirstSampleSize`、`audioMediaTimescale`、`audioSttsFirstSampleDelta`、`audioCttsFirstSampleOffset`、`audioEditListFirstMediaTime`、`audioFirstSampleGroupIndex`、`audioFirstSampleProtectionSource/State`、`audioFirstSampleKidMatchesDefault`，并确认失败仍发生在同一 AAC packet。
-3. 若首样本 `seig` 显示 clear/protected 覆盖，结合 edit list、AAC sample size 与时间戳判断接下来是 sample encryption metadata 还是 AAC sample/timing 路径；如果字段合法而 Chrome 仍拒绝该包，需要进一步取得不含密钥的本地受控播放/解码验证，不能再盲改 keyids。
-4. Route A 仍保持明确的实验模式；不悄悄切走用户指定的原生直连路径。未得到成功播放实测前，不得将 Route A 标为可用。
+### v0.1.44 验收 / 下一步
+1. 确认 GitHub Actions 全部成功后，测试 Pages 实际显示 0.1.44 再测。
+2. Edge 158 播放第 5 集一次，关注 `audioRollDistance`、`audioRollFirstGroupIndex`、`audioRollFirstRunSampleCount`、`audioRollCoversAllSamples`、`audioEditListDelayFrames`、`audioFirstSampleSubsampleCount`、`audioFirstSampleClearBytes`、`audioFirstSampleEncryptedBytes`、`audioFirstSampleAuxMatchesSaiz`、`audioFirstSampleSubsampleRangesFit`。
+3. 若 roll distance 与 AAC priming 延迟相符且首样本 CENC auxiliary 结构长度/范围正确，下一步要把未泄露密钥的首个 AAC 样本实际解密结果拿到受控的本地 AAC 解码器验证；不能再只调 EME capabilities。
+4. 若 senc/saiz 长度或 subsample 总字节数不吻合，才进一步定位 CENC sample auxiliary data / 上游媒体打包。
+5. 未经 Edge 实际播放成功，不把 Route A 标为可用或自动回退。
+
+### 参考语义
+- Apple QuickTime 文档：AAC encoder delay 由 edit list 与 `roll` sample group 一起表达；典型 AAC `roll_distance=-1`，实际值可依编码器而异。参考 `https://developer.apple.com/documentation/quicktime-file-format/using_track_structures_to_represent_encode_delay_explictly` 与 `https://developer.apple.com/documentation/quicktime-file-format/example_representing_encoder_delay_explicitly`。
 
 ### 安全边界
-- 只提交至 `xiaobei206/beixiaoguo-CF-next` 开发仓库 main；本次通过 GitHub 提交代码不代表已手动部署测试 Pages。
-- 不修改生产仓库 `xiaobei206/beixiaoguo-CF`、正式域名、DNS、生产 Pages/Worker routes、Secrets 或用户流量。
+- 只提交至 `xiaobei206/beixiaoguo-CF-next` 开发仓库 main；代码提交不代表 Pages 已部署。
+- 不修改生产仓库 `xiaobei206/beixiaoguo-CF`、正式域名、DNS、生产 Pages/Worker routes、Secrets 或生产流量。
 
----
 ---
 
 ## v0.1.41 历史记录 — 清音轨 EME 能力声明

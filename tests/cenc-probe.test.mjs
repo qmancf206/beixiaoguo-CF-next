@@ -16,6 +16,7 @@ function join(...chunks) {
   return out;
 }
 function u32(value) { return new Uint8Array([value >>> 24, value >>> 16, value >>> 8, value]); }
+function u16(value) { return new Uint8Array([value >>> 8, value]); }
 function ascii(value) { return new TextEncoder().encode(value); }
 function fullBox(type, body) { return box(type, join(new Uint8Array([0, 0, 0, 0]), body)); }
 function fullBoxVersion(type, version, body) { return box(type, join(new Uint8Array([version, 0, 0, 0]), body)); }
@@ -41,6 +42,17 @@ function fixtureAudioTrack(protection = "clear", kidByte = 0xcd, encryptionBoxTy
     fullBoxVersion("ctts", 1, join(u32(1), u32(3), u32(0xfffff800)))
   ] : [];
   const sampleEncryptionBoxes = encryptionBoxTypes.map((type) => box(type, new Uint8Array(4)));
+  if (diagnostics.includeCencAux) {
+    const firstSampleIv = new Uint8Array(8).fill(0x5a);
+    const firstSamplePairs = join(u16(2), u16(3), u32(90), u16(4), u32(88));
+    sampleEncryptionBoxes.push(fullBox("senc", join(u32(2), u32(3), firstSampleIv, firstSamplePairs)));
+    sampleEncryptionBoxes.push(fullBox("saiz", join(new Uint8Array([22]), u32(3))));
+  }
+  if (diagnostics.includeRoll) {
+    const rollDistance = diagnostics.rollDistance ?? -1;
+    sampleEncryptionBoxes.push(fullBoxVersion("sgpd", 1, join(ascii("roll"), u32(2), u32(1), u16(rollDistance))));
+    sampleEncryptionBoxes.push(fullBox("sbgp", join(ascii("roll"), u32(1), u32(3), u32(1))));
+  }
   if (diagnostics.includeSeig) {
     const groupProtected = diagnostics.groupProtected ?? 0;
     const groupIvSize = diagnostics.groupIvSize ?? (groupProtected ? 8 : 0);
@@ -168,6 +180,42 @@ test("audio diagnostics resolve first-sample seig overrides and AAC edit/timing 
   assert.equal(result.audioFirstSampleProtectionState, "clear");
   assert.equal(result.audioFirstSampleIvSize, 0);
   assert.equal(result.audioFirstSampleKidMatchesDefault, false);
+});
+
+test("AAC roll group diagnostics expose decoder preroll distance and sample coverage", () => {
+  const result = parseIsoBmffInitializationMetadata(fixtureMoov(
+    true, undefined, undefined, [], "protected", 0xab, ["senc", "saiz"], [],
+    { includeRoll: true, rollDistance: -1, includeTiming: true, editListFirstMediaTime: 2048 }
+  ));
+  assert.equal(result.audioSgpdGroupingTypes, "roll");
+  assert.equal(result.audioSbgpGroupingTypes, "roll");
+  assert.equal(result.audioRollDescriptionCount, 1);
+  assert.equal(result.audioRollDistance, -1);
+  assert.equal(result.audioRollSbgpEntryCount, 1);
+  assert.equal(result.audioRollFirstRunSampleCount, 3);
+  assert.equal(result.audioRollFirstGroupIndex, 1);
+  assert.equal(result.audioRollCoversAllSamples, true);
+  assert.equal(result.audioEditListDelayFrames, 2);
+  assert.equal(result.audioEditListMediaTimeUs, 46440);
+});
+
+test("AAC first-sample CENC auxiliary diagnostics validate IV, subsample ranges and saiz length", () => {
+  const result = parseIsoBmffInitializationMetadata(fixtureMoov(
+    true, undefined, undefined, [], "protected", 0xab, ["senc", "saiz"], [],
+    { includeCencAux: true, includeTiming: true }
+  ));
+  assert.equal(result.audioSencPresent, true);
+  assert.equal(result.audioSencSampleCount, 3);
+  assert.equal(result.audioSencHasSubsampleEncryption, true);
+  assert.equal(result.audioSencHasOverrideTrackEncryption, false);
+  assert.equal(result.audioFirstSampleIvBytes, 8);
+  assert.equal(result.audioFirstSampleSubsampleCount, 2);
+  assert.equal(result.audioFirstSampleClearBytes, 7);
+  assert.equal(result.audioFirstSampleEncryptedBytes, 178);
+  assert.equal(result.audioFirstSampleAuxRecordBytes, 22);
+  assert.equal(result.audioSaizFirstSampleBytes, 22);
+  assert.equal(result.audioFirstSampleAuxMatchesSaiz, true);
+  assert.equal(result.audioFirstSampleSubsampleRangesFit, true);
 });
 
 test("audio sample-group diagnostics distinguish inherited TENC defaults from group overrides", () => {
