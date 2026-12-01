@@ -7,6 +7,7 @@ xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端实验线，保留完�
 ## v0.1.45：路线 B 的有界 Range/WASM 可行性预检
 
 - 主站 DEBUG 的 Route B 预检仅由用户手动触发；它复用本次 Route A 会话内存中的上游媒体地址与 ClearKey，不把二者写入 DEBUG/localStorage。
+- openhongguo 正式 `v1.0.0` Release/tag 已核实存在，tag 指向 `3d2131120b310b66805ff0d7b19a9b922b3ca5c7`。构建默认固定到 `v1.0.0`；必要时仍可显式设置 `BXG_OPENHONGGUO_REF`。
 - 首次探测要求直连请求返回 206 Partial Content，并要求 Content-Range 对请求区间及总长度可读、有效且一致。Range Fetch 不可读时只记录可观察到的网络/CORS/HTTP 类别，不凭单条 TypeError 断定一定是 CORS。
 - CENC layout fetch 限制为最多 32 个请求、累计 Range 正文不超过 4 MiB、单个响应不超过 2 MiB；metadata probe 另有 2 MiB moov 上限。只检查最多 4 个 64 KiB mdat 窗口。
 - 使用现有 edge-cenc/cenc Go/WASM progressive MP4 CENC 解析器；报告 protected layout 是否打开、有限 mdat 窗口内是否出现字节变化。字节变化不等于逐字节明文正确。

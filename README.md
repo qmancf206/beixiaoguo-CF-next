@@ -6,6 +6,7 @@
 
 - Edge 158 的 v0.1.44 media-internals 显示音视频轨均为 Unencrypted，audio/video decrypting demuxer stream 均为 false，音频解码器为 FFmpegAudioDecoder；当前普通 progressive MP4 的 Route A 没有进入我们需要的 CENC 解密链路。
 - v0.1.45 在主站 DEBUG 增加用户手动触发的路线 B Range/WASM 预检：验证跨域 Range/Content-Range、使用现有 Go/WASM 打开 CENC layout、检查有限 mdat 窗口和实际 codec 的 MSE 类型能力。
+- openhongguo 已正式发布并存在可解析的 `v1.0.0` tag；它指向 commit `3d2131120b310b66805ff0d7b19a9b922b3ca5c7`。Next 构建现在默认固定该 tag；仍可通过 `BXG_OPENHONGGUO_REF` 显式覆盖。固定版本与本次通过 CI 的 SDK main 内容一致，避免后续 main 移动导致构建不可复现。
 - 预检不是播放器。明文正确性、fMP4 重封装、SourceBuffer append、真实音视频播放、seek 和连续播放仍待实现与验收。
 - 默认 CF 兼容模式不变，不自动回退，不下载整集。预检读取限额为单次 Range ≤2 MiB、最多 32 次、CENC 累计响应正文 ≤4 MiB；moov 上限 2 MiB，最多检查 4 个 64 KiB 窗口。
 - 生产参考仓库 xiaobei206/beixiaoguo-CF 只读；本轮不进行 Pages 手工部署或生产部署。

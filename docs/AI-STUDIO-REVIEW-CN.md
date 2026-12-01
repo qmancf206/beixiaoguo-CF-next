@@ -9,6 +9,7 @@
 - 研发优先级改为先验证路线 B：浏览器直连 Range → 现有 Go/WASM CENC → 有界 mdat 窗口 → MSE codec capability。v0.1.45 的范围是预检，不包含 fMP4 重封装或真实 MSE 播放。
 - 不把 encrypted=0 当作解密成功证据；它表示到达当前解码器的 buffer 没有 DecryptConfig。ClearKey 状态 usable 也不证明媒体样本已经实际解密。
 - 项目仍未完成逐样本明文正确性或 MSE 播放验收。生产参考仓库只读，默认兼容模式不变。
+- openhongguo 正式 `v1.0.0` Release/tag 已核实存在，tag 指向 `3d2131120b310b66805ff0d7b19a9b922b3ca5c7`。构建默认固定到 `v1.0.0`；必要时仍可显式设置 `BXG_OPENHONGGUO_REF`。
 
 下文第 1 节中的 v0.1.36 版本/提交和浏览器结果是历史评审基线，不代表当前 main。
 ## 1. 项目简介与目标

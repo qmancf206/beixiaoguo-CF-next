@@ -9,6 +9,7 @@ xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端直连分级实验线�
 - Edge 158 的 v0.1.44 实测已记录：音视频轨 encryption scheme=Unencrypted，audio/video decrypting demuxer stream 均为 false，音频解码器为 FFmpegAudioDecoder。这支持普通 <video src> progressive MP4 播放路径没有建立 CENC 解密配置的判断。
 - v0.1.45 增加主站 DEBUG 的手动路线 B 预检：直接 Range/CORS、实际 MP4 metadata/codec、现有 Go/WASM CENC layout 与有限 mdat 窗口、MSE 编码能力。该操作不是播放，不改变默认兼容模式。
 - 媒体 Range 设硬上限：每次 ≤ 2 MiB、累计 ≤ 4 MiB、最多 32 请求；独立 metadata probe 的 moov 上限 2 MiB；最多检查 4 个 64 KiB mdat 窗口。不将签名 URL、密钥、KID、媒体字节写入 DEBUG。
+- openhongguo 正式 `v1.0.0` Release/tag 已核实存在，tag 指向 `3d2131120b310b66805ff0d7b19a9b922b3ca5c7`。构建默认固定到 `v1.0.0`；必要时仍可显式设置 `BXG_OPENHONGGUO_REF`。
 - 即使有限窗口有字节变化，也只说明 WASM 解密路径作用于媒体样本字节，不能声称明文正确或真实 MSE 播放成功。fMP4 重封装、SourceBuffer append、音视频连续播放仍为后续工作。
 - 开发/实验仓库为 xiaobei206/beixiaoguo-CF-next；生产参考仓库 xiaobei206/beixiaoguo-CF 只读。本轮不手工部署测试站或生产环境。
 

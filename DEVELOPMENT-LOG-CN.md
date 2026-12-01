@@ -1,3 +1,9 @@
+## 2026-12-01 — 固定 openhongguo SDK 到正式 tag v1.0.0
+
+- 核验 GitHub Release `v1.0.0` 已发布，tag 能正常解析，最终指向 `3d2131120b310b66805ff0d7b19a9b922b3ca5c7`（commit message：`release: v1.0.0`）。
+- Next 构建默认 SDK ref 从移动的 `main` 改为固定 `v1.0.0`；`BXG_OPENHONGGUO_REF` 仍可显式覆盖。构建链改成 `git init` → fetch 指定 ref → detached checkout，不再先检出移动中的 main。
+- 该 tag 目标与当前 openhongguo main 相同；本次固定 ref 是为后续构建可复现，不更改 SDK 行为策略。CI #139 的预检代码使用的是同一目标 commit；本次依赖固定还需要由新的 CI 完整重跑验证。
+
 ## 2026-12-01 — v0.1.45：路线 B 直连 Range / CENC WASM 可行性预检
 
 - 新的 Edge 158 media-internals 记录显示：音视频轨 encryption scheme 都是 Unencrypted，kIsAudioDecryptingDemuxerStream=false、kIsVideoDecryptingDemuxerStream=false，实际音频解码器为 FFmpegAudioDecoder。该证据支持当前普通 <video src> progressive MP4 路径未进入 CENC 解密管线；不外推为所有浏览器的统一结论。

@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 const SDK_REPOSITORY = "xiaobei206/openhongguo";
 const SDK_GIT_URL = "https://github.com/xiaobei206/openhongguo.git";
-const SDK_REF = process.env.BXG_OPENHONGGUO_REF?.trim() || "main";
+const SDK_REF = process.env.BXG_OPENHONGGUO_REF?.trim() || "v1.0.0";
 const GO_VERSION = "1.27.4";
 const GO_SHA256 = {
   x64: "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840",
@@ -96,12 +96,11 @@ try {
   };
   const sdkDir = join(workDir, "openhongguo");
 
-  console.log("[openhongguo] 克隆自有仓库：" + SDK_GIT_URL + "（" + SDK_REF + "）");
-  run("git", ["clone", "--depth", "1", "--branch", "main", "--single-branch", SDK_GIT_URL, sdkDir]);
-  if (SDK_REF !== "main") {
-    run("git", ["fetch", "--depth", "1", "origin", SDK_REF], { cwd: sdkDir });
-    run("git", ["checkout", "--detach", "FETCH_HEAD"], { cwd: sdkDir });
-  }
+  console.log("[openhongguo] 从自有仓库获取固定源码：" + SDK_GIT_URL + "（" + SDK_REF + "）");
+  run("git", ["init", "--quiet", sdkDir]);
+  run("git", ["remote", "add", "origin", SDK_GIT_URL], { cwd: sdkDir });
+  run("git", ["fetch", "--depth", "1", "origin", SDK_REF], { cwd: sdkDir });
+  run("git", ["checkout", "--detach", "FETCH_HEAD"], { cwd: sdkDir });
   const commit = capture("git", ["rev-parse", "HEAD"], { cwd: sdkDir });
   const remote = capture("git", ["remote", "get-url", "origin"], { cwd: sdkDir });
   if (!remote.includes("github.com/xiaobei206/openhongguo")) {

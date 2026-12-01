@@ -9,6 +9,7 @@
 - Range 限额：单次不超过 2 MiB，CENC 预检累计响应正文不超过 4 MiB、最多 32 次请求；metadata probe 另有 2 MiB moov 上限；最多试验 4 个 64 KiB mdat 窗口。遇到 CORS/网络不可读只输出可区分到的错误类别，不武断归因。
 - 真实 fMP4 初始化段/媒体段构造、逐样本音视频明文验证、SourceBuffer append、实际出画/声音、seek 与连续播放均未完成。默认兼容模式保持不变，Route B 不自动接管播放。
 - 当前代码提交、CI、测试站是否部署分别记录；本提交不触发手工 Pages 部署，生产仓库保持只读。
+- openhongguo 已正式发布并存在可解析的 `v1.0.0` tag；它指向 commit `3d2131120b310b66805ff0d7b19a9b922b3ca5c7`。Next 构建现在默认固定该 tag；仍可通过 `BXG_OPENHONGGUO_REF` 显式覆盖。固定版本与本次通过 CI 的 SDK main 内容一致，避免后续 main 移动导致构建不可复现。
 
 ### v0.1.43 Edge 实测结论（2026-12-01）
 - 第 5 集：`audioSampleCount=5982`、`audioFirstSampleSize=185`、`audioMediaTimescale=44100`、`audioSttsFirstSampleDelta=1024`、`audioEditListFirstMediaTime=2048`。第 6 集同样是 185 字节首样本、44100 timescale、1024 delta、2048 edit media_time；错误包同样为 size 185、duration 23220 μs、timestamp -46440 μs。
