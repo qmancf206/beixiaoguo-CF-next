@@ -306,7 +306,7 @@ if (worker.includes("stale-while-revalidate=86400")) throw new Error("Cache API 
 if (!js.includes("image.heic.client-convert.failed") || !js.includes("image.heic.client-convert.display-failed")) throw new Error("Client HEIC decode and display failures must be recorded with diagnostics.");
 if (!js.includes('proxy.searchParams.set("url", parsed.href)') || !js.includes('captureEdgeTrace(response)')) throw new Error("Frontend must proxy FQ Novel posters and collect per-request edge traces");
 if (!worker.includes('url.searchParams.get("sdk") === "probe" && context.env?.BXG_SMOKE_TEST === "1"')) throw new Error("The network-free WASM probe must remain gated to local smoke tests");
-if (!patcher.includes("__BXG_OPENHONGGUO_GO") || !patcher.includes("Go runtime recovery") || !patcher.includes("Go runtime exit monitor")) throw new Error("Go/WASM runtime recovery and exit monitoring patch is missing");
+if (!patcher.includes("__BXG_OPENHONGGUO_GO") || !patcher.includes("Go runtime recovery") || !patcher.includes("Go runtime exit monitor") || !patcher.includes("instanceHasExports") || !patcher.includes("runStatus: \"initialization-failed\"") || !worker.includes("isGoRuntimeFailureMessage") || !worker.includes("wasm-instance-unavailable")) throw new Error("Go/WASM runtime validation, failure recovery and exit monitoring patch is missing");
 if (!worker.includes("sdkBuildDiagnostics()") || !workerRuntime.includes("bxg-build-info.js")) throw new Error("Cloudflare health diagnostics must identify the self-built SDK revision.");
 if (cencBuildWasm.byteLength < 100000 || !cencRuntime.includes("cenc.wasm") || !cencRuntime.includes("ensureCencRuntime")) throw new Error("CENC Go/WASM helper is missing or too small.");
 if (!cencRuntime.includes("__BXG_CENC_READY_CALLBACK") || !cencWasmEntry.includes("__BXG_CENC_READY_CALLBACK")) throw new Error("CENC runtime must wait for the Go/WASM API registration callback.");
@@ -321,7 +321,7 @@ if (!worker.includes("cencFetchContexts.acquire") || !worker.includes("cencFetch
 if (!cencSource.includes("func Open(") || !cencSource.includes("func (l *Layout) Decrypt(") || !sdkBuildScript.includes('["test", "./cenc"]')) throw new Error("CENC layout tests/build checks are missing.");
 if (!worker.includes('parts[0] === "media" && parts[1]') || !worker.includes("proxyProtectedMedia") || !worker.includes("sealMediaSession")) throw new Error("Protected playback must route through the edge Range proxy.");
 if (!mediaSession.includes("AES-GCM") || !mediaSession.includes("safeMediaSource") || !mediaSessionTests.includes("sealMediaSession")) throw new Error("Encrypted media token/security tests are missing.");
-if (!sdkSmoke.includes("client.discover") || !sdkSmoke.includes("twice") || !workerSmoke.includes("sdk=probe") || !workerSmoke.includes("goCallbacks")) throw new Error("CI must exercise repeated Go-to-JavaScript calls, not only SDK initialization");
+if (!sdkSmoke.includes("client.discover") || !sdkSmoke.includes("length: 4") || !workerSmoke.includes("sdk=probe") || !workerSmoke.includes("sdk=recovery-probe") || !workerSmoke.includes("goCallbacks")) throw new Error("CI must exercise concurrent Go-to-JavaScript calls and recovery after a Go runtime exit, not only SDK initialization");
 if (!html.includes("贝小果 <b>" + version + "</b>")) throw new Error("HTML footer version does not match VERSION");
 if (!manifest.name.includes("贝小果")) throw new Error("PWA manifest has an unexpected name");
 if (!js.includes("X-BXG-Session")) throw new Error("API calls must include anonymous session ID");

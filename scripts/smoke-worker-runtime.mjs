@@ -107,13 +107,24 @@ try {
   assert.ok(probeBody.transportCalls >= 2, "Worker did not invoke the mock transport twice on one Go runtime");
   assert.equal(probeBody.wasm.exited, false, "Worker Go/WASM runtime exited during the probe");
 
+  const recoveryResponse = await fetchResponse(
+    "/api/v1/health?sdk=recovery-probe",
+    10000,
+    "Worker Go/WASM recovery probe timed out.\\n" + output.slice(-12000)
+  );
+  const recoveryBody = await recoveryResponse.json();
+  assert.equal(recoveryResponse.status, 200, "Worker Go/WASM recovery failed: " + JSON.stringify(recoveryBody));
+  assert.equal(recoveryBody.recovery, "passed", "Worker did not recreate an exited Go/WASM runtime");
+  assert.ok(recoveryBody.generationAfter > recoveryBody.generationBefore, "Worker runtime generation did not increase after recovery");
+  assert.equal(recoveryBody.wasm.exited, false, "Recovered Worker Go/WASM runtime is still marked exited");
+
   const cencResponse = await fetchResponse("/api/v1/health?sdk=cenc-probe", 10000, "Worker CENC WASM initialization timed out.\\n" + output.slice(-12000));
   const cencBody = await cencResponse.json();
   assert.equal(cencResponse.status, 200, "CENC WASM did not initialize: " + JSON.stringify(cencBody));
   assert.equal(cencBody.cencWasm, "ready", "CENC WASM API did not respond");
 
   console.log("Cloudflare Workers runtime smoke test passed.");
-  console.log("Static assets, WASM initialization, and repeated Go-to-JavaScript callbacks passed.");
+  console.log("Static assets, WASM initialization, concurrent Go-to-JavaScript callbacks, and runtime recovery passed.");
 } finally {
   const killProcessGroup = signal => {
     try {

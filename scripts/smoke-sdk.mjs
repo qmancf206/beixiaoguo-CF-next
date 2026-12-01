@@ -10,33 +10,36 @@ assert.equal(openhongguoBuild.deviceHeartbeat, true);
 assert.equal(openhongguoBuild.serverIssuedEGDI, true);
 
 let transportCalls = 0;
-const transport = async () => {
-  transportCalls++;
-  throw new Error("BXG_NODE_WASM_PROBE");
-};
-const client = await createClient({
+const makeClient = () => createClient({
   profile: memoryProfileStore(),
-  transport,
+  transport: async () => {
+    transportCalls++;
+    throw new Error("BXG_NODE_WASM_PROBE");
+  },
   retryAttempts: 1,
   deviceResets: 0
 });
-assert.equal(typeof client.discover, "function");
-assert.equal(typeof client.search, "function");
-assert.equal(typeof client.resolvePlayback, "function");
+const clients = await Promise.all(Array.from({ length: 4 }, makeClient));
+for (const client of clients) {
+  assert.equal(typeof client.discover, "function");
+  assert.equal(typeof client.search, "function");
+  assert.equal(typeof client.resolvePlayback, "function");
+}
 
-// Exercise Go -> JavaScript Promise callbacks twice on the same Go runtime.
-// The SDK wraps transport errors, so assert callback count and the absence
-// of the Go-exited error rather than expecting the original JS message.
-for (let i = 0; i < 2; i++) {
+// Exercise separate clients concurrently on one Go/WASM runtime. The SDK
+// wraps transport errors; assert every JS callback is reached and that no
+// client reports an exited Go program.
+const outcomes = await Promise.all(clients.map(async (client) => {
   await assert.rejects(
     client.discover({ channel: "推荐" }),
     (error) => {
-      assert.doesNotMatch(String(error?.message || error), /Go program has already exited/i);
+      assert.doesNotMatch(String(error?.message || error), /Go program has already exited|reading ['"]exports['"]/i);
       return true;
     }
   );
-  assert.ok(transportCalls >= i + 1, "SDK did not invoke the mock JavaScript transport on call " + (i + 1));
-}
-assert.ok(transportCalls >= 2, "SDK did not invoke the mock JavaScript transport twice");
+  return true;
+}));
+assert.equal(outcomes.length, 4);
+assert.ok(transportCalls >= 4, "SDK did not invoke all concurrent mock JavaScript transport callbacks");
 console.log("openhongguo 自有源码构建通过：" + openhongguoBuild.commit + "；video_tab / 设备激活 / EGDI 元数据已验证。");
 console.log("openhongguo WASM 连续调用测试通过：同一 Go runtime 完成两次 JS transport 回调。");

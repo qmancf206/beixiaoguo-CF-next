@@ -1,3 +1,12 @@
+## 2026-12-01 — v0.1.46：Go/WASM `exports` 失效恢复与并发回归
+
+- Edge 158 v0.1.45 DEBUG 出现间歇性 502，边缘 error 是 `Cannot read properties of undefined (reading 'exports')`。这个错误不同于上游 HTTP 状态，也不同于 AAC `PIPELINE_ERROR_DECODE`。因没有调用栈，暂不能认定根因是并发或 Cloudflare Wasm 实例返回类型。
+- 扩展 Go/WASM runtime failure classifier，精确匹配 Go program exited 与 undefined/null exports 错误；首个匹配错误会标记当前 Go runtime exited、失效 session client cache，并在同一次 API 调用里最多重建一次 runtime 后重试。非 runtime 错误不重试。
+- Go loader 加强 `WebAssembly.instantiate()` 结果校验，确认 instance 存在且有 exports；Go run promise resolved/rejected 和初始化 catch 均写入 runStatus、退出标志及受限错误摘要。下一请求能识别 state.exited 并重建。
+- 增加 Worker smoke 模拟旧 runtime 退出后重建新 generation；Node SDK smoke 同时用四个独立 Client 并发验证同一 Go runtime 的 JS Promise callback。
+- 此版本仍未证明所有偶发 503 的根因，也未完成路线 B 预检的真实浏览器结果。普通 CENC EME 路线 A 音频错误未修复；生产仓库与正式流量未修改。
+
+
 ## 2026-12-01 — 固定 openhongguo SDK 到正式 tag v1.0.0
 
 - 核验 GitHub Release `v1.0.0` 已发布，tag 能正常解析，最终指向 `3d2131120b310b66805ff0d7b19a9b922b3ca5c7`（commit message：`release: v1.0.0`）。

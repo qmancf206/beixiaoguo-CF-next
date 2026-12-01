@@ -8,7 +8,7 @@ import { resolveMediaSourceForDiagnostic } from "../../media-source-diagnostic.j
 import { normalizePlaybackPrefetchOptions } from "../../playback-prefetch-options.js";
 import { buildEmeDirectPlaybackInfo, EME_DIRECT_NO_STORE_HEADERS, normalizePlaybackMediaMode } from "../../playback-mode.js";
 
-const VERSION = "0.1.45";
+const VERSION = "0.1.46";
 const MAX_CLIENTS = 128;
 const MAX_PROFILES = 256;
 const clients = new Map();
@@ -97,6 +97,10 @@ function runtimeDiagnostics() {
     sdkBuild: sdkBuildDiagnostics(),
     initialized: !!globalThis.__openhongguo,
     exited: !!go?.exited || !!state.exited,
+    goExited: !!go?.exited,
+    runStatus: String(state.runStatus || (go?.exited ? "exited" : "unknown")),
+    instantiateResultKind: String(state.instantiateResultKind || "unknown"),
+    instanceHasExports: state.instanceHasExports === true,
     generation: Number(state.generation || globalThis.__BXG_OPENHONGGUO_GENERATION) || 0,
     startedAt: state.startedAt || null,
     exitedAt: state.exitedAt || null,
@@ -206,8 +210,17 @@ function profileStore(session) {
     },
   };
 }
+function isGoRuntimeFailureMessage(message) {
+  const value = String(message || "");
+  return /Go program has already exited/i.test(value) ||
+    /Cannot read properties of undefined \(reading ['"]exports['"]\)/i.test(value) ||
+    /Cannot read properties of null \(reading ['"]exports['"]\)/i.test(value);
+}
 async function getClient(session, trace = null) {
-  if (globalThis.__BXG_OPENHONGGUO_GO?.exited) {
+  const go = globalThis.__BXG_OPENHONGGUO_GO;
+  const state = globalThis.__BXG_OPENHONGGUO_STATE || {};
+  if (go?.exited || state.exited) {
+    if (go) go.exited = true;
     debugRecord(session, "warn", "wasm.runtime.exited", runtimeDiagnostics(), trace);
     clients.clear();
     clientDebugContexts.clear();
@@ -253,12 +266,14 @@ async function callClient(session, method, trace, ...args) {
         return await client[method](...args);
       } catch (error) {
         const message = String(error?.message || error);
-        if (attempt === 0 && /Go program has already exited/i.test(message)) {
+        if (attempt === 0 && isGoRuntimeFailureMessage(message)) {
           debugRecord(session, "error", "wasm.call.after-exit", {
-            method, message, runtime: runtimeDiagnostics()
+            method, failureClass: /exports/i.test(message) ? "wasm-instance-unavailable" : "go-program-exited",
+            message, runtime: runtimeDiagnostics()
           }, trace);
-          // Mark the module-level runtime so the next createClient() discards
-          // its stale JS API and instantiates a fresh Go/WASM runtime.
+          // A syscall/js callback can outlive a failed Go/WASM instance. Mark
+          // the module-level runtime exited so createClient() makes one fresh
+          // instance before retrying only this explicitly classified SDK call.
           const go = globalThis.__BXG_OPENHONGGUO_GO;
           if (go) go.exited = true;
           const previousState = globalThis.__BXG_OPENHONGGUO_STATE || {};
@@ -266,6 +281,7 @@ async function callClient(session, method, trace, ...args) {
             ...previousState,
             generation: Number(previousState.generation || globalThis.__BXG_OPENHONGGUO_GENERATION) || 0,
             exited: true,
+            runStatus: "callback-failed",
             exitedAt: Date.now(),
             error: sanitizeDebugMessage(message),
           };
@@ -708,6 +724,26 @@ export async function onRequest(context) {
         if (cenc.ping() !== true) throw new Error("CENC WASM probe did not respond");
         return sendJson({ status: "ok", version: VERSION, runtime: runtimeName, cencWasm: "ready", sdkBuild: sdkBuildDiagnostics() });
       }
+      if (url.searchParams.get("sdk") === "recovery-probe" && context.env?.BXG_SMOKE_TEST === "1") {
+        const session = getSession(request);
+        await getClient(session, requestTrace);
+        const before = runtimeDiagnostics();
+        const go = globalThis.__BXG_OPENHONGGUO_GO;
+        if (!go || !globalThis.__openhongguo) throw new Error("WASM recovery probe has no active runtime");
+        go.exited = true;
+        clients.clear();
+        clientDebugContexts.clear();
+        const client = await getClient(session, requestTrace);
+        const after = runtimeDiagnostics();
+        if (!client || !after.initialized || after.exited || after.generation <= before.generation) {
+          throw new Error("Go/WASM runtime did not recover into a new generation");
+        }
+        return sendJson({
+          status: "ok", version: VERSION, runtime: runtimeName,
+          recovery: "passed", generationBefore: before.generation,
+          generationAfter: after.generation, wasm: after
+        });
+      }
       if (url.searchParams.get("sdk") === "probe" && context.env?.BXG_SMOKE_TEST === "1") {
         let transportCalls = 0;
         const sentinel = "BXG_WORKER_WASM_PROBE";
@@ -722,7 +758,7 @@ export async function onRequest(context) {
             await probeClient.discover({ channel: "推荐" });
             throw new Error("WASM probe unexpectedly completed without using the mock transport");
           } catch (error) {
-            if (/Go program has already exited/i.test(String(error?.message || error))) throw error;
+            if (isGoRuntimeFailureMessage(String(error?.message || error))) throw error;
           }
         }
         if (transportCalls < 2) throw new Error("WASM probe did not reach the JavaScript transport twice");

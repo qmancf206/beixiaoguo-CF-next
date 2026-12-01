@@ -1,6 +1,13 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.45 — 路线 B Range/WASM 可行性预检（需等待本提交 CI 和测试站实测）
+## 当前阶段：v0.1.46 — Go/WASM 运行时失效恢复 + 路线 B 预检（需等待本提交 CI 和测试站实测）
+
+### v0.1.46 本轮运行时修复
+- 用户在 v0.1.45 Edge 158 实测中遇到间歇性 502：`Cannot read properties of undefined (reading 'exports')`。这不是上游播放器 API 的业务错误；它表明 Go/WASM 交互时访问不到有效的 Wasm instance exports。当前日志没有 JS stack，尚不能进一步断言底层崩溃触发点。
+- 旧代码只在 `Go program has already exited` 字符串时才回收实例；`reading 'exports'` 未进入恢复分支。现在对精确的 undefined/null exports 错误分类为 `wasm-instance-unavailable`，标记旧 Go runtime exited、清理 session clients，并在同一 API 调用内最多重建一次 runtime 后重试。普通上游 HTTP、业务错误不匹配该规则。
+- SDK loader 在 `go.run()` 结束/拒绝时同步 `go.exited` 与 `runStatus`；实例初始化时检查 `WebAssembly.instantiate()` 是否返回带 exports 的 Instance。初始化失败会设置可诊断状态并清理旧全局 factory。
+- 新增 Worker smoke：模拟 Go runtime 被标记 exited，验证下一请求实际创建新 generation；Node SDK smoke 改为 4 个独立 client 并发触发 JS transport callback。
+- 恢复分支仍是针对运行时失效的韧性处理，不证明根因一定是并发，也不把所有 503 归为 Go/WASM。无 trace 的 HTTP 503 仍需独立定位。
 
 ### v0.1.45 本轮目标与新浏览器证据
 - 用户提供 Edge 158 media-internals：音视频轨均报告 encryption scheme=Unencrypted，audio/video decrypting demuxer stream 均为 false，音频解码器是 FFmpegAudioDecoder。该记录强力支持当前普通 <video src> progressive MP4 路径没有建立 CENC 解密配置的判断。
