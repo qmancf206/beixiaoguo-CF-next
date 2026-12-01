@@ -114,6 +114,7 @@ function parseSampleEntry(b, entry, handler) {
     videoFrma: handler === "vide" ? original : "",
     videoScheme: handler === "vide" ? scheme : "",
     audioSampleEntry: handler === "soun" ? original : "",
+    audioScheme: handler === "soun" ? scheme : "",
     audioCodecString: audioType ? "mp4a.40." + audioType : "",
     ...(tenc ? tencSummary(b, tenc) : { tencPresent: false, tencValid: null, defaultIsProtected: null, defaultPerSampleIvSize: null, constantIvSize: null, defaultKid: "" })
   };
@@ -148,6 +149,12 @@ export function parseIsoBmffInitializationMetadata(input) {
     if (handler === "vide" && !video) video = info;
     if (handler === "soun" && !audio) audio = info;
   }
+  let audioProtectionState = "unknown";
+  if (audio && (audio.sampleEntryType === "enca" || (audio.tencPresent === true && audio.defaultIsProtected === 1))) {
+    audioProtectionState = "protected";
+  } else if (audio && audio.sampleEntryType === "mp4a" && !audio.audioScheme && audio.tencPresent === false) {
+    audioProtectionState = "clear";
+  }
   return {
     ok: true, failureClass: "", moovSize: b.length, trackCount: tracks.length,
     hasPssh: pssh.length > 0, psshCount: pssh.length, psshSystemIds,
@@ -162,6 +169,13 @@ export function parseIsoBmffInitializationMetadata(input) {
     constantIvSize: video ? video.constantIvSize ?? null : null,
     videoDefaultKid: video ? video.defaultKid || "" : "", audioDefaultKid: audio ? audio.defaultKid || "" : "",
     audioCodecString: audio ? audio.audioCodecString || "" : "", audioSampleEntry: audio ? audio.audioSampleEntry || "" : "",
+    audioSampleEntryType: audio ? audio.sampleEntryType || "" : "",
+    audioScheme: audio ? audio.audioScheme || "" : "",
+    audioTencPresent: audio ? audio.tencPresent === true : false,
+    audioTencValid: audio ? audio.tencValid ?? null : null,
+    audioDefaultIsProtected: audio ? audio.defaultIsProtected ?? null : null,
+    audioDefaultPerSampleIvSize: audio ? audio.defaultPerSampleIvSize ?? null : null,
+    audioProtectionState,
     encryptedSampleInfoPresent
   };
 }
@@ -262,6 +276,7 @@ export async function runClearKeyEmeMatrix(options = {}) {
   const nav = options.navigatorImpl || (typeof navigator !== "undefined" ? navigator : null);
   const actualVideo = String(options.videoCodec || "").trim();
   const actualAudio = String(options.audioCodec || "").trim();
+  const audioProtectionState = String(options.audioProtectionState || "unknown");
   const type = (codec) => ({ contentType: 'video/mp4; codecs="' + codec + '"' });
   const audio = (codec) => ({ contentType: 'audio/mp4; codecs="' + codec + '"' });
   const fallbackVideos = Array.isArray(options.fallbackVideoCapabilities) && options.fallbackVideoCapabilities.length
@@ -290,7 +305,11 @@ export async function runClearKeyEmeMatrix(options = {}) {
     cases.push(["A5", config(["cenc"], [{ ...type(actualVideo), encryptionScheme: "cenc" }], []), "hvcC-HEVC-explicit-cenc"]);
     cases.push(["A6", config(["keyids"], [type(actualVideo)], []), "hvcC-HEVC-keyids"]);
   } else for (const id of ["A4", "A5", "A6"]) cases.push([id, null, "hvcC-unavailable"]);
-  cases.push(["A7", config(["cenc"], actualVideo ? [type(actualVideo)] : fallbackVideos, actualAudio ? [audio(actualAudio)] : fallbackAudios), actualVideo ? "hvcC-audio-video" : "current-alias-audio-video"]);
+  const actualAudioCapabilities = actualAudio
+    ? (audioProtectionState === "clear" ? [] : [audio(actualAudio)])
+    : fallbackAudios;
+  cases.push(["A7", config(["cenc"], actualVideo ? [type(actualVideo)] : fallbackVideos, actualAudioCapabilities),
+    actualVideo ? (audioProtectionState === "clear" ? "hvcC-video-only-audio-clear" : "hvcC-audio-video") : "current-alias-audio-video"]);
   const out = [];
   for (const [caseId, cfg, note] of cases) {
     if (!cfg) out.push({ caseId, ok: null, skipped: true, errorName: "", resolvedConfigSummary: "", note });

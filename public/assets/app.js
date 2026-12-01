@@ -21,7 +21,7 @@
   let clearKeyPlaybackDisposer = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.40";
+  const APP_VERSION = "0.1.41";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -2445,6 +2445,10 @@
                 tencPresent:r.tencPresent??false,tencValid:r.tencValid??null,defaultIsProtected:r.defaultIsProtected??null,
                 defaultPerSampleIvSize:r.defaultPerSampleIvSize??null,constantIvSize:r.constantIvSize??null,
                 audioCodecString:r.audioCodecString||"",audioSampleEntry:r.audioSampleEntry||"",
+                audioSampleEntryType:r.audioSampleEntryType||"",audioScheme:r.audioScheme||"",
+                audioTencPresent:r.audioTencPresent??false,audioTencValid:r.audioTencValid??null,
+                audioDefaultIsProtected:r.audioDefaultIsProtected??null,audioDefaultPerSampleIvSize:r.audioDefaultPerSampleIvSize??null,
+                audioProtectionState:r.audioProtectionState||"unknown",
                 trackCount:r.trackCount??null,encryptedSampleInfoPresent:r.encryptedSampleInfoPresent??false
               });
             }else if(event.type==="codec-source-selected"){
@@ -2469,6 +2473,8 @@
             }else if(event.type==="eme-config"){
               debugWrite("info","playback.cenc.eme-direct.eme-config",{
                 episodeNumber,codec:event.codec||"",capabilityBasis:event.capabilityBasis||"",
+                audioProtectionState:event.audioProtectionState||"unknown",
+                audioCapabilityPolicy:event.audioCapabilityPolicy||"",
                 videoCapabilities:event.videoCapabilities||"",
                 audioCapabilities:event.audioCapabilities||""
               });
@@ -2478,7 +2484,10 @@
                 videoCanPlayType:event.videoCanPlayType||"",
                 audioCanPlayType:event.audioCanPlayType||"",
                 videoMediaSourceSupport:event.videoMediaSourceSupport||"",
-                audioMediaSourceSupport:event.audioMediaSourceSupport||""
+                audioMediaSourceSupport:event.audioMediaSourceSupport||"",
+                audioProtectionState:event.audioProtectionState||"unknown",
+                audioTrackCanPlayType:event.audioTrackCanPlayType||"",
+                audioTrackMediaSourceSupport:event.audioTrackMediaSourceSupport||""
               };
               if(emeDirectState)emeDirectState.codecSupport=support;
               debugWrite("info","playback.cenc.eme-direct.codec-support",{

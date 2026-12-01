@@ -1,5 +1,16 @@
 # 开发日志 — 贝小果 Next
 
+## 2026-12-01 — v0.1.41：按真实音轨保护状态构造 Route A EME 能力
+
+- 用户提供的 v0.1.40 Edge DEBUG 证明 PSSH 缺失 fallback 已实际请求 keyids session，license update 成功，key status 为 usable；媒体元数据已打开，但第 3/4/5 集仍在音频包解码时报 PIPELINE_ERROR_DECODE，包摘要为 timestamp=-46440 duration=23220 size=185 encrypted=0。
+- 此证据排除了“这次完全没有 EME session/没有可用 key”作为直接解释，但还不能单独确定 AAC packet 内容、音轨配置或负时间戳哪项导致解码器拒绝。
+- cenc-probe.js 现增加独立音轨 protection summary：sample entry type、scheme、tenc 字段；仅普通 mp4a 且无 scheme/tenc 时分类为 clear，enca 或明确 protected tenc 分类为 protected，其余 unknown。
+- Route A 遇到明确 clear 音轨时，不再将该音轨的 AAC MIME 声明成 ClearKey 保护能力，只为 EME 声明受保护的视频轨；unknown/protected 保留原配置。另单独保留 audio canPlayType / MSE 支持诊断，避免将“没有 EME audio capability”误解为浏览器不能解码 AAC。
+- 新增清/加密音轨 parser tests、清音轨 EME 配置 test、实际媒体 A7 matrix test 和静态一致性门禁。同步 VERSION、package/UI 静态缓存、模块 URL 至 0.1.41。
+- 当前提交 CI 与真实媒体结果尚待核验；此改动不等于已修复真实播放。只更改 Next 开发仓库，不操作 Pages 部署或生产线。
+
+## 2026-12-01 — v0.1.40：为无 PSSH 的 CENC 文件补齐 EME keyids 初始化
+
 ## 2026-12-01 — v0.1.40：为无 PSSH 的 CENC 文件补齐 EME keyids 初始化
 
 - Edge 158 的新一轮日志显示媒体时长 160.78 秒，缓冲曾推进到 29.38 秒；最终报 PIPELINE_ERROR_DECODE（音频包解码管线失败），errorCode=3。这不是播放成功，只说明媒体元数据和部分媒体字节已经可读。

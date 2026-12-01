@@ -1,24 +1,31 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.40 — Route A 无 PSSH 的 CENC / EME 初始化补全（CI 已通过，待 Edge 复测）
+## 当前阶段：v0.1.41 — 根据 Edge 音频解码失败修正 EME 音轨能力声明（CI 待核验）
 
-### 2026-12-01 最新 Edge 证据
-- 当前测试环境为 Edge 158、Route A eme-direct，同一分集 3。媒体元数据已读出，总时长为 160.78 秒（约 2 分 41 秒），bufferedEnd 一度达到 29.38 秒；说明已能读取并解析媒体数据，不再是单纯因为拿不到媒体元数据而失败。
-- 最终错误为 PipelineStatus::PIPELINE_ERROR_DECODE: Failed to send audio packet for decoding: {timestamp=-46440 duration=23220 size=185 is_key_frame=1 encrypted=0}，errorCode=3。这证明播放仍失败，不能把“出现时长”当作播放成功。
-- 同一轮日志明确显示 encryptedEventSeen=false、initDataBytes=0；媒体初始化元数据为 hasPssh=false、videoScheme=cenc、defaultIsProtected=1、tencValid=true。这解释了现有实现的缺口：原先只等待浏览器 encrypted 事件，再用其 initData 建立 ClearKey 会话；这个文件没有 PSSH，运行中没有触发该事件，因此没有生成许可证/更新密钥的证据。
+### 0.1.40 浏览器证据（2026-12-01）
+- 导出的文件明确标记 version: 0.1.40，生成于 2026-12-01 01:55:49（页面时区 Asia/Shanghai）。
+- hasPssh=false，但新 fallback 已实际运行：license-session-requested 的 initDataType=keyids、source=tenc-default-kid；随后 eme-license-updated 成功，eme-keystatuseschange 为 usable。因此缺失 PSSH 的 EME 会话启动缺口已被代码补上。
+- 播放器能够读取 metadata，时长 103.44 秒（另一分集 160.78 / 138.86 秒），缓冲一度增长至约 20–30 秒；随后仍报 PIPELINE_ERROR_DECODE: Failed to send audio packet for decoding: timestamp=-46440 duration=23220 size=185 is_key_frame=1 encrypted=0。
+- encrypted=0 表示这条出错音频包在 Chromium 管线中被视为未加密。仅凭这一点无法断言音频样本数据损坏，也不能把负时间戳单独认定为根因；后续要核对音轨本身的保护标记及 EME configuration 是否准确描述了哪些轨道需要受保护能力。
 
-### v0.1.40 已推送的代码修复
-- CENC tenc 解析现在提取默认 KID（内部使用，不写入 DEBUG）。
-- 当媒体 moov 没有 PSSH、视频轨明确受保护且默认 KID 为有效 16 字节时，主动构造标准 keyids initData，并经 MediaKeySession.generateRequest("keyids", ...) 进入既有 ClearKey 响应及 session.update() 路径；正常存在 PSSH 的文件仍走原生 encrypted 事件路径。
-- EME 配置同时声明 cenc 与 keyids 初始化数据类型。新增单元测试覆盖 KID 解析、keyids 数据、ClearKey 响应及缺失 KID 的拒绝路径。
-- 相关代码提交：[a8f17af](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/a8f17af7faa6722881349837a20394662c42c947)、版本与诊断提交 [ebcb338](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/ebcb33803edf2f4b1b9bc83e205f55bc70320d22)、语法修正 [8584f40](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/8584f40190c17b0a124bcdb4027365cb47a15d3d)、依赖缓存版本修正 [362cce2](https://github.com/xiaobei206/beixiaoguo-CF-next/commit/362cce2d102560cf33d1440ef358d8852c785814)。最新 [CI Run #46555439442](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46555439442) 已全绿：Windows npm test；Linux 静态检查/SDK 测试；Cloudflare Pages Functions 与 Workers 构建和 WASM runtime smoke。CI 通过不代表真实浏览器播放已通过验收。
+### v0.1.41 本轮改动
+- assets/cenc-probe.js 与 public/assets/cenc-probe.js 现分别输出音轨 sample-entry type、scheme、tenc 状态和 audioProtectionState。只有看到普通 mp4a 且无保护 scheme / tenc 时才判定 clear；遇到 enca / protected tenc 判定 protected，不确定情形保留 unknown。
+- Route A 的 EME configuration 只在 audioProtectionState=clear 时省略 audioCapabilities。这样不再把已知清音轨错误声明为受保护音频能力，同时保护视频仍声明实际视频 codec；音频为加密或未知时保留旧行为。
+- DEBUG 新增 audioProtectionState、audioCapabilityPolicy，并继续单独记录浏览器对音频 MIME 的 canPlayType / MSE 支持，避免因为 EME configuration 不再包含清音频能力而丢失普通解码能力证据。
+- EME matrix 的 A7 实际音视频组合会按已识别音轨保护状态调整；新增 mp4a 清流 / enca 加密音轨解析测试、清音轨能力配置测试和静态门禁。
+- 页面、静态模块查询参数、应用版本统一至 0.1.41。该变更是有界、可回归的协议语义修正，不保证一定解决当前 AAC 包解码错误；真实 Edge 结果仍是必要验收。
 
-### 下一次 Edge 复测的关键证据
-1. 用测试 Pages 的 v0.1.40 重新加载同一集。
-2. 日志应出现 playback.cenc.eme-direct.keyids-fallback 的 state=requested、license-session-requested 且 initDataType=keyids，随后观察 eme-message、eme-license-updated、eme-keystatuseschange 和 player.media.playing。
-3. 若仍报解码错误，保留新的完整 DEBUG 与 Network 媒体请求/响应状态；按新的错误和 key status 继续定位，不再回到已被本轮日志排除的“完全拿不到媒体元数据”方向。
-4. Firefox 161 暂缓，先以 Edge 完成真实播放验证。
+### 当前验证与下一步
+1. 本次功能提交将触发 GitHub Actions。先核对 Windows npm test、Linux 构建/静态检查、Pages Functions 与 Workers smoke 全部通过；若失败，根据真实日志修复后再提交。
+2. 代码 CI 全绿后，测试 Pages 需实际更新至 0.1.41。Edge 158 再播放同一分集，检查新 DEBUG 中 audioProtectionState、audioCapabilityPolicy、eme-config.audioCapabilities、license usable 和最终错误。
+3. 若仍是同一 PIPELINE_ERROR_DECODE，下一步需要更深的音轨/MP4 样本级证据；不要再反复检查已经通过的 Referer / keyids / usable 环节。不要仅因 timestamp=-46440 就硬改时间戳。
+4. Firefox 161 继续暂缓；先完成 Edge 路线 A 的实际播放验证。
 
+### 安全与发布边界
+- 本轮只修改 xiaobei206/beixiaoguo-CF-next 开发仓库的主干，不操作 Pages 控制台，不宣称测试站已部署。
+- 生产仓库 xiaobei206/beixiaoguo-CF、生产域名、DNS、正式 Pages/Worker routes、Secrets 和用户流量保持不变。
+
+---
 ---
 
 ## 当前阶段：v0.1.39 — Route A Edge Referer ACL 修复（待真实复测）

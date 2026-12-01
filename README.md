@@ -2,15 +2,15 @@
 
 贝小果 Next（xiaobei206/beixiaoguo-CF-next）是从既有贝小果 CF 应用中分离出来的匿名浏览器客户端实验线。它保留完整的发现、搜索、短剧详情、分集、收藏/历史、播放设置与 DEBUG，重点比较不同程度的浏览器直连，同时保留现有 CF 兼容播放作为基线。它不是生产仓库，也不是单纯的 CORS 检测页。
 
-## 当前版本与判断（v0.1.40，2026-12-01）
+## 当前版本与判断（v0.1.41，2026-12-01）
 
-- 本轮优先修复 Edge 158 的路线 A 原生媒体请求：Network 已确认上游 Tengine 返回 403 `denied by Referer ACL`，浏览器原生 video 请求携带了测试站 Referer。
-- 同一轮 DEBUG 中的 JavaScript Range 探测使用 Fetch `referrerPolicy: "no-referrer"` 并曾成功得到 206；源码复核发现给 `<video>` 设置 `video.referrerPolicy` 只是无效 expando，并非标准媒体请求策略。
-- v0.1.39 在主页最早期设置文档级 `<meta name="referrer" content="no-referrer">`，并将 `public/_headers` 的全局响应策略从 `strict-origin-when-cross-origin` 改为 `no-referrer`。原策略会把测试站 Origin 作为跨域 Referer 发送，正好对应 Edge 报告中的请求头；现在由 HTTP 响应头作为主策略、meta 作为文档级兜底。没有伪造 Referer、不引入媒体代理、不改变默认兼容模式。仍须在独立测试 Pages 更新后由 Edge 158 实测确认。
-- Edge 的 `org.w3.clearkey` CDM 已附加（`kIsCdmAttached=true`），但 CDM attached 只说明系统已附加，并不证明许可证更新、解密或视频播放成功。Firefox 161 的 EME `NotSupportedError` 暂缓处理，先完成 Edge 验收。
-- 2026-12-01 新的 Edge DEBUG 已读出时长 160.78 秒、缓冲至约 29.38 秒，随后出现 PIPELINE_ERROR_DECODE；同时 encryptedEventSeen=false、initDataBytes=0，MP4 hasPssh=false。v0.1.40 为这种无 PSSH 的 CENC 流新增 tenc 默认 KID → EME keyids 初始化会话的兜底，并给 cenc-probe 模块导入加上版本缓存参数。最新 [CI Run #46555439442](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46555439442) 的 Windows npm test、Linux 静态/SDK 测试及 Pages/Workers 构建和运行时 smoke 全部通过；真实 Edge 播放仍待验证。
-- 本轮代码提交 `0cb1f1a41e8a747d82ec8a19595011a043a4edc1` 的 [CI Run #119](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46465440816) 已通过 Windows npm test、Linux 静态检查/SDK smoke、Pages Functions 与 Workers 构建及运行时 smoke；这不等于 Edge 真机播放验收通过。
+- 用户提供的 Edge 158 / 0.1.40 DEBUG 已确认版本号；Route A 的无 PSSH 补救实际执行：keyids license session 已请求、ClearKey 更新成功、key status 为 usable，播放器也触发了 media-opened。
+- 这不是播放成功：第 3、4、5 集仍在音频包解码阶段报 PIPELINE_ERROR_DECODE，错误包含 timestamp=-46440、size=185、encrypted=0。不能再将它归因于没有创建 EME 会话或没有拿到密钥；负时间戳也还不能单独判定为根因。
+- v0.1.41 针对下一层媒体语义修正：完整 MP4 moov 探针现在分别识别音轨 sample entry / scheme / tenc，只有对 mp4a、无保护 scheme 且无 tenc 的明确清音轨才标记为 audioProtectionState=clear。Route A 的 EME 配置此时不再把清音轨作为受保护音频能力提交给 ClearKey CDM；明确加密或未知状态仍保留音频能力，避免误把未知当成清流。
+- 新增音轨保护状态解析测试、清音轨 EME 配置测试以及静态一致性门禁。同步提高页面和模块缓存版本到 0.1.41。该调整是针对真实日志的有根据修正，尚不能宣称已解决 Edge 解码失败；必须以新测试站播放结果验证。
+- 本版本触发的 GitHub Actions CI 结果以对应提交的最新 Run 为准。CI 通过仍不等于 Pages 已部署或真实浏览器播放成功。
 - 生产参考仓库、正式 Pages/DNS/Worker routes 与用户流量保持不变。
+
 ## 当前播放架构
 
 | 模式 | 媒体正文路径 | 解密责任方 | 状态 |

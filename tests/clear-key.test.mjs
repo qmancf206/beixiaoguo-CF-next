@@ -18,6 +18,16 @@ test("ClearKey EME config maps ByteVC1 and preserves explicit RFC 6381 codecs", 
   assert.ok(explicit.audioCapabilities.some((item) => item.contentType === 'audio/mp4; codecs="mp4a.40.2"'));
 });
 
+test("known-clear AAC is omitted from EME capabilities while video protection stays enabled", () => {
+  const config = buildClearKeyConfiguration(
+    {codec:"hvc1.1.6.L186,mp4a.40.2"},
+    {audioProtectionState:"clear"}
+  );
+  assert.deepEqual(config.initDataTypes, ["cenc", "keyids"]);
+  assert.equal(config.videoCapabilities.length, 1);
+  assert.equal("audioCapabilities" in config, false);
+});
+
 test("unknown source codec retains a conservative H.264/AAC negotiation baseline", () => {
   const config = buildClearKeyConfiguration({codec:"unknown-vendor-codec"});
   assert.equal(config.videoCapabilities.length, 1);

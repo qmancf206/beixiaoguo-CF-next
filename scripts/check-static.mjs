@@ -101,6 +101,24 @@ if (!cencProbe.includes("protectedFlag === 1 && iv === 0") ||
      !clearKey.includes('requestLicenseForInitData("keyids"')) {
   throw new Error("CENC metadata must expose the default KID and synthesize keyids init data when PSSH is absent.");
 }
+if (!cencProbe.includes("audioProtectionState") ||
+    !cencProbe.includes('audioSampleEntryType: audio ? audio.sampleEntryType || "" : ""') ||
+    !clearKey.includes("audioProtectionState:actualAudioProtectionState") ||
+    !clearKey.includes("omit-clear-audio-track") ||
+    !clearKey.includes("audioTrackCanPlayType")) {
+  throw new Error("Route A must identify clear/protected audio tracks and omit known-clear audio from EME capabilities.");
+}
+if (!cencProbe.includes("audioProtectionState") ||
+    !cencProbe.includes('audioSampleEntryType: audio ? audio.sampleEntryType || "" : ""') ||
+    !clearKey.includes("audioProtectionState:actualAudioProtectionState") ||
+    !clearKey.includes("omit-clear-audio-track") ||
+    !clearKey.includes("audioTrackCanPlayType") ||
+    !js.includes("audioProtectionState:r.audioProtectionState") ||
+    !js.includes('audioCapabilityPolicy:event.audioCapabilityPolicy') ||
+    !js.includes("audioTrackCanPlayType:event.audioTrackCanPlayType") ||
+    !js.includes("audioTrackMediaSourceSupport:event.audioTrackMediaSourceSupport")) {
+  throw new Error("Route A must identify audio protection state, omit known-clear audio from EME, and preserve the new fields in exported DEBUG.");
+}
 if (!worker.includes("normalizePlaybackMediaMode") ||
     !worker.includes("buildEmeDirectPlaybackInfo") ||
     !worker.includes("EME_DIRECT_NO_STORE_HEADERS") ||

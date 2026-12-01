@@ -18,7 +18,23 @@ function join(...chunks) {
 function u32(value) { return new Uint8Array([value >>> 24, value >>> 16, value >>> 8, value]); }
 function ascii(value) { return new TextEncoder().encode(value); }
 function fullBox(type, body) { return box(type, join(new Uint8Array([0, 0, 0, 0]), body)); }
-function fixtureMoov(withPssh = true, constraints = [0xB0, 0, 0, 0, 0, 0], tencFields = [0, 0, 1, 8], constantIvTail = []) {
+function fixtureAudioTrack(protection = "clear") {
+  const children = [box("esds", new Uint8Array(12))];
+  if (protection === "protected") {
+    const audioTenc = fullBox("tenc", join(new Uint8Array([0, 0, 1, 8]), new Uint8Array(16).fill(0xcd)));
+    children.push(box("sinf", join(
+      box("frma", ascii("mp4a")),
+      fullBox("schm", join(ascii("cenc"), u32(0x00010000))),
+      box("schi", audioTenc)
+    )));
+  }
+  const entry = box(protection === "protected" ? "enca" : "mp4a", join(new Uint8Array(28), ...children));
+  const stsd = fullBox("stsd", join(u32(1), entry));
+  const hdlr = fullBox("hdlr", join(u32(0), ascii("soun"), new Uint8Array(12)));
+  return box("trak", box("mdia", join(hdlr, box("minf", box("stbl", stsd)))));
+}
+
+function fixtureMoov(withPssh = true, constraints = [0xB0, 0, 0, 0, 0, 0], tencFields = [0, 0, 1, 8], constantIvTail = [], audioMode = "none") {
   const record = new Uint8Array(23);
   record[0] = 1; record[1] = 1; record[2] = 0x60; record.set(constraints, 6);
   record[12] = 93; record[17] = 2; record[18] = 2;
@@ -34,7 +50,8 @@ function fixtureMoov(withPssh = true, constraints = [0xB0, 0, 0, 0, 0, 0], tencF
   const hdlr = fullBox("hdlr", join(u32(0), ascii("vide"), new Uint8Array(12)));
   const track = box("trak", box("mdia", join(hdlr, box("minf", box("stbl", stsd)))));
   const pssh = box("pssh", join(new Uint8Array(4), new Uint8Array(16).fill(0x11), u32(0)));
-  return box("moov", join(track, ...(withPssh ? [pssh] : [])));
+  const audioTracks = audioMode === "none" ? [] : [fixtureAudioTrack(audioMode)];
+  return box("moov", join(track, ...audioTracks, ...(withPssh ? [pssh] : [])));
 }
 function progressiveFixture() {
   const moov = fixtureMoov();
@@ -72,6 +89,20 @@ test("complete moov parser derives HEVC RFC 6381 and CENC metadata without expos
   assert.equal(result.hasPssh, true);
   assert.equal(result.psshCount, 1);
   assert.deepEqual(result.psshSystemIds, ["11111111111111111111111111111111"]);
+});
+
+test("metadata parser distinguishes a clear mp4a audio track from a protected enca track", () => {
+  const clearAudio = parseIsoBmffInitializationMetadata(fixtureMoov(true, undefined, undefined, [], "clear"));
+  assert.equal(clearAudio.audioSampleEntryType, "mp4a");
+  assert.equal(clearAudio.audioScheme, "");
+  assert.equal(clearAudio.audioTencPresent, false);
+  assert.equal(clearAudio.audioProtectionState, "clear");
+  const protectedAudio = parseIsoBmffInitializationMetadata(fixtureMoov(true, undefined, undefined, [], "protected"));
+  assert.equal(protectedAudio.audioSampleEntryType, "enca");
+  assert.equal(protectedAudio.audioScheme, "cenc");
+  assert.equal(protectedAudio.audioTencPresent, true);
+  assert.equal(protectedAudio.audioDefaultIsProtected, 1);
+  assert.equal(protectedAudio.audioProtectionState, "protected");
 });
 
 test("HEVC codec string separates each non-trailing-zero constraint byte", () => {
@@ -160,4 +191,22 @@ test("EME matrix uses the parsed codec and applies explicit cenc only to the ind
   assert.deepEqual(calls[5].initDataTypes, ["keyids"]);
   assert.equal(calls[6].videoCapabilities[0].contentType, 'video/mp4; codecs="hev1.2.4.L120.B0"');
   assert.equal(calls[6].audioCapabilities[0].contentType, 'audio/mp4; codecs="mp4a.40.2"');
+});
+
+test("EME matrix mirrors actual clear-audio media by using a video-only protected capability", async () => {
+  const calls = [];
+  const result = await runClearKeyEmeMatrix({
+    navigatorImpl: {
+      async requestMediaKeySystemAccess(_keySystem, configs) {
+        calls.push(configs[0]);
+        return { getConfiguration: () => configs[0] };
+      }
+    },
+    videoCodec: "hvc1.1.6.L186",
+    audioCodec: "mp4a.40.2",
+    audioProtectionState: "clear"
+  });
+  assert.equal(calls.length, 7);
+  assert.equal("audioCapabilities" in calls[6], false);
+  assert.equal(result[6].note, "hvcC-video-only-audio-clear");
 });

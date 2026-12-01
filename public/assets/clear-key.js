@@ -1,4 +1,4 @@
-import { probeDirectMediaMetadata, runClearKeyEmeMatrix } from "./cenc-probe.js?v=0.1.40";
+import { probeDirectMediaMetadata, runClearKeyEmeMatrix } from "./cenc-probe.js?v=0.1.41";
 
 function bytesToBase64URL(bytes) {
   let binary = "";
@@ -128,7 +128,7 @@ export function summarizeCodecSupport(video, configuration, mediaSourceCtor = nu
 }
 const DEFAULT_VIDEO_CODECS = ["avc1.42E01E"];
 const DEFAULT_AUDIO_CODECS = ["mp4a.40.2"];
-export function buildClearKeyConfiguration(stream = {}) {
+export function buildClearKeyConfiguration(stream = {}, options = {}) {
   const rawCodec = String(stream && stream.codec || "").trim();
   const tokens = rawCodec.replace(/["']/g, "").split(/[,\s;]+/).filter(Boolean);
   const videoCodecs = [];
@@ -147,12 +147,18 @@ export function buildClearKeyConfiguration(stream = {}) {
   }
   const uniqueVideo = [...new Set(videoCodecs.length ? videoCodecs : DEFAULT_VIDEO_CODECS)];
   const uniqueAudio = [...new Set(audioCodecs.length ? audioCodecs : DEFAULT_AUDIO_CODECS)];
-  return {
+  const audioProtectionState = String(options.audioProtectionState || stream.audioProtectionState || "unknown");
+  const configuration = {
     initDataTypes: ["cenc", "keyids"],
     sessionTypes: ["temporary"],
-    videoCapabilities: uniqueVideo.map((codec) => ({contentType: 'video/mp4; codecs="' + codec + '"'})),
-    audioCapabilities: uniqueAudio.map((codec) => ({contentType: 'audio/mp4; codecs="' + codec + '"'}))
+    videoCapabilities: uniqueVideo.map((codec) => ({contentType: 'video/mp4; codecs="' + codec + '"'}))
   };
+  // EME capabilities describe protected media. Do not register a known-clear AAC track as encrypted.
+  // Unknown/protected tracks retain the conservative existing negotiation behavior.
+  if (audioProtectionState !== "clear") {
+    configuration.audioCapabilities = uniqueAudio.map((codec) => ({contentType: 'audio/mp4; codecs="' + codec + '"'}));
+  }
+  return configuration;
 }
 async function readBoundedPrefix(response, maxBytes) {
   if (!response.body || typeof response.body.getReader !== "function") return new Uint8Array(0);
@@ -226,10 +232,11 @@ export async function startClearKeyPlayback(video, options) {
     report({type:"media-metadata-probe",cacheHit:false,result:metadata});
     const actualVideoCodec=metadata&&metadata.ok&&metadata.hvcCValid?metadata.videoCodecString:"";
     const actualAudioCodec=metadata&&metadata.ok?metadata.audioCodecString:"";
+    const actualAudioProtectionState=metadata&&metadata.ok?String(metadata.audioProtectionState||"unknown"):"unknown";
     const resolvedStream=actualVideoCodec?{...stream,codec:actualVideoCodec+(actualAudioCodec?","+actualAudioCodec:"")}:stream;
     if(actualVideoCodec)report({type:"codec-source-selected",source:"hvcC",videoCodec:actualVideoCodec,audioCodec:actualAudioCodec,videoScheme:metadata.videoScheme||""});
     const matrixKey=[metadata&&metadata.responseHost||"",actualVideoCodec||String(stream.codec||""),actualAudioCodec||"mp4a.40.2"].join("|");
-    const fallbackConfiguration=buildClearKeyConfiguration(stream);
+    const fallbackConfiguration=buildClearKeyConfiguration(stream,{audioProtectionState:actualAudioProtectionState});
     const reportMatrixResults=(items,cacheHit)=>{
       for(const item of items)report({type:"eme-probe-case",...item,cacheHit});
       report({type:"eme-probe-summary",caseCount:items.length,passed:items.filter(x=>x.ok===true).length,rejected:items.filter(x=>x.ok===false).length,skipped:items.filter(x=>x.skipped).length,cacheHit});
@@ -238,7 +245,7 @@ export async function startClearKeyPlayback(video, options) {
       const cached=emeMatrixCache.get(matrixKey);
       if(cached){reportStage("eme-capability-matrix-cache","completed");reportMatrixResults(cached,true);return;}
       reportStage("eme-capability-matrix","started");
-      runClearKeyEmeMatrix({navigatorImpl:navigator,videoCodec:actualVideoCodec,audioCodec:actualAudioCodec,fallbackVideoCapabilities:fallbackConfiguration.videoCapabilities,fallbackAudioCapabilities:fallbackConfiguration.audioCapabilities}).then((items)=>{
+      runClearKeyEmeMatrix({navigatorImpl:navigator,videoCodec:actualVideoCodec,audioCodec:actualAudioCodec,audioProtectionState:actualAudioProtectionState,fallbackVideoCapabilities:fallbackConfiguration.videoCapabilities,fallbackAudioCapabilities:fallbackConfiguration.audioCapabilities}).then((items)=>{
         emeMatrixCache.set(matrixKey,items);
         if(disposed)return;
         reportMatrixResults(items,false);
@@ -247,17 +254,23 @@ export async function startClearKeyPlayback(video, options) {
         if(!disposed)report({type:"eme-probe-error",errorName:String(error&&error.name||"Error")});
       });
     };
-    const emeConfiguration=buildClearKeyConfiguration(resolvedStream);
+    const emeConfiguration=buildClearKeyConfiguration(resolvedStream,{audioProtectionState:actualAudioProtectionState});
     const capabilityBasis=actualVideoCodec?"hvcC-derived":codecCapabilityBasis(stream.codec);
-    const codecSupport=summarizeCodecSupport(video,emeConfiguration,typeof MediaSource!=="undefined"?MediaSource:null);
+    const mediaSourceCtor=typeof MediaSource!=="undefined"?MediaSource:null;
+    const codecSupport=summarizeCodecSupport(video,emeConfiguration,mediaSourceCtor);
+    const audioProbeSupport=summarizeCodecSupport(video,buildClearKeyConfiguration(resolvedStream,{audioProtectionState:"protected"}),mediaSourceCtor);
     report({
       type:"eme-config",
       codec:String(resolvedStream.codec||"").slice(0,120),
       capabilityBasis,
+      audioProtectionState:actualAudioProtectionState,
+      audioCapabilityPolicy:actualAudioProtectionState==="clear"?"omit-clear-audio-track":"retain-capability-when-protected-or-unknown",
       videoCapabilities:emeConfiguration.videoCapabilities.map((item)=>item.contentType).join("|"),
-      audioCapabilities:emeConfiguration.audioCapabilities.map((item)=>item.contentType).join("|")
+      audioCapabilities:(emeConfiguration.audioCapabilities||[]).map((item)=>item.contentType).join("|")
     });
-    report({type:"codec-support",codec:String(stream.codec||"").slice(0,80),capabilityBasis,...codecSupport});
+    report({type:"codec-support",codec:String(stream.codec||"").slice(0,80),capabilityBasis,audioProtectionState:actualAudioProtectionState,...codecSupport,
+      audioTrackCanPlayType:audioProbeSupport.audioCanPlayType,
+      audioTrackMediaSourceSupport:audioProbeSupport.audioMediaSourceSupport});
     const access=await runStage("requestMediaKeySystemAccess",()=>navigator.requestMediaKeySystemAccess("org.w3.clearkey",[emeConfiguration]));
     mediaKeys=await runStage("createMediaKeys",()=>access.createMediaKeys());
     await runStage("setMediaKeys",()=>video.setMediaKeys(mediaKeys));
