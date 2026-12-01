@@ -166,6 +166,10 @@ try {
   });
   const cencWasm = await readFile(cencWasmPath);
   if (cencWasm.byteLength < 100000) throw new Error("CENC WASM output is unexpectedly small: " + cencWasm.byteLength);
+  const publicCencWasmPath = join(ROOT, "public", "assets", "cenc-range.wasm");
+  await mkdir(join(ROOT, "public", "assets"), { recursive: true });
+  await copyFile(cencWasmPath, publicCencWasmPath);
+  console.log("[cenc] Browser diagnostic WASM asset built: " + cencWasm.byteLength + " bytes.");
 
   const packageInfo = JSON.parse(await readFile(join(sdkDir, "bindings/node/package.json"), "utf8"));
   const buildInfo = {

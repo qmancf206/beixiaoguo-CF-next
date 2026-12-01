@@ -2,6 +2,15 @@
 
 > 本文可直接复制到 Google AI Studio/Gemini，或作为上下文附件。请按 Chromium/Chrome 媒体栈与通用 Web 标准做独立工程评审；不要假设任何浏览器/设备能力。需要时引用 Chromium、Firefox、W3C、ISO-BMFF/MP4 或相关 API 的规范/源码，并区分已证实事实与推测。
 
+## 当前结论更新（2026-12-01；后续事实优先于下方历史基线）
+
+- 上一版本 v0.1.44 的 Next main SHA 为 017830dc3603ad2e76b98ed845de53fcd189198b，CI #138 成功：https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/46585365218。
+- 用户提供的 Edge 158 media-internals 显示音视频轨 encryption scheme=Unencrypted、audio/video decrypting demuxer stream 均为 false，音频解码器为 FFmpegAudioDecoder。这是当前普通 <video src> MP4 CENC 播放链路未进入解密管线的强证据。
+- 研发优先级改为先验证路线 B：浏览器直连 Range → 现有 Go/WASM CENC → 有界 mdat 窗口 → MSE codec capability。v0.1.45 的范围是预检，不包含 fMP4 重封装或真实 MSE 播放。
+- 不把 encrypted=0 当作解密成功证据；它表示到达当前解码器的 buffer 没有 DecryptConfig。ClearKey 状态 usable 也不证明媒体样本已经实际解密。
+- 项目仍未完成逐样本明文正确性或 MSE 播放验收。生产参考仓库只读，默认兼容模式不变。
+
+下文第 1 节中的 v0.1.36 版本/提交和浏览器结果是历史评审基线，不代表当前 main。
 ## 1. 项目简介与目标
 
 仓库：https://github.com/xiaobei206/beixiaoguo-CF-next

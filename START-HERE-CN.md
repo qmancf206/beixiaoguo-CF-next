@@ -4,14 +4,14 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端直连分级实验线。目标是完整保留贝小果 CF 版功能，同时以可切换、可诊断的方式探索浏览器直连。它不是要把全部媒体默认改成 CF 代理，也不是只为 CORS 写的诊断器。生产参考仓库 xiaobei206/beixiaoguo-CF 必须保持只读。
 
-## 当前阶段：v0.1.37 — 路线 A 元数据与 EME 诊断
+## 当前阶段：v0.1.45 — 路线 B Range/WASM 可行性预检
 
-- 本轮在 v0.1.36 实测基线上增加有界完整 `moov` 读取、真实 `hvcC`/RFC 6381 codec 解析、`frma/schm/tenc/pssh` 摘要，以及独立 EME A1–A7 配置矩阵。
-- 主页面路线 A 在 18 秒仍无 `loadedmetadata` 时会留下原生媒体状态快照。探测失败时继续原有路线 A 尝试；这不是默认 CF 兼容播放成功，也不构成真实浏览器验收。
-- 回归测试加入 `tests/cenc-probe.test.mjs`，覆盖尾部 `moov`、Range 语义和 EME 逐项隔离。新版本必须同时同步 `VERSION`、`package.json`、API VERSION、前端版本和 HTML 缓存标识。
-- 当前仍未完成路线 A 的 Firefox/Edge 实际出画与 seek 验收；路线 B 的解密→fMP4/MSE 完整媒体管线仍未实现/验收。默认 CF/WASM CENC 播放保持原样。
-- 开发/实验仓库：`xiaobei206/beixiaoguo-CF-next`；生产参考仓库 `xiaobei206/beixiaoguo-CF` 仅只读。本轮未部署测试站或生产环境。
-- 浏览器实测历史与验证步骤见 [docs/direct-connect-validation.md](docs/direct-connect-validation.md)，A/B 技术背景见 [docs/AI-STUDIO-REVIEW-CN.md](docs/AI-STUDIO-REVIEW-CN.md)。
+- Edge 158 的 v0.1.44 实测已记录：音视频轨 encryption scheme=Unencrypted，audio/video decrypting demuxer stream 均为 false，音频解码器为 FFmpegAudioDecoder。这支持普通 <video src> progressive MP4 播放路径没有建立 CENC 解密配置的判断。
+- v0.1.45 增加主站 DEBUG 的手动路线 B 预检：直接 Range/CORS、实际 MP4 metadata/codec、现有 Go/WASM CENC layout 与有限 mdat 窗口、MSE 编码能力。该操作不是播放，不改变默认兼容模式。
+- 媒体 Range 设硬上限：每次 ≤ 2 MiB、累计 ≤ 4 MiB、最多 32 请求；独立 metadata probe 的 moov 上限 2 MiB；最多检查 4 个 64 KiB mdat 窗口。不将签名 URL、密钥、KID、媒体字节写入 DEBUG。
+- 即使有限窗口有字节变化，也只说明 WASM 解密路径作用于媒体样本字节，不能声称明文正确或真实 MSE 播放成功。fMP4 重封装、SourceBuffer append、音视频连续播放仍为后续工作。
+- 开发/实验仓库为 xiaobei206/beixiaoguo-CF-next；生产参考仓库 xiaobei206/beixiaoguo-CF 只读。本轮不手工部署测试站或生产环境。
+
 ## 最新浏览器证据摘要
 
 - Firefox 161 / v0.1.36：候选 hvc1、hev1 与 AAC 的 videoCanPlayType/audioCanPlayType 均为 probably，MediaSource.isTypeSupported 均为 true；但 episode 3、4 的 requestMediaKeySystemAccess 返回 NotSupportedError，后续 EME/播放阶段未运行。
@@ -37,4 +37,4 @@ xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端直连分级实验线�
 
 ## 下一步第一动作
 
-v0.1.36 代码 Run #72 全绿后，部署到独立测试 Pages，使用同一受保护分集在 Edge 158 和 Firefox 161 各试一次。首先检查新增的 playback.cenc.eme-direct.codec-support：逐个查看 videoCanPlayType、audioCanPlayType、videoMediaSourceSupport、audioMediaSourceSupport 与 capabilityBasis。若仍报 Format error，再结合 DevTools Network 中原生 video 实际请求的 Range/响应，并继续解析完整 hvcC；Range Fetch 的 206 不等于原生 video 已成功读取。默认 CF/WASM Range 解密保持不变，生产流量不动。
+确认 v0.1.45 提交后的 GitHub Actions 全绿，再将其部署到独立测试 Pages（不触碰生产）。Edge 158 打开同一受保护分集，选择路线 A 后在 DEBUG 点击“路线 B · Range/WASM 预检”。重点查看 route-b.range-probe 是否返回 206 且 Content-Range 可读、route-b.layout-opened 是否识别到受保护 CENC layout、decrypt-window 的 changedByteCount 是否大于 0，以及真实 hvcC/AAC 对应的 MSE codec capability。预检通过仍不等于能播放；下一阶段需要构造 fMP4 并实际 append 到 MSE。

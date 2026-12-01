@@ -19,9 +19,10 @@
   let playbackHeartbeatTimer = 0;
   let playerControlsTimer = 0;
   let clearKeyPlaybackDisposer = null;
+  let activeRouteBInput = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.44";
+  const APP_VERSION = "0.1.45";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -1617,6 +1618,7 @@
   }
 
   function stopPlayback() {
+    activeRouteBInput = null;
     endTemporaryBoost();
     setPlaybackActivity(false);
     clearBrowserPreloads();
@@ -2326,6 +2328,7 @@
     updateMediaSessionMetadata();
     setMediaSessionPlaybackState("paused");
     const requestID = ++playback.requestId;
+    activeRouteBInput = null;
     const previousClearKeyDisposer=clearKeyPlaybackDisposer;clearKeyPlaybackDisposer=null;
     if(previousClearKeyDisposer){
       try{await previousClearKeyDisposer();}catch(error){debugWrite("warn","player.cenc.eme.cleanup.failed",{message:String(error&&error.message||error).slice(0,180)});}
@@ -2425,6 +2428,7 @@
         if(mediaURL.protocol!=="https:"||mediaURL.origin===window.location.origin||mediaURL.username||mediaURL.password)
           throw new Error("路线 A 返回的媒体地址不是有效的 HTTPS 上游地址。");
         emeDirectState={episodeNumber,mediaURL:mediaURL.href,mediaHost:mediaURL.hostname,encryptedEventSeen:false,initDataBytes:0,loadedMetadataSeen:false,corsProbeStarted:false,codecSupport:null,keyIdsFallbackState:"not-attempted"};
+        activeRouteBInput={url:mediaURL.href,keyHex:clearKeyHex,episodeNumber,mediaHost:mediaURL.hostname,codec:String(info.codec||"")};
         debugWrite("info","playback.cenc.eme-direct.start",{episodeNumber,mediaHost:mediaURL.hostname,codec:String(info.codec||""),contentKeyPresent:!!clearKeyHex,mediaBodyVia:"browser-to-upstream",cfMediaProxy:false,referrerPolicy:"document-no-referrer"});
         const clearKeyModule=await import("/assets/clear-key.js?v="+APP_VERSION);
         if(requestID!==playback.requestId)return;
@@ -2794,6 +2798,49 @@
   });
   $("#debug-refresh").addEventListener("click", refreshDebugPanel);
   $("#debug-copy-upstream").addEventListener("click", copyCurrentUpstreamTestAddress);
+  $("#debug-route-b-preflight").addEventListener("click", async () => {
+    const button = $("#debug-route-b-preflight");
+    if (!activeRouteBInput) {
+      showToast("请先选择路线 A 并打开一集受保护视频，再运行路线 B 预检。");
+      return;
+    }
+    const input = Object.assign({}, activeRouteBInput);
+    button.disabled = true;
+    debugWrite("info", "playback.cenc.route-b.preflight.start", {
+      episodeNumber: input.episodeNumber, mediaHost: input.mediaHost,
+      keyPresent: /^[a-fA-F0-9]{32}$/.test(input.keyHex),
+      mediaBodyVia: "browser-to-upstream", cfMediaProxy: false, playbackStarted: false
+    });
+    try {
+      const module = await import("/assets/route-b.js?v=" + APP_VERSION);
+      const result = await module.runRouteBPreflight(input, (event) => {
+        if (!event || !event.event) return;
+        debugWrite(event.level || "info", event.event,
+          Object.assign({episodeNumber: input.episodeNumber, mediaHost: input.mediaHost}, event.detail || {}));
+      });
+      debugWrite(result.ok ? "info" : "warn", "playback.cenc.route-b.preflight.result", {
+        episodeNumber: input.episodeNumber, mediaHost: input.mediaHost,
+        verdictCode: result.verdictCode || "", rangeReadable: !!result.rangeReadable,
+        protectedLayoutOpened: !!result.protectedLayoutOpened,
+        mediaWindowsTried: result.mediaWindowsTried ?? null,
+        changedByteCount: result.changedByteCount ?? null,
+        rangeRequests: result.rangeRequests ?? 0, rangeBytes: result.rangeBytes ?? 0,
+        playbackProven: false, mseCombinedSupported: result.mseSupport?.combinedSupported ?? null
+      });
+      showToast(result.ok
+        ? "路线 B 预检通过了 Range、CENC 布局与有限解密窗口；尚未验证真实播放。"
+        : "路线 B 预检未通过或证据不足，请查看 DEBUG 的失败阶段。");
+    } catch (error) {
+      debugWrite("error", "playback.cenc.route-b.preflight.exception", {
+        episodeNumber: input.episodeNumber, mediaHost: input.mediaHost,
+        errorName: String(error && error.name || "Error"),
+        failureClass: String(error && error.routeBFailureClass || "preflight-exception")
+      });
+      showToast("路线 B 预检异常；未切换播放模式，请查看 DEBUG。");
+    } finally {
+      button.disabled = false;
+    }
+  });
   $("#debug-copy").addEventListener("click", async () => {
     const payload = JSON.stringify(debugBundle(), null, 2);
     try {

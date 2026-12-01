@@ -13,8 +13,8 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <title>贝小果 Lite · 短剧时间</title>
-  <link rel="stylesheet" href="/assets/app.css?v=0.1.44">
-  <script defer src="/assets/app.js?v=0.1.44"></script>
+  <link rel="stylesheet" href="/assets/app.css?v=0.1.45">
+  <script defer src="/assets/app.js?v=0.1.45"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -80,7 +80,7 @@
     </main>
 
     <footer class="footer">
-      <span>贝小果 <b>0.1.44</b></span>
+      <span>贝小果 <b>0.1.45</b></span>
       <span>通过 Cloudflare 边缘网络提供服务 · 收藏与会话标识保存在当前浏览器</span>
     </footer>
   </div>
@@ -132,7 +132,7 @@
           <select id="playback-settings-browser-count"><option value="0">0 集 · 关闭</option><option value="1">1 集</option><option value="2">2 集</option></select>
         </section>
       </div>
-      <p class="playback-settings-note">路线 A 由 CF 获取播放信息，视频正文由浏览器直接读取上游并尝试原生 EME ClearKey；不支持时会明确报错，不会静默切回 CF。路线 B（本地 Range/WASM CENC）待路线 A 完成真实设备验证后再独立推进。全直连实验仍在 DEBUG 的“连接等级”中单独保留。</p>
+      <p class="playback-settings-note">路线 A 由 CF 获取播放信息，视频正文由浏览器直接读取上游并尝试原生 EME ClearKey；不支持时会明确报错，不会静默切回 CF。路线 B 目前提供手动 Range/WASM 可行性预检，用于验证跨域 Range、CENC 布局和 MSE 编码能力；这还不是可播放实现，完整 fMP4/MSE 管线仍待开发。全直连实验仍在 DEBUG 的“连接等级”中单独保留。</p>
       <div class="playback-settings-actions"><button id="playback-settings-reset" class="settings-secondary" type="button">恢复本设备推荐值</button><button id="playback-settings-save" class="settings-primary" type="button">保存并应用</button></div>
     </div>
   </dialog>
@@ -162,9 +162,10 @@
         <button id="debug-refresh" class="settings-secondary" type="button">↻ 刷新日志</button>
         <button id="debug-copy" class="settings-primary" type="button">复制完整诊断包</button>
         <button id="debug-copy-upstream" class="settings-secondary" type="button">复制当前集上游测试地址</button>
+        <button id="debug-route-b-preflight" class="settings-secondary" type="button">路线 B · Range/WASM 预检</button>
         <button id="debug-clear" class="settings-secondary" type="button">清空本会话日志</button>
       </div>
-      <p class="debug-privacy">诊断日志不会展示请求参数、Cookie、签名 URL 或内容密钥。只有点击“复制当前集上游测试地址”时才会单独取得并复制上游临时地址；该地址可能带有短时签名，请勿分享或写入日志。</p>
+      <p class="debug-privacy">诊断日志不会展示请求参数、Cookie、签名 URL 或内容密钥。只有点击“复制当前集上游测试地址”时才会单独取得并复制上游临时地址；路线 B 预检仅在内存使用当前媒体地址和 ClearKey，不把它们写入 DEBUG。临时地址可能带有短时签名，请勿分享或写入日志。</p>
       <pre id="debug-output" class="debug-output" aria-live="polite">等待日志…</pre>
     </div>
   </dialog>

@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  ROUTE_B_LIMITS,
+  parseContentRange,
+  parseTopLevelBoxHeader,
+  summarizeMseSupport
+} from "../assets/route-b.js";
+
+test("Range parser requires a concrete, internally consistent byte range", () => {
+  assert.deepEqual(parseContentRange("bytes 0-0/12345"), { start: 0, end: 0, total: 12345 });
+  assert.deepEqual(parseContentRange("bytes 65536-131071/1000000"), { start: 65536, end: 131071, total: 1000000 });
+  for (const value of ["", "bytes */123", "bytes 2-1/10", "bytes 0-9/9", "items 0-1/10", "bytes 0-1/*"]) {
+    assert.equal(parseContentRange(value), null, value);
+  }
+});
+
+test("MP4 top-level header parser supports standard, extended-size and to-EOF boxes", () => {
+  const normal = new Uint8Array([0,0,0,16, 109,100,97,116, 1,2,3,4,5,6,7,8]);
+  assert.deepEqual(parseTopLevelBoxHeader(normal, 0, 100), {
+    valid: true, type: "mdat", offset: 0, size: 16, headerBytes: 8,
+    payloadOffset: 8, end: 16, payloadBytes: 8
+  });
+  const extended = new Uint8Array([0,0,0,1, 102,116,121,112, 0,0,0,0,0,0,0,16]);
+  assert.equal(parseTopLevelBoxHeader(extended, 0, 100).headerBytes, 16);
+  assert.equal(parseTopLevelBoxHeader(extended, 0, 100).size, 16);
+  const toEnd = new Uint8Array([0,0,0,0, 109,100,97,116]);
+  assert.equal(parseTopLevelBoxHeader(toEnd, 20, 120).size, 100);
+  assert.equal(parseTopLevelBoxHeader(new Uint8Array([1,2]), 0, 100).valid, false);
+  const invalid = new Uint8Array([0,0,0,4, 109,100,97,116]);
+  assert.equal(parseTopLevelBoxHeader(invalid, 0, 100).valid, false);
+});
+
+test("MSE capability reporting probes separate tracks and the combined codec string", () => {
+  const seen = [];
+  const FakeMediaSource = {
+    isTypeSupported(type) {
+      seen.push(type);
+      return type.includes("hvc1") || type.includes("mp4a.40.2");
+    }
+  };
+  const result = summarizeMseSupport(FakeMediaSource, "hvc1.1.6.L186", "mp4a.40.2");
+  assert.equal(result.mediaSourceAvailable, true);
+  assert.equal(result.videoSupported, true);
+  assert.equal(result.audioSupported, true);
+  assert.equal(result.combinedSupported, true);
+  assert.equal(seen.length, 3);
+  assert.match(seen[0], /hvc1\.1\.6\.L186/);
+  assert.match(seen[1], /mp4a\.40\.2/);
+  assert.match(seen[2], /hvc1\.1\.6\.L186,mp4a\.40\.2/);
+  assert.deepEqual(
+    { maxRequests: ROUTE_B_LIMITS.maxRequests, maxRangeBytes: ROUTE_B_LIMITS.maxRangeBytes, maxMediaWindows: ROUTE_B_LIMITS.maxMediaWindows },
+    { maxRequests: 32, maxRangeBytes: 4 * 1024 * 1024, maxMediaWindows: 4 }
+  );
+});
+
+test("MSE capability reporting does not claim support when MediaSource is unavailable", () => {
+  const result = summarizeMseSupport(null, "hvc1.1.6.L186", "mp4a.40.2");
+  assert.equal(result.mediaSourceAvailable, false);
+  assert.equal(result.videoSupported, null);
+  assert.equal(result.audioSupported, null);
+  assert.equal(result.combinedSupported, null);
+});

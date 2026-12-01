@@ -8,7 +8,7 @@ import { resolveMediaSourceForDiagnostic } from "../../media-source-diagnostic.j
 import { normalizePlaybackPrefetchOptions } from "../../playback-prefetch-options.js";
 import { buildEmeDirectPlaybackInfo, EME_DIRECT_NO_STORE_HEADERS, normalizePlaybackMediaMode } from "../../playback-mode.js";
 
-const VERSION = "0.1.44";
+const VERSION = "0.1.45";
 const MAX_CLIENTS = 128;
 const MAX_PROFILES = 256;
 const clients = new Map();

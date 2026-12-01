@@ -1,6 +1,14 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.44 — AAC roll / 首样本 CENC 辅助信息诊断（CI 全绿，Edge 实播仍未解决）
+## 当前阶段：v0.1.45 — 路线 B Range/WASM 可行性预检（需等待本提交 CI 和测试站实测）
+
+### v0.1.45 本轮目标与新浏览器证据
+- 用户提供 Edge 158 media-internals：音视频轨均报告 encryption scheme=Unencrypted，audio/video decrypting demuxer stream 均为 false，音频解码器是 FFmpegAudioDecoder。该记录强力支持当前普通 <video src> progressive MP4 路径没有建立 CENC 解密配置的判断。
+- 新增主站 DEBUG 的手动“路线 B · Range/WASM 预检”。仅当用户选择路线 A 并打开受保护分集时，前端才在内存持有本次上游媒体 URL 和 ClearKey；点击预检后才进行直连读取。URL 和 key 不写入 DEBUG 或持久化存储。
+- 预检仅报告严格限额 Range、MP4 metadata、已有 Go/WASM CENC layout open、有限 mdat 窗口的变化字节数以及 MSE codec capability。窗口字节发生变化并不证明解密正确，也不证明 MSE 播放成功。
+- Range 限额：单次不超过 2 MiB，CENC 预检累计响应正文不超过 4 MiB、最多 32 次请求；metadata probe 另有 2 MiB moov 上限；最多试验 4 个 64 KiB mdat 窗口。遇到 CORS/网络不可读只输出可区分到的错误类别，不武断归因。
+- 真实 fMP4 初始化段/媒体段构造、逐样本音视频明文验证、SourceBuffer append、实际出画/声音、seek 与连续播放均未完成。默认兼容模式保持不变，Route B 不自动接管播放。
+- 当前代码提交、CI、测试站是否部署分别记录；本提交不触发手工 Pages 部署，生产仓库保持只读。
 
 ### v0.1.43 Edge 实测结论（2026-12-01）
 - 第 5 集：`audioSampleCount=5982`、`audioFirstSampleSize=185`、`audioMediaTimescale=44100`、`audioSttsFirstSampleDelta=1024`、`audioEditListFirstMediaTime=2048`。第 6 集同样是 185 字节首样本、44100 timescale、1024 delta、2048 edit media_time；错误包同样为 size 185、duration 23220 μs、timestamp -46440 μs。

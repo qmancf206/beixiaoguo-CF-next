@@ -1,4 +1,23 @@
 # 客户端直连分级验证计划与结果表
+## 2026-12-01 — Edge 158 Route A / Route B 预检基线
+
+用户提供的 v0.1.44 edge://media-internals 播放器记录：
+- 音频与视频轨 encryption scheme 都是 Unencrypted。
+- kIsAudioDecryptingDemuxerStream=false、kIsVideoDecryptingDemuxerStream=false。
+- kAudioDecoderName=FFmpegAudioDecoder；AAC 初始包报 timestamp=-46440、duration=23220、size=185、encrypted=0，随后 PIPELINE_ERROR_DECODE。
+- 该证据强力支持当前普通 <video src> progressive MP4 路径没有进入需要的 CENC 解密管线。结论限定于本次 Edge 158 和对应媒体路径，不外推成所有浏览器的统一行为。
+
+v0.1.45 手动路线 B 预检步骤：
+1. 在主站播放设置中选择“路线 A · 原生 EME，视频正文直连（实验）”，打开同一受保护分集。
+2. 打开主站 DEBUG，点击“路线 B · Range/WASM 预检”。
+3. 查看 playback.cenc.route-b.range-probe、metadata、mse-capability、layout-opened 和 decrypt-window 事件。日志仅包含 host、阶段、状态、字节计数和布尔值，不包含签名 URL、ClearKey、KID 或媒体正文。
+4. Range 限额：单次不超过 2 MiB、CENC 预检累计不超过 4 MiB、最多 32 次；metadata probe 的 moov 上限 2 MiB；最多检查 4 个 64 KiB mdat 窗口。
+
+判读边界：
+- RANGE_AND_CENC_LAYOUT_PASS_DECRYPT_WINDOW_TOUCHED 只表示浏览器 Range 可读、现有 Go/WASM 打开受保护 layout，且有限 mdat 窗口中有字节被改动；不证明明文正确、MSE append、出画/声音或连续播放。
+- BLOCKED_DIRECT_RANGE_READ 表示受限 Range 读取条件未满足，可能与 CORS、网络、HTTP 状态或 Content-Range 暴露/匹配有关；不能把所有 Fetch 失败直接称作 CORS。
+- 预检不改变默认兼容模式，不启动播放、不做全片下载，也不执行 Pages 部署；生产仓库保持只读。
+
 
 ## 当前结论（v0.1.37，自动化待最新 CI 确认）
 

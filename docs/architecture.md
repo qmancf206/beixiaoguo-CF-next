@@ -4,6 +4,15 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端实验线，保留完整 CF 应用功能，并通过明确模式对照，验证浏览器直连的可行范围。无账号登录、不建立持久用户数据库；收藏与历史在浏览器本地。生产参考仓库 xiaobei206/beixiaoguo-CF 只读，测试不能改动生产 Pages/DNS/Worker routes 或正式流量。
 
+## v0.1.45：路线 B 的有界 Range/WASM 可行性预检
+
+- 主站 DEBUG 的 Route B 预检仅由用户手动触发；它复用本次 Route A 会话内存中的上游媒体地址与 ClearKey，不把二者写入 DEBUG/localStorage。
+- 首次探测要求直连请求返回 206 Partial Content，并要求 Content-Range 对请求区间及总长度可读、有效且一致。Range Fetch 不可读时只记录可观察到的网络/CORS/HTTP 类别，不凭单条 TypeError 断定一定是 CORS。
+- CENC layout fetch 限制为最多 32 个请求、累计 Range 正文不超过 4 MiB、单个响应不超过 2 MiB；metadata probe 另有 2 MiB moov 上限。只检查最多 4 个 64 KiB mdat 窗口。
+- 使用现有 edge-cenc/cenc Go/WASM progressive MP4 CENC 解析器；报告 protected layout 是否打开、有限 mdat 窗口内是否出现字节变化。字节变化不等于逐字节明文正确。
+- MediaSource.isTypeSupported() 仅报告浏览器的类型能力声明。v0.1.45 尚未完成样本级正确性验证、progressive MP4 到合法 fMP4 初始化段/媒体段转换、SourceBuffer.appendBuffer 或真实播放/seek 验收。
+- 默认兼容模式保持原样；Route B 预检失败不自动切换播放，不进行全片下载，也不触发生产部署。
+
 ## v0.1.37：路线 A 的有界诊断
 
 - `assets/cenc-probe.js` 和 public 发布副本执行纯内存 ISO-BMFF 诊断：先读取不超过 64 KiB 的前缀，最多读取 2 MiB 的完整 `moov`，同时支持 `largesize` 和 `moov` 位于大 `mdat` 之后。

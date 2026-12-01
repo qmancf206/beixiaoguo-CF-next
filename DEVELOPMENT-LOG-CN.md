@@ -1,3 +1,12 @@
+## 2026-12-01 — v0.1.45：路线 B 直连 Range / CENC WASM 可行性预检
+
+- 新的 Edge 158 media-internals 记录显示：音视频轨 encryption scheme 都是 Unencrypted，kIsAudioDecryptingDemuxerStream=false、kIsVideoDecryptingDemuxerStream=false，实际音频解码器为 FFmpegAudioDecoder。该证据支持当前普通 <video src> progressive MP4 路径未进入 CENC 解密管线；不外推为所有浏览器的统一结论。
+- 新增手动 Route B 预检按钮；只复用当次 Route A 会话内存中的媒体 URL/ClearKey，不把二者写入 DEBUG、localStorage 或历史。默认兼容模式与失败行为保持不变。
+- 预检限额：每次 Range ≤ 2 MiB、CENC Range 正文累计 ≤ 4 MiB、最多 32 次请求；独立 metadata probe 的 moov 上限为 2 MiB；最多检查 4 个 64 KiB mdat 窗口。
+- 使用现有 edge-cenc/cenc Go/WASM 解析 progressive MP4 CENC layout，报告有限 mdat 窗口是否出现字节变化。该结果不是明文正确性证明，更不是播放成功证明。
+- 新增实际 hvcC 视频 codec、音频 codec 与 MediaSource.isTypeSupported() 的分轨/组合能力探测；能力 API 不证明 SourceBuffer.appendBuffer 或实际解码成功。
+- v0.1.45 未实现 fMP4 重封装、SourceBuffer 真实播放、seek 或连续媒体调度。是否部署测试 Pages 以独立确认记录为准；生产仓库与正式流量未修改。
+
 # 开发日志 — 贝小果 Next
 
 ## 2026-12-01 — v0.1.44：解析 AAC roll 预滚信息及首样本 CENC 辅助数据

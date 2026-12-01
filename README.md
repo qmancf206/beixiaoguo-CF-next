@@ -2,7 +2,15 @@
 
 贝小果 Next（xiaobei206/beixiaoguo-CF-next）是从既有贝小果 CF 应用中分离出来的匿名浏览器客户端实验线。它保留完整的发现、搜索、短剧详情、分集、收藏/历史、播放设置与 DEBUG，重点比较不同程度的浏览器直连，同时保留现有 CF 兼容播放作为基线。它不是生产仓库，也不是单纯的 CORS 检测页。
 
-## 当前版本与判断（v0.1.42，2026-12-01）
+## 当前版本与判断（v0.1.45，2026-12-01）
+
+- Edge 158 的 v0.1.44 media-internals 显示音视频轨均为 Unencrypted，audio/video decrypting demuxer stream 均为 false，音频解码器为 FFmpegAudioDecoder；当前普通 progressive MP4 的 Route A 没有进入我们需要的 CENC 解密链路。
+- v0.1.45 在主站 DEBUG 增加用户手动触发的路线 B Range/WASM 预检：验证跨域 Range/Content-Range、使用现有 Go/WASM 打开 CENC layout、检查有限 mdat 窗口和实际 codec 的 MSE 类型能力。
+- 预检不是播放器。明文正确性、fMP4 重封装、SourceBuffer append、真实音视频播放、seek 和连续播放仍待实现与验收。
+- 默认 CF 兼容模式不变，不自动回退，不下载整集。预检读取限额为单次 Range ≤2 MiB、最多 32 次、CENC 累计响应正文 ≤4 MiB；moov 上限 2 MiB，最多检查 4 个 64 KiB 窗口。
+- 生产参考仓库 xiaobei206/beixiaoguo-CF 只读；本轮不进行 Pages 手工部署或生产部署。
+
+## 历史记录：v0.1.42（2026-12-01）
 
 - 用户提供的 Edge 158 / 0.1.41 DEBUG 已证明：第 4、5 集音轨的外层 sample entry 为 `enca`，保护 scheme 为 `cenc`，最终 EME 配置也报告 `audioProtectionState=protected`。因此 v0.1.41 中“明确清音轨就从 EME 能力中移除”的分支没有在这些分集上触发；它不是本次失败的解决方案。
 - EME 链本身已执行：没有 PSSH 时 `keyids` session 请求成功，license update 成功，状态为 `usable`，媒体 metadata 与缓冲也能读出。但第 3、4、5 集均在 AAC 包解码时报 `PIPELINE_ERROR_DECODE`，具体包摘要为 `timestamp=-46440 duration=23220 size=185 encrypted=0`。这不足以单独证明是负时间戳问题，也不能证明音轨是清流。

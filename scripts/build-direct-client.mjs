@@ -7,6 +7,7 @@ const files = [
   ["assets/openhongguo-runtime.js", "public/assets/openhongguo-runtime.js"],
   ["assets/local-data.js", "public/assets/local-data.js"],
   ["assets/clear-key.js", "public/assets/clear-key.js"],
+  ["assets/route-b.js", "public/assets/route-b.js"],
 ];
 
 for (const [from, to] of files) {

@@ -6,7 +6,7 @@ const required = [
   "public/direct.html", "public/assets/direct-app.js", "public/assets/direct-client.css",
   "public/assets/openhongguo-runtime.js", "public/assets/local-data.js", "public/assets/clear-key.js",
   "functions/playback-mode.js", "tests/playback-mode.test.mjs", "tests/clear-key.test.mjs",
-  "public/assets/openhongguo.wasm", "public/assets/wasm_exec.js",
+  "public/assets/openhongguo.wasm", "public/assets/wasm_exec.js", "public/assets/cenc-range.wasm", "assets/route-b.js", "public/assets/route-b.js", "tests/route-b.test.mjs",
   "assets/app.js", "assets/client.css", "assets/openhongguo-runtime.js", "assets/local-data.js", "assets/clear-key.js",
   "scripts/build-direct-client.mjs", "scripts/smoke-openhongguo-wasm.mjs",
   "cmd/openhongguo-wasm/main.go", "cmd/openhongguo-wasm/main_stub.go",
@@ -48,7 +48,18 @@ const clearKey = await readFile("assets/clear-key.js", "utf8");
 const publicClearKey = await readFile("public/assets/clear-key.js", "utf8");
 const cencProbe = await readFile("assets/cenc-probe.js", "utf8");
 const publicCencProbe = await readFile("public/assets/cenc-probe.js", "utf8");
-if (cencProbe !== publicCencProbe ||
+const routeBSource = await readFile("assets/route-b.js", "utf8");
+const publicRouteB = await readFile("public/assets/route-b.js", "utf8");
+if (routeBSource !== publicRouteB ||
+    !routeBSource.includes("maxRangeBytes: 4 * 1024 * 1024") ||
+    !routeBSource.includes("maxSingleRange: 2 * 1024 * 1024") ||
+    !routeBSource.includes("maxMediaWindows: 4") ||
+    !routeBSource.includes("playbackProven: false") ||
+    !html.includes('id="debug-route-b-preflight"') ||
+    !js.includes("playback.cenc.route-b.preflight.start") ||
+    !js.includes("playback.cenc.route-b.preflight.result") ||
+    !worker.includes('const VERSION = "' + version + '"') ||
+    cencProbe !== publicCencProbe ||
     !cencProbe.includes("parseIsoBmffInitializationMetadata") ||
     !cencProbe.includes("probeDirectMediaMetadata") ||
     !cencProbe.includes("runClearKeyEmeMatrix") ||
