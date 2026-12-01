@@ -47,7 +47,7 @@ function fixtureAudioTrack(protection = "clear", kidByte = 0xcd, encryptionBoxTy
   if (diagnostics.includeCencAux) {
     const firstSampleIv = new Uint8Array(8).fill(0x5a);
     const firstSamplePairs = join(u16(2), u16(3), u32(90), u16(4), u32(88));
-    sampleEncryptionBoxes.push(fullBox("senc", join(u32(2), u32(3), firstSampleIv, firstSamplePairs)));
+    sampleEncryptionBoxes.push(box("senc", join(new Uint8Array([0, 0, 0, 2]), u32(3), firstSampleIv, firstSamplePairs)));
     sampleEncryptionBoxes.push(fullBox("saiz", join(new Uint8Array([22]), u32(3))));
   }
   if (diagnostics.includeRoll) {
