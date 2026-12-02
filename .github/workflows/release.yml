@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - VERSION
+      - CHANGELOG.md
   workflow_dispatch:
 
 permissions:
