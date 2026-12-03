@@ -2797,6 +2797,25 @@
     debugWrite("info", "connection.mode.current", { mode: "edge-hybrid" });
   });
   $("#debug-refresh").addEventListener("click", refreshDebugPanel);
+  $("#debug-reset-anonymous").addEventListener("click", async () => {
+    const button = $("#debug-reset-anonymous");
+    if (!window.confirm(
+      "更换当前浏览器会话的 CF 混合模式匿名身份？其他浏览器会话不受影响。不会清除收藏、观看历史、播放进度或播放设置。注册失败时 SDK 会尝试恢复原身份。"
+    )) return;
+    button.disabled = true;
+    debugWrite("info", "anonymous.identity.reset.manual.requested", { scope: "current-browser-session", automaticRotation: false });
+    try {
+      const result = await request("/api/v1/identity/reset", { method: "POST" });
+      debugWrite("info", "anonymous.identity.reset.manual.succeeded", { scope: result.scope || "current-browser-session" });
+      showToast(result.message || "当前浏览器会话的匿名身份已更换");
+      await refreshDebugPanel();
+    } catch (error) {
+      debugWrite("error", "anonymous.identity.reset.manual.failed", { scope: "current-browser-session", message: error.message || String(error) });
+      showToast(error.message || "匿名身份更换失败");
+    } finally {
+      button.disabled = false;
+    }
+  });
   $("#debug-copy-upstream").addEventListener("click", copyCurrentUpstreamTestAddress);
   $("#debug-route-b-preflight").addEventListener("click", async () => {
     const button = $("#debug-route-b-preflight");
