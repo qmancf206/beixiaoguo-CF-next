@@ -161,11 +161,12 @@
       <div class="debug-actions">
         <button id="debug-refresh" class="settings-secondary" type="button">↻ 刷新日志</button>
         <button id="debug-copy" class="settings-primary" type="button">复制完整诊断包</button>
+        <button id="debug-reset-anonymous" class="settings-secondary" type="button">更换当前会话匿名设备</button>
         <button id="debug-copy-upstream" class="settings-secondary" type="button">复制当前集上游测试地址</button>
         <button id="debug-route-b-preflight" class="settings-secondary" type="button">路线 B · Range/WASM 预检</button>
         <button id="debug-clear" class="settings-secondary" type="button">清空本会话日志</button>
       </div>
-      <p class="debug-privacy">诊断日志不会展示请求参数、Cookie、签名 URL 或内容密钥。只有点击“复制当前集上游测试地址”时才会单独取得并复制上游临时地址；路线 B 预检仅在内存使用当前媒体地址和 ClearKey，不把它们写入 DEBUG。临时地址可能带有短时签名，请勿分享或写入日志。</p>
+      <p class="debug-privacy">“更换当前会话匿名设备”仅重置此浏览器的 CF 混合模式匿名档案，不影响其他浏览器会话；不会清除收藏、历史或播放设置。诊断日志不会展示请求参数、Cookie、签名 URL 或内容密钥。只有点击“复制当前集上游测试地址”时才会单独取得并复制上游临时地址；路线 B 预检仅在内存使用当前媒体地址和 ClearKey，不把它们写入 DEBUG。临时地址可能带有短时签名，请勿分享或写入日志。</p>
       <pre id="debug-output" class="debug-output" aria-live="polite">等待日志…</pre>
     </div>
   </dialog>
