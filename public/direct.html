@@ -86,8 +86,10 @@
       <div class="direct-debug-actions">
         <button id="direct-debug-refresh" class="secondary-button" type="button">刷新事件</button>
         <button id="direct-debug-copy" class="primary-button" type="button">复制完整诊断包</button>
+        <button id="direct-debug-reset-identity" class="secondary-button" type="button">更换当前浏览器匿名设备</button>
         <button id="direct-debug-clear" class="secondary-button" type="button">清空本会话 DEBUG</button>
       </div>
+      <p class="local-note">手动更换只清理当前浏览器 IndexedDB 中的匿名设备档案并注册新身份，不影响其他浏览器，也不会删除收藏、观看历史或播放进度。自动身份轮换保持关闭。</p>
       <pre id="direct-debug-output" class="direct-debug-output">等待请求事件…</pre>
     </div>
   </dialog>
