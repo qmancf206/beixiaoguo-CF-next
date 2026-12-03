@@ -9,7 +9,9 @@ import { join } from "node:path";
 
 const SDK_REPOSITORY = "xiaobei206/openhongguo";
 const SDK_GIT_URL = "https://github.com/xiaobei206/openhongguo.git";
-const SDK_REF = process.env.BXG_OPENHONGGUO_REF?.trim() || "v1.0.2";
+const SDK_RELEASE_REF = "v1.0.3";
+const SDK_RELEASE_COMMIT = "c38e6e063173845b3f65f8f294981a38d41321ba";
+const SDK_REF = process.env.BXG_OPENHONGGUO_REF?.trim() || SDK_RELEASE_REF;
 const GO_VERSION = "1.27.4";
 const GO_SHA256 = {
   x64: "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840",
@@ -103,6 +105,9 @@ try {
   run("git", ["checkout", "--detach", "FETCH_HEAD"], { cwd: sdkDir });
   const commit = capture("git", ["rev-parse", "HEAD"], { cwd: sdkDir });
   const remote = capture("git", ["remote", "get-url", "origin"], { cwd: sdkDir });
+  if (SDK_REF === SDK_RELEASE_REF && commit !== SDK_RELEASE_COMMIT) {
+    throw new Error("openhongguo v1.0.3 tag does not resolve to the audited release commit: " + commit);
+  }
   if (!remote.includes("github.com/xiaobei206/openhongguo")) {
     throw new Error("SDK 来源校验失败，拒绝使用非本人仓库：" + remote);
   }
