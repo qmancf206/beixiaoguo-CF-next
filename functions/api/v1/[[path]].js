@@ -1,4 +1,5 @@
 import "../../openhongguo-runtime.js";
+import { loadSeriesDetail } from "../../series-detail.js";
 import { createClient, SearchFilter } from "openhongguo";
 import { ensureCencRuntime } from "../../cenc-runtime.js";
 import { createCencContextRegistry } from "../../cenc-context-registry.js";
@@ -834,9 +835,11 @@ export async function onRequest(context) {
     if (parts[0] === "series" && parts[1]) {
       const seriesId = parts[1];
       if (parts[2] === "detail") {
-        const rows = await callClient(session, "getSeriesBatch", requestTrace, [seriesId]);
-        if (!Array.isArray(rows) || !rows.length) return sendError(404, "SERIES_NOT_FOUND", "没有找到这部短剧。");
-        return sendJson(rows[0]);
+        const detail = await loadSeriesDetail(callClient, session, requestTrace, seriesId, () => {
+          debugRecord(session, "warn", "series.detail.episodes-anonymous-limited", { seriesId }, requestTrace);
+        });
+        if (!detail.series) return sendError(404, "SERIES_NOT_FOUND", "没有找到这部短剧。");
+        return sendJson(detail);
       }
       if (parts[2] === "episodes") {
         return sendJson(await callClient(session, "listEpisodes", requestTrace, seriesId, { cursor: url.searchParams.get("cursor") || "", pageSize: 100 }));
