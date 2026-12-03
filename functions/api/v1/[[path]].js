@@ -696,6 +696,28 @@ export async function onRequest(context) {
     if (request.method !== "GET" && request.method !== "HEAD" && request.method !== "POST" && request.method !== "PUT" && request.method !== "DELETE") {
       return sendError(405, "METHOD_NOT_ALLOWED", "不支持的请求方法");
     }
+    if (parts[0] === "identity" && parts[1] === "reset") {
+      if (request.method !== "POST") return sendError(405, "IDENTITY_RESET_METHOD_NOT_ALLOWED", "匿名身份更换接口仅接受 POST。");
+      const session = getSession(request);
+      requestSession = session;
+      debugRecord(session, "info", "anonymous.identity.reset.started", { scope: "current-browser-session" }, requestTrace);
+      try {
+        await callClient(session, "resetDevice", requestTrace);
+        debugRecord(session, "info", "anonymous.identity.reset.succeeded", { scope: "current-browser-session" }, requestTrace);
+        return sendJson({
+          success: true,
+          scope: "current-browser-session",
+          message: "已更换当前浏览器会话的匿名身份；其他浏览器会话不受影响。",
+        });
+      } catch (error) {
+        debugRecord(session, "error", "anonymous.identity.reset.failed", {
+          scope: "current-browser-session",
+          errorType: String(error?.name || "Error"),
+          message: sanitizeDebugMessage(error?.message || error),
+        }, requestTrace);
+        return sendError(502, "IDENTITY_RESET_FAILED", "匿名身份更换失败；SDK 已尝试保留原身份，请检查网络后重试。");
+      }
+    }
     if (parts[0] === "debug" && parts[1] === "logs") {
       const session = getSession(request);
       if (request.method === "DELETE") {
