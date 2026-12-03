@@ -545,6 +545,33 @@ $("#direct-debug-button").addEventListener("click", () => {
 $("#direct-debug-close").addEventListener("click", () => $("#direct-debug-dialog").close());
 $("#direct-debug-refresh").addEventListener("click", renderDirectDebug);
 $("#direct-debug-copy").addEventListener("click", () => { void copyDirectDebugBundle(); });
+$("#direct-debug-reset-identity").addEventListener("click", async () => {
+  const button = $("#direct-debug-reset-identity");
+  if (!window.confirm(
+    "更换当前浏览器的匿名设备？只影响当前浏览器 IndexedDB 中保存的 SDK 身份；其他浏览器会话不受影响。不会清除收藏、观看历史或播放进度。注册失败时 SDK 会尝试恢复原身份。"
+  )) return;
+  button.disabled = true;
+  debugWrite("info", "anonymous.identity.reset.manual.started", {
+    scope: "current-browser-indexeddb",
+    automaticRotation: false
+  });
+  try {
+    await callSDK("resetDevice", []);
+    debugWrite("info", "anonymous.identity.reset.manual.succeeded", {
+      scope: "current-browser-indexeddb"
+    });
+    showStatus("当前浏览器匿名身份已更换成功；下一次 API 请求将使用新身份。", "success");
+  } catch (error) {
+    debugWrite("error", "anonymous.identity.reset.manual.failed", {
+      scope: "current-browser-indexeddb",
+      message: error.message || String(error)
+    });
+    showStatus(error.message || "匿名身份更换失败；SDK 已尝试恢复原身份。", "error");
+  } finally {
+    button.disabled = false;
+    renderDirectDebug();
+  }
+});
 $("#direct-debug-clear").addEventListener("click", () => {
   directDebugEvents = [];
   try { sessionStorage.removeItem(DIRECT_DEBUG_KEY); } catch {}
