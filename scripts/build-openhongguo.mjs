@@ -106,7 +106,7 @@ try {
   const commit = capture("git", ["rev-parse", "HEAD"], { cwd: sdkDir });
   const remote = capture("git", ["remote", "get-url", "origin"], { cwd: sdkDir });
   if (SDK_REF === SDK_RELEASE_REF && commit !== SDK_RELEASE_COMMIT) {
-    throw new Error("openhongguo v1.0.4 tag does not resolve to the audited release commit: " + commit);
+    throw new Error("openhongguo v1.0.5 tag does not resolve to the audited release commit: " + commit);
   }
   if (!remote.includes("github.com/xiaobei206/openhongguo")) {
     throw new Error("SDK 来源校验失败，拒绝使用非本人仓库：" + remote);
