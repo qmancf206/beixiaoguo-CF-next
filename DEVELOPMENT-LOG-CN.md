@@ -1,3 +1,11 @@
+## [0.1.50 维护修复] — 详情接口调用链与原生客户端对齐（2026-12-04）
+
+- 代码提交：`8bae85d1a24320dc233190010ae583f34247c8aa`。CF-next 的 `/api/v1/series/:id/detail` 从 `getSeriesBatch` 改为 `getSeries` 后接 `listEpisodes`，返回结构仍为 `{series, episodes}`。
+- 只有分集请求返回 `ANONYMOUS_LIMITED` 时容忍空分集，确保仍显示已读取的 series；其他错误继续上抛。没有启用自动换身份，也没有增加无差别重试。
+- 新增 Node helper tests，覆盖调用顺序、响应结构、匿名空分集、其他失败与空 series；加入完整 `npm test`。
+- GitHub Actions CI Run [#47159190863](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/47159190863) 提交时运行中，待确认结果。
+- Next 为独立实验线，本轮不部署测试站或生产环境；真实浏览器和实际上游响应仍待验收。
+
 ## [0.1.50] - 2026-12-03
 
 ### openhongguo v1.0.5 与手动匿名身份更换

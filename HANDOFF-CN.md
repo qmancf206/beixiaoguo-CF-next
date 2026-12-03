@@ -1,5 +1,22 @@
 # 贝小果 Next 当前交接状态
 
+## 当前维护状态补充（2026-12-04；v0.1.50 详情调用链维护修复，CI/实验站验收待确认）
+
+### 当前用户故障与改动
+
+- 用户反馈：Android/iOS 更换匿名身份后恢复播放，浏览器端 Cloudflare / CF-next / N1 Web 仍未恢复。
+- 源码对照已证实原生客户端详情读取采用 `getSeries` + `listEpisodes`；CF-next 原详情 handler 调用 `getSeriesBatch`，SDK 对应另一条 `multi_video_detail/player/v1` 路径。
+- 已提交：`8bae85d1a24320dc233190010ae583f34247c8aa`。详情 API 改为 `getSeries` → `listEpisodes`，保留已有 `{series, episodes}` 返回结构；仅分集调用错误码 `ANONYMOUS_LIMITED` 时保留 series 并返回空 episodes，其他错误继续向调用方暴露。
+- 新增 Node 测试覆盖原生调用顺序、JSON 形状、ANONYMOUS_LIMITED 容错、其他错误传播、空 series。已接入完整 `npm test`。
+- GitHub Actions CI Run [#47159190863](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/47159190863)，上次查询时仍在运行，结果待确认。
+- **Next 仍是实验仓库**：本次只修改 `xiaobei206/beixiaoguo-CF-next` main；不改生产 CF 仓库、不部署正式域名/Worker/Pages、不切换用户流量。CI 通过也不等于独立测试站部署或真实浏览器播放成功。
+
+### 下一步第一动作
+
+1. 确认 Run #47159190863 完整 npm test、Pages Functions、Workers dry-run/runtime smoke 均通过。
+2. 若要验证 Next，先部署独立 HTTPS 测试站；保留默认模式和全直连实验的独立 DEBUG，不对生产环境操作。
+3. 用同一作品验证 detail 与 episodes 请求分别走 `video_detail/v1/`，再验证播放。保留 HTTP 状态、响应字节数与 trace；不要将测试站结论外推为生产修复。
+
 ## 当前阶段：v0.1.50 — 同步 openhongguo v1.0.5，加入手动匿名身份更换且继续禁用自动轮换
 
 ### 本轮问题与策略边界
