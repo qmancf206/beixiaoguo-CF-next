@@ -1,4 +1,4 @@
-## v0.1.48 — 同步 openhongguo v1.0.3
+## v0.1.48 — 同步 openhongguo v1.0.3（CI 已验证）
 
 - 浏览器直连实验和边缘 Go/WASM SDK 默认源码升级至自有正式 Release `openhongguo v1.0.3`，固定并校验 commit `c38e6e063173845b3f65f8f294981a38d41321ba`。
 - 同步 `fallback_api` 编码兼容回退：按上游候选参数请求备用流，优先 H.264；ByteVC2/VVC-only 模型不会再被当作正常视频流。
