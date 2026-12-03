@@ -6,6 +6,10 @@
 - /direct.html DEBUG 增加当前浏览器 IndexedDB 匿名设备更换，保持自动 deviceResets=0；不会清除收藏、观看历史或播放进度。
 - 混合 API client 和全直连 client 均不启用自动身份轮换，仍由用户明确点击后才手动更换。
 - CI 的 Pages Functions/WASM 与 Workers dry-run/runtime smoke 仅验证实验构建；不代表测试站已部署或真实媒体播放已验收。
+### Release scope
+- Signed? No. This experimental Release contains source/build metadata only; no Pages/Workers deployment is performed.
+- Manual identity controls are deliberately scoped to the current browser session (hybrid) or this browser's IndexedDB profile (full-direct).
+
 
 ## v0.1.49 — 同步 openhongguo v1.0.4，保留 Next 手动身份控制
 
