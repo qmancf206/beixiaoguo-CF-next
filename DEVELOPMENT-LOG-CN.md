@@ -1,3 +1,8 @@
+## 2026-12-03 — 修正 v0.1.49 SDK smoke 测试中的旧 pin
+
+- 修正 scripts/smoke-sdk.mjs 将 openhongguoBuild.ref 和 commit 仍断言为 v1.0.3/旧 SHA 的问题，更新为 v1.0.4 / a74e7ea72249c8c16533e4ec4cb565d8daff1dc9。
+- 同步 check-static.mjs 错误提示版本文字，并在 HANDOFF 记录前一轮 direct.html 资源缓存版本不匹配已解决。
+- 新提交仍需重新执行 Windows/Linux npm test、WASM smoke 和 Release。
 ## 2026-12-03 — 修正 v0.1.49 全直连页面缓存版本
 
 - 最新 Windows/Linux npm test 在 scripts/check-static.mjs:180 失败：`Full-direct page cache versions must match VERSION`。
