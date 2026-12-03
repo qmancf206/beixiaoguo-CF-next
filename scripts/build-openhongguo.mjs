@@ -9,8 +9,8 @@ import { join } from "node:path";
 
 const SDK_REPOSITORY = "xiaobei206/openhongguo";
 const SDK_GIT_URL = "https://github.com/xiaobei206/openhongguo.git";
-const SDK_RELEASE_REF = "v1.0.4";
-const SDK_RELEASE_COMMIT = "a74e7ea72249c8c16533e4ec4cb565d8daff1dc9";
+const SDK_RELEASE_REF = "v1.0.5";
+const SDK_RELEASE_COMMIT = "d8b8fcf706bcf711c43d6b29d4556096ca8f6e28";
 const SDK_REF = process.env.BXG_OPENHONGGUO_REF?.trim() || SDK_RELEASE_REF;
 const GO_VERSION = "1.27.4";
 const GO_SHA256 = {
@@ -115,6 +115,8 @@ try {
   const requiredSource = [
     ["sdk/media.go", "resolveVideoTab", "签名 video_tab 备用播放通道"],
     ["sdk/reset.go", "code.Code == 110001", "播放 110001 业务错误识别（供用户显式恢复时诊断）"],
+    ["sdk/reset.go", "cloneDeviceProfile", "手动匿名身份更换失败回滚"],
+    ["sdk/client.go", "loadOrRegisterLocked", "匿名档案并发安全重置"],
     ["sdk/media.go", "ensurePlaybackDeviceActivated", "播放前设备激活"],
     ["sdk/client.go", "ensureDeviceHeartbeat", "设备心跳与 EGDI 刷新"],
     ["sdk/client.go", "KlinkEGDI", "匿名设备 EGDI 身份传递"],
