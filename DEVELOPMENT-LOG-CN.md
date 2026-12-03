@@ -1,3 +1,9 @@
+## 2026-12-03 — 修正 v0.1.49 全直连页面缓存版本
+
+- 最新 Windows/Linux npm test 在 scripts/check-static.mjs:180 失败：`Full-direct page cache versions must match VERSION`。
+- 直接证据：public/direct.html 的 `/assets/direct-app.js`、`/assets/direct-client.css` 和页脚仍为 0.1.48；将其统一改为 0.1.49。此前曾将该失败描述为 Route A/EME 断言，依据不足，现按日志更正。
+- assets/clear-key.js 与 public/assets/clear-key.js 对 cenc-probe 的内部 import query 也已同步 0.1.49，保留原有 EME/CENC 检查。
+- 重新运行完整 Windows/Linux npm test 和 smoke 后才能认为静态门禁已通过。
 ## 2026-12-03 — 修正 v0.1.49 Route A 内部模块缓存键
 
 - v0.1.49 首轮 Linux/Windows npm test 失败于 scripts/check-static.mjs 的 Route A 静态门禁：assets/clear-key.js 仍导入 cenc-probe.js?v=0.1.48，与版本 0.1.49 不一致。
