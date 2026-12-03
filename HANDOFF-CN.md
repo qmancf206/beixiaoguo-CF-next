@@ -3,17 +3,17 @@
 ## 当前阶段：v0.1.50 — 同步 openhongguo v1.0.5，加入手动匿名身份更换且继续禁用自动轮换
 
 ### 本轮问题与策略边界
-- 用户的 Android 诊断捕获到播放 HTTP 200 + 业务码 110001（未知异常/位置异常）；共享 openhongguo v1.0.4 已对 ResolvePlayback 内的该码提供有上限的自动匿名身份轮换。
+- 用户的 Android 诊断捕获到播放 HTTP 200 + 业务码 110001（未知异常/位置异常）；共享 openhongguo v1.0.5 已保留 ResolvePlayback 内的有限 110001 自动恢复策略，并增加失败可回滚的手动 ResetDevice。
 - Next 的 AGENTS/PROTOCOL 明确禁止页面失败时后台自动换设备/重置档案；混合 API client 与全直连 WASM client 都保持 deviceResets=0。出现 110001 后不自动换身份、不静默重试换设备。
 - 当前 Next 是技术实验线；生产参考仓库 xiaobei206/beixiaoguo-CF 只读。不要把实验线 commit、CI 或 release 描述为生产 CF 已更新。
 
 ### 本轮变更
-- SDK 固定到正式 v1.0.4 tag / commit a74e7ea72249c8c16533e4ec4cb565d8daff1dc9；构建源码门禁检查 110001 错误识别逻辑已存在。
+- SDK 固定到正式 v1.0.5 tag / commit d8b8fcf706bcf711c43d6b29d4556096ca8f6e28；构建源码门禁检查 110001 识别逻辑、手动 ResetDevice 失败回滚逻辑均存在。
 - 混合 API default deviceResets=0；全直连 WASM deviceResets=0。
-- 版本目标 0.1.50；修正 `assets/clear-key.js` 对 cenc-probe 的内部 ES module cache query，以及 `public/direct.html` 中 direct-app.js/direct-client.css 的版本键和页脚，source/public 两份必须逐字一致。最终 CI 的错误明示为 `Full-direct page cache versions must match VERSION`：direct.html 仍引用 0.1.48。此前把它说成 EME/Route A 断言不准确，现已按实际日志纠正。
+- 版本目标 0.1.50；主站 DEBUG 新增当前浏览器会话手动换身份 API 和按钮；全直连 `/direct.html` 从 canonical `assets/app.js` 生成按钮，重置当前 IndexedDB profile。自动 deviceResets=0 继续保持。`assets/clear-key.js` 和生成后的 public 镜像将 cenc-probe cache query 对齐 0.1.50。
 
 ### 验证和部署边界
-- 之前 Node/Go SDK/CENC 构建均通过，但 v0.1.49 的 Windows 与 Linux npm test 被 `scripts/check-static.mjs` 的 Route A 资源一致性门禁拦截；需以更新 cache key 后的新 CI 为准。
+- 最终 CI Run #47125701844 已通过 Windows/Linux npm test、Go SDK/CENC、Pages Functions runtime、Workers dry-run/runtime smoke；Release workflow 已由 0.1.50 CHANGELOG 变更触发，待确认正式实验 prerelease 资产。该 Release 不部署 Pages/Workers，真实媒体播放仍待浏览器验收。
 - CI 不证明浏览器真实 CORS、媒体 URL、EME、CENC 解密、MSE append、出画/声音或连续播放通过；这些仍须在独立 HTTPS 测试站按路线分开验收。
 - 不对生产 CF repo、Pages bindings、Worker route、DNS 或用户流量做任何改动/部署。
 
