@@ -1,3 +1,12 @@
+## [0.1.50] - 2026-12-03
+
+### openhongguo v1.0.5 与手动匿名身份更换
+- 混合模式与全直连 SDK 均固定升级至自有正式 Release openhongguo v1.0.5（commit d8b8fcf706bcf711c43d6b29d4556096ca8f6e28）；构建门禁验证播放 110001 处理及 ResetDevice 失败回滚实现。
+- 主站 DEBUG 增加手动更换当前浏览器会话匿名设备；只重置该浏览器 CF 混合模式 profile，不影响其他浏览器会话。
+- /direct.html DEBUG 增加当前浏览器 IndexedDB 匿名设备更换，保持自动 deviceResets=0；不会清除收藏、观看历史或播放进度。
+- 混合 API client 和全直连 client 均不启用自动身份轮换，仍由用户明确点击后才手动更换。
+- CI 的 Pages Functions/WASM 与 Workers dry-run/runtime smoke 仅验证实验构建；不代表测试站已部署或真实媒体播放已验收。
+
 ## v0.1.49 — 同步 openhongguo v1.0.4，保留 Next 手动身份控制
 
 - 默认 Go/WASM 与 Cloudflare SDK 固定升级到自有正式 Release openhongguo v1.0.4，pin commit a74e7ea72249c8c16533e4ec4cb565d8daff1dc9，并更新 build metadata / runtime smoke / release metadata。

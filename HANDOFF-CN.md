@@ -1,6 +1,6 @@
 # 贝小果 Next 当前交接状态
 
-## 当前阶段：v0.1.49 — 同步 openhongguo v1.0.4，Next 禁用自动匿名身份轮换
+## 当前阶段：v0.1.50 — 同步 openhongguo v1.0.5，加入手动匿名身份更换且继续禁用自动轮换
 
 ### 本轮问题与策略边界
 - 用户的 Android 诊断捕获到播放 HTTP 200 + 业务码 110001（未知异常/位置异常）；共享 openhongguo v1.0.4 已对 ResolvePlayback 内的该码提供有上限的自动匿名身份轮换。
@@ -10,7 +10,7 @@
 ### 本轮变更
 - SDK 固定到正式 v1.0.4 tag / commit a74e7ea72249c8c16533e4ec4cb565d8daff1dc9；构建源码门禁检查 110001 错误识别逻辑已存在。
 - 混合 API default deviceResets=0；全直连 WASM deviceResets=0。
-- 版本目标 0.1.49；修正 `assets/clear-key.js` 对 cenc-probe 的内部 ES module cache query，以及 `public/direct.html` 中 direct-app.js/direct-client.css 的版本键和页脚，source/public 两份必须逐字一致。最终 CI 的错误明示为 `Full-direct page cache versions must match VERSION`：direct.html 仍引用 0.1.48。此前把它说成 EME/Route A 断言不准确，现已按实际日志纠正。
+- 版本目标 0.1.50；修正 `assets/clear-key.js` 对 cenc-probe 的内部 ES module cache query，以及 `public/direct.html` 中 direct-app.js/direct-client.css 的版本键和页脚，source/public 两份必须逐字一致。最终 CI 的错误明示为 `Full-direct page cache versions must match VERSION`：direct.html 仍引用 0.1.48。此前把它说成 EME/Route A 断言不准确，现已按实际日志纠正。
 
 ### 验证和部署边界
 - 之前 Node/Go SDK/CENC 构建均通过，但 v0.1.49 的 Windows 与 Linux npm test 被 `scripts/check-static.mjs` 的 Route A 资源一致性门禁拦截；需以更新 cache key 后的新 CI 为准。

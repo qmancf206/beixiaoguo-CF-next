@@ -24,7 +24,7 @@ try {
   const saved = JSON.parse(sessionStorage.getItem(DIRECT_DEBUG_KEY) || "[]");
   if (Array.isArray(saved)) directDebugEvents = saved.slice(-DIRECT_DEBUG_LIMIT);
 } catch {}
-const DIRECT_APP_VERSION = "0.1.48";
+const DIRECT_APP_VERSION = "0.1.50";
 const DIRECT_PAGE_STARTED_AT = performance.now();
 const DIRECT_PAGE_RUN_ID = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
   ? crypto.randomUUID()
@@ -258,7 +258,7 @@ function showStatus(message, type = "info") {
 async function getSDK() {
   if (!apiPromise) {
     showStatus("正在初始化浏览器本地 SDK…");
-    debugWrite("info", "sdk.runtime.initialize", { version: "0.1.48", connectionMode: "full-direct", credentialsMode: directCredentialsMode });
+    debugWrite("info", "sdk.runtime.initialize", { version: "0.1.50", connectionMode: "full-direct", credentialsMode: directCredentialsMode });
     apiPromise = createOpenHongguoClient({
       transportOptions: { credentialsMode: directCredentialsMode },
       onEvent: (event) => debugWrite(event.level || "debug", event.event || "transport.event", event.detail || {})
