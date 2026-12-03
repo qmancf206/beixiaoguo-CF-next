@@ -2,12 +2,12 @@
 
 贝小果 Next（xiaobei206/beixiaoguo-CF-next）是从既有贝小果 CF 应用中分离出来的匿名浏览器客户端实验线。它保留完整的发现、搜索、短剧详情、分集、收藏/历史、播放设置与 DEBUG，重点比较不同程度的浏览器直连，同时保留现有 CF 兼容播放作为基线。它不是生产仓库，也不是单纯的 CORS 检测页。
 
-## 当前版本与判断（v0.1.47，2026-12-02）
+## 当前版本与判断（v0.1.48，2026-12-03）
 
 - Edge 158 的 v0.1.44 media-internals 显示音视频轨均为 Unencrypted，audio/video decrypting demuxer stream 均为 false，音频解码器为 FFmpegAudioDecoder；当前普通 progressive MP4 的 Route A 没有进入我们需要的 CENC 解密链路。
 - v0.1.45 在主站 DEBUG 增加用户手动触发的路线 B Range/WASM 预检：验证跨域 Range/Content-Range、使用现有 Go/WASM 打开 CENC layout、检查有限 mdat 窗口和实际 codec 的 MSE 类型能力。
 - v0.1.46 针对 Edge 实测发现的 Go/WASM 偶发 `reading 'exports'` 失效错误，增加实例有效性检查、运行时退出标记、一次性恢复重试，以及并发客户端/模拟退出恢复回归测试。此改动是失效恢复，不宣称已定位所有底层崩溃原因。
-- openhongguo 已正式发布并存在可解析的 `v1.0.2` tag；它指向 commit `68fd4d23afd8f2688bae874b37ea1604b518cb79`。Next 构建默认固定该正式 Release；仍可通过 `BXG_OPENHONGGUO_REF` 显式覆盖。固定版本避免后续 main 移动导致构建不可复现。
+- openhongguo 已正式发布并存在可解析的 `v1.0.3` tag；它指向 commit `c38e6e063173845b3f65f8f294981a38d41321ba`。Next 构建默认固定该正式 Release；仍可通过 `BXG_OPENHONGGUO_REF` 显式覆盖。固定版本避免后续 main 移动导致构建不可复现。
 - 预检不是播放器。明文正确性、fMP4 重封装、SourceBuffer append、真实音视频播放、seek 和连续播放仍待实现与验收。
 - 默认 CF 兼容模式不变，不自动回退，不下载整集。预检读取限额为单次 Range ≤2 MiB、最多 32 次、CENC 累计响应正文 ≤4 MiB；moov 上限 2 MiB，最多检查 4 个 64 KiB 窗口。
 - 生产参考仓库 xiaobei206/beixiaoguo-CF 只读；本轮不进行 Pages 手工部署或生产部署。
