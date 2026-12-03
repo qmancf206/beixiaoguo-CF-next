@@ -4,24 +4,23 @@
 
 ### 本轮问题与策略边界
 - 用户的 Android 诊断捕获到播放 HTTP 200 + 业务码 110001（未知异常/位置异常）；共享 openhongguo v1.0.4 已对 ResolvePlayback 内的该码提供有上限的自动匿名身份轮换。
-- Next 的 AGENTS/PROTOCOL 明确禁止页面失败时后台自动换设备/重置档案；因此本仓库升级 SDK v1.0.4，但混合 API client 与全直连 WASM client 都必须保持 deviceResets=0。用户触发加载/搜索后允许 SDK 注册首次匿名档案；出现 110001 后不自动换身份、不静默重试换设备。
+- Next 的 AGENTS/PROTOCOL 明确禁止页面失败时后台自动换设备/重置档案；混合 API client 与全直连 WASM client 都保持 deviceResets=0。出现 110001 后不自动换身份、不静默重试换设备。
 - 当前 Next 是技术实验线；生产参考仓库 xiaobei206/beixiaoguo-CF 只读。不要把实验线 commit、CI 或 release 描述为生产 CF 已更新。
 
 ### 本轮变更
-- SDK 固定到正式 v1.0.4 tag / commit a74e7ea72249c8c16533e4ec4cb565d8daff1dc9；构建源码门禁检查 110001 错误识别逻辑已存在，避免旧 SDK WASM 被打包。
-- 混合 API default deviceResets 改为 0；全直连 cmd/openhongguo-wasm/main.go 与 assets/openhongguo-runtime.js 已明确 deviceResets=0。
-- 版本目标 0.1.49，统一更新 package/VERSION/API/APP_VERSION/HTML cache keys/release metadata。
+- SDK 固定到正式 v1.0.4 tag / commit a74e7ea72249c8c16533e4ec4cb565d8daff1dc9；构建源码门禁检查 110001 错误识别逻辑已存在。
+- 混合 API default deviceResets=0；全直连 WASM deviceResets=0。
+- 版本目标 0.1.49；修正 `clear-key.js` 对 cenc-probe 的内部 ES module cache query 到 v0.1.49，source/public 两份必须逐字一致。此次静态门禁失败的根因即旧 query 参数 0.1.48。
 
 ### 验证和部署边界
-- 完整 npm test、Go SDK/CENC native+WASM、Pages Functions bundle/runtime smoke、Workers dry-run/runtime smoke 是本轮必要 CI。
+- 之前 Node/Go SDK/CENC 构建均通过，但 v0.1.49 的 Windows 与 Linux npm test 被 `scripts/check-static.mjs` 的 Route A 资源一致性门禁拦截；需以更新 cache key 后的新 CI 为准。
 - CI 不证明浏览器真实 CORS、媒体 URL、EME、CENC 解密、MSE append、出画/声音或连续播放通过；这些仍须在独立 HTTPS 测试站按路线分开验收。
 - 不对生产 CF repo、Pages bindings、Worker route、DNS 或用户流量做任何改动/部署。
 
 ### 下一步第一动作
-1. 核实 main 最新提交的 Linux/Windows CI 和 v0.1.49 prerelease Release。
-2. 只部署到独立测试 Pages / Worker，确认实际运行版本和 SDK commit。
+1. 重新执行 Linux/Windows npm test，确认 source/public clear-key 与内部 cenc-probe cache key 均为 0.1.49。
+2. 再验 v0.1.49 prerelease Release 和独立测试部署。
 3. 对同一失败分集分别测试默认兼容模式、路线 A 与 /direct.html；遇到 110001 时保留日志，等待用户明确操作后才提供显式换身份动作，不自动 reset。
-
 
 ### v0.1.46 本轮运行时修复
 - 用户在 v0.1.45 Edge 158 实测中遇到间歇性 502：`Cannot read properties of undefined (reading 'exports')`。这不是上游播放器 API 的业务错误；它表明 Go/WASM 交互时访问不到有效的 Wasm instance exports。当前日志没有 JS stack，尚不能进一步断言底层崩溃触发点。

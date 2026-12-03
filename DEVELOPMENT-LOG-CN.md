@@ -1,3 +1,8 @@
+## 2026-12-03 — 修正 v0.1.49 Route A 内部模块缓存键
+
+- v0.1.49 首轮 Linux/Windows npm test 失败于 scripts/check-static.mjs 的 Route A 静态门禁：assets/clear-key.js 仍导入 cenc-probe.js?v=0.1.48，与版本 0.1.49 不一致。
+- 将 assets/clear-key.js 与 public/assets/clear-key.js 两份导入的 cache query 一并升到 0.1.49；保留原有 Route A EME audio/video capability、codec、metadata 和安全诊断检查，不删除断言。
+- 更新 HANDOFF 记下失败原因与下一步；必须由新 CI 确认通过。
 ## 2026-12-03 — v0.1.49：固定 openhongguo v1.0.4，保持 Next 身份轮换需用户操作
 
 - 升级默认 Go/WASM SDK 到 v1.0.4 / commit a74e7ea72249c8c16533e4ec4cb565d8daff1dc9；构建门禁检查新 SDK 的 110001 播放业务错误识别源码。
