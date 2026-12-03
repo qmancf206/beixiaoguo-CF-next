@@ -1,3 +1,8 @@
+## 2026-12-04 补充：Next 详情修复 CI 已通过
+
+- 代码 CI Run [#47159190863](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/47159190863) 与 docs CI Run [#47159496215](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/47159496215) 均成功。
+- 本次仅更新 xiaobei206/beixiaoguo-CF-next 实验主线；没有部署独立 Pages 测试站，也不触碰生产 CF Worker、域名或用户流量。真实浏览器和上游播放待验收。
+
 ## [0.1.50 维护修复] — 详情接口调用链与原生客户端对齐（2026-12-04）
 
 - 代码提交：`8bae85d1a24320dc233190010ae583f34247c8aa`。CF-next 的 `/api/v1/series/:id/detail` 从 `getSeriesBatch` 改为 `getSeries` 后接 `listEpisodes`，返回结构仍为 `{series, episodes}`。

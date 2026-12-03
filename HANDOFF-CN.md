@@ -8,7 +8,7 @@
 - 源码对照已证实原生客户端详情读取采用 `getSeries` + `listEpisodes`；CF-next 原详情 handler 调用 `getSeriesBatch`，SDK 对应另一条 `multi_video_detail/player/v1` 路径。
 - 已提交：`8bae85d1a24320dc233190010ae583f34247c8aa`。详情 API 改为 `getSeries` → `listEpisodes`，保留已有 `{series, episodes}` 返回结构；仅分集调用错误码 `ANONYMOUS_LIMITED` 时保留 series 并返回空 episodes，其他错误继续向调用方暴露。
 - 新增 Node 测试覆盖原生调用顺序、JSON 形状、ANONYMOUS_LIMITED 容错、其他错误传播、空 series。已接入完整 `npm test`。
-- GitHub Actions CI Run [#47159190863](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/47159190863)，上次查询时仍在运行，结果待确认。
+- CI 结果已确认：代码提交 8bae85d1a24320dc233190010ae583f34247c8aa 的 Run [#47159190863](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/47159190863) 成功；交接文档提交的 Run [#47159496215](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/47159496215) 成功。两轮均覆盖 npm tests、Pages Functions / Workers smoke。
 - **Next 仍是实验仓库**：本次只修改 `xiaobei206/beixiaoguo-CF-next` main；不改生产 CF 仓库、不部署正式域名/Worker/Pages、不切换用户流量。CI 通过也不等于独立测试站部署或真实浏览器播放成功。
 
 ### 下一步第一动作
