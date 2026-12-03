@@ -1,3 +1,11 @@
+## v0.1.49 — 同步 openhongguo v1.0.4，保留 Next 手动身份控制
+
+- 默认 Go/WASM 与 Cloudflare SDK 固定升级到自有正式 Release openhongguo v1.0.4，pin commit a74e7ea72249c8c16533e4ec4cb565d8daff1dc9，并更新 build metadata / runtime smoke / release metadata。
+- 构建源码门禁确认 SDK 包含播放业务码 110001 的可识别处理；Next 不启用自动轮换：混合 API client 和全直连 WASM client 均使用 deviceResets=0，失败时不会后台重置或换匿名设备，符合 Next 产品规则。
+- 直连/混合两种模式、路线 A/B 探索、Range/CENC、WASM runtime 恢复、缓存和 DEBUG 功能保持不变。
+- 版本统一升到 0.1.49；CI 将运行完整 npm test、Go SDK/CENC 构建、Pages/Workers 与 browser WASM smoke。
+- 本仓库为实验线，不触碰生产 CF；构建/CI 通过不等于浏览器真实媒体解密与连续播放通过，也不等于已部署独立测试站。
+
 ## v0.1.48 — 同步 openhongguo v1.0.3（CI 已验证）
 
 - 浏览器直连实验和边缘 Go/WASM SDK 默认源码升级至自有正式 Release `openhongguo v1.0.3`，固定并校验 commit `c38e6e063173845b3f65f8f294981a38d41321ba`。

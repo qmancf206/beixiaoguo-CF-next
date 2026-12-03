@@ -1,3 +1,10 @@
+## 2026-12-03 — v0.1.49：固定 openhongguo v1.0.4，保持 Next 身份轮换需用户操作
+
+- 升级默认 Go/WASM SDK 到 v1.0.4 / commit a74e7ea72249c8c16533e4ec4cb565d8daff1dc9；构建门禁检查新 SDK 的 110001 播放业务错误识别源码。
+- 按 Next AGENTS/PROTOCOL 明确禁用失败时自动换设备：混合模式 API client deviceResets=0；全直连 WASM 已使用 deviceResets=0。SDK 升级不会改变 Next 的用户授权边界。
+- 同步 0.1.49 版本、API、APP_VERSION、HTML 资源缓存、release metadata、README、CHANGELOG、HANDOFF/DEVELOPMENT-LOG。
+- CI 及独立测试站仍需验证；不触碰生产 CF 仓库和生产部署。
+
 ## 2026-12-01 — v0.1.46：Go/WASM `exports` 失效恢复与并发回归
 
 - Edge 158 v0.1.45 DEBUG 出现间歇性 502，边缘 error 是 `Cannot read properties of undefined (reading 'exports')`。这个错误不同于上游 HTTP 状态，也不同于 AAC `PIPELINE_ERROR_DECODE`。因没有调用栈，暂不能认定根因是并发或 Cloudflare Wasm 实例返回类型。

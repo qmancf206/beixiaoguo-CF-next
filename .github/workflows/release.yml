@@ -37,7 +37,7 @@ jobs:
           PACKAGE_VERSION="$(node -e "console.log(JSON.parse(require('fs').readFileSync('package.json','utf8')).version)")"
           test "$VERSION" = "$PACKAGE_VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "sdk=v1.0.3" >> "$GITHUB_OUTPUT"
+          echo "sdk=v1.0.4" >> "$GITHUB_OUTPUT"
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Run full unit and SDK smoke suite
@@ -59,7 +59,7 @@ jobs:
           {
             echo "贝小果 Cloudflare Next 实验构建 v$VERSION"
             echo "openhongguo source: $SDK_REF"
-            echo "openhongguo commit: c38e6e063173845b3f65f8f294981a38d41321ba"
+            echo "openhongguo commit: a74e7ea72249c8c16533e4ec4cb565d8daff1dc9"
             echo "application commit: $GITHUB_SHA"
             echo "CI validated: npm test, Pages Functions runtime, Workers dry-run and runtime smoke"
             echo "Deployment: not performed; production Pages/Worker bindings are unchanged"
@@ -76,7 +76,7 @@ jobs:
           fail_on_unmatched_files: true
           body: |
             ## 实验版更新
-            - 固定使用自有 openhongguo v1.0.3 Release（commit `c38e6e063173845b3f65f8f294981a38d41321ba`）。
+            - 固定使用自有 openhongguo v1.0.4 Release（commit `a74e7ea72249c8c16533e4ec4cb565d8daff1dc9`）。
             - 完整执行 Node 测试、SDK/WASM smoke、Pages Functions 构建和运行时 smoke，以及 Workers dry-run 与运行时 smoke。
             - 本 Release 仅交付实验代码快照和构建元数据，不会自动部署到生产 Cloudflare Pages/Worker。
             - 当前仍为匿名浏览器直连与 CENC/EME 路线实验，不将 CI 通过描述为全直连真实媒体播放已验收。

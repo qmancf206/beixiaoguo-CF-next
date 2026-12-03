@@ -8,7 +8,7 @@ import { resolveMediaSourceForDiagnostic } from "../../media-source-diagnostic.j
 import { normalizePlaybackPrefetchOptions } from "../../playback-prefetch-options.js";
 import { buildEmeDirectPlaybackInfo, EME_DIRECT_NO_STORE_HEADERS, normalizePlaybackMediaMode } from "../../playback-mode.js";
 
-const VERSION = "0.1.48";
+const VERSION = "0.1.49";
 const MAX_CLIENTS = 128;
 const MAX_PROFILES = 256;
 const clients = new Map();
@@ -241,7 +241,7 @@ async function getClient(session, trace = null) {
     log: (line) => debugRecord(session, "debug", "sdk.log", { message: sanitizeDebugMessage(line) }, debugContext.trace),
     timeoutMs: 25000,
     retryAttempts: 2,
-    deviceResets: 1,
+    deviceResets: 0, // Next keeps anonymous identity rotation under explicit user control.
   });
   debugRecord(session, "info", "sdk.client.ready", runtimeDiagnostics(), trace);
   clients.set(session, client);
