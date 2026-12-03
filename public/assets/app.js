@@ -2364,7 +2364,7 @@
         throw new Error("路线 A 未收到有效的直连媒体地址或 ClearKey；本次不会静默回退到 CF 兼容模式。");
       }
       if(info.protected&&!info.src){
-        status.textContent="当前后端返回了受保护标记，但没有返回媒体地址。请确认部署版本为 0.1.31；如果是路线 A，请在 DEBUG 检查 playback.cenc.eme-direct.* 事件。";
+        status.textContent="当前后端返回了受保护标记，但没有返回媒体地址。请确认部署版本为 0.1.50；如果是路线 A，请在 DEBUG 检查 playback.cenc.eme-direct.* 事件。";
         return;
       }
       playback.quality = info.quality || chosen;
