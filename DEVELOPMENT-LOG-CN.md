@@ -1,3 +1,11 @@
+## 2026-12-04：v0.1.52 / openhongguo v1.0.7
+
+- Go/WASM 与浏览器直连桥接的 SDK 固定到自有正式 `openhongguo v1.0.7`，commit `d4080728a1ee077ac776314e3a33b9d9b39b1146`；源码门禁检查 `playbackIdentityProfile`、MiniReel TTL 与有界刷新实现。
+- build-info 新增独立 MiniReel 播放身份字段；Node SDK smoke、Pages Functions 和 Workers runtime smoke 验证 SDK ref/commit、两小时身份缓存元数据。
+- 保留 `deviceResets=0`：不自动调用共享片库身份的 ResetDevice；v1.0.7 的 MiniReel 专用播放身份仅在自身路由错误下刷新，不污染 IndexedDB 片库档案。
+- 主站与全直连页面的 app/API/debug 版本、资源 cache query、CENC probe query、canonical 与 public generated direct-app 一并统一到 0.1.52。
+- 真实浏览器媒体/CENC/EME 和独立测试站部署不由 CI 证明，仍待设备验收。
+
 ## 2026-12-04 补充：Next 详情修复 CI 已通过
 
 - 代码 CI Run [#47159190863](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/47159190863) 与 docs CI Run [#47159496215](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/47159496215) 均成功。

@@ -160,6 +160,7 @@ if (!html.includes('id="debug-connection-mode"') || !html.includes('value="full-
   throw new Error("The main DEBUG panel must offer the full-direct experiment mode.");
 }
 const directHtml = await readFile("public/direct.html", "utf8");
+const canonicalDirectSource = await readFile("assets/app.js", "utf8");
 const directJs = await readFile("public/assets/direct-app.js", "utf8");
 const directRuntime = await readFile("public/assets/openhongguo-runtime.js", "utf8");
 if (!directHtml.includes('id="direct-debug-dialog"') || !directHtml.includes('id="direct-mode-select"') ||
@@ -175,6 +176,7 @@ if (!directHtml.includes('id="direct-debug-dialog"') || !directHtml.includes('id
     !directJs.includes("transport.credentials-mode.changed") || !directJs.includes("transportOptions: { credentialsMode: directCredentialsMode }")) {
   throw new Error("Full-direct experiment must expose browser transport, CORS and runtime DEBUG evidence.");
 }
+if (!canonicalDirectSource.includes('const DIRECT_APP_VERSION = "' + version + '";') || !directJs.includes('const DIRECT_APP_VERSION = "' + version + '";')) throw new Error("Canonical and generated full-direct app versions must match VERSION.");
 if (!directHtml.includes("/assets/direct-app.js?v=" + version) ||
     !directHtml.includes("/assets/direct-client.css?v=" + version)) {
   throw new Error("Full-direct page cache versions must match VERSION.");
@@ -255,8 +257,9 @@ if (packageInfo.devDependencies?.["heic-to"] !== "1.6.7") throw new Error("The c
 if (!js.includes("window.HeicTo") || !js.includes('type:"image/jpeg"') || !js.includes("image.heic.client-convert.started")) throw new Error("Client-side HEIC conversion fallback or start diagnostics are missing.");
 if (!worker.includes('url.searchParams.get("mode") === "source"') || !worker.includes("IMAGE_SOURCE_MODE_METHOD_NOT_ALLOWED") || !worker.includes("IMAGE_SOURCE_MODE_INVALID")) throw new Error("The opt-in source-only mode must be GET-only and HEIC/HEIF-only.");
 if (packageInfo.dependencies?.openhongguo) throw new Error("Do not install the stale npm openhongguo WASM package; build xiaobei206/openhongguo directly.");
-if (!sdkBuildScript.includes("xiaobei206/openhongguo.git") || !sdkBuildScript.includes("GO_SHA256") || !sdkBuildScript.includes('["test", "./..."]') || !sdkBuildScript.includes('|| SDK_RELEASE_REF') || !sdkBuildScript.includes('const SDK_RELEASE_REF = "v1.0.6";') || !sdkBuildScript.includes('const SDK_RELEASE_COMMIT = "f64f149b4a8dbd46f74a6879d52d14c3ebf207ba";') || !sdkBuildScript.includes('["fetch", "--depth", "1", "origin", SDK_REF]')) throw new Error("Build must fetch the pinned v1.0.6 or explicitly overridden self-owned openhongguo ref, verify it and run tests.");
+if (!sdkBuildScript.includes("xiaobei206/openhongguo.git") || !sdkBuildScript.includes("GO_SHA256") || !sdkBuildScript.includes('["test", "./..."]') || !sdkBuildScript.includes('|| SDK_RELEASE_REF') || !sdkBuildScript.includes('const SDK_RELEASE_REF = "v1.0.7";') || !sdkBuildScript.includes('const SDK_RELEASE_COMMIT = "d4080728a1ee077ac776314e3a33b9d9b39b1146";') || !sdkBuildScript.includes('["fetch", "--depth", "1", "origin", SDK_REF]')) throw new Error("Build must fetch the pinned v1.0.6 or explicitly overridden self-owned openhongguo ref, verify it and run tests.");
 if (!sdkBuildInfo.includes('"repository":"xiaobei206/openhongguo"') || !sdkBuildInfo.includes('"playbackFallback":"video_tab"') || !sdkBuildInfo.includes('"deviceHeartbeat":true') || !sdkBuildInfo.includes('"cencRangeDecrypt":true')) throw new Error("Packaged WASM was not built from the self-owned playback SDK.");
+if (!sdkBuildInfo.includes('"miniReelPlaybackIdentity":true') || !sdkBuildInfo.includes('"miniReelIdentityTTLHours":2')) throw new Error("Packaged WASM must expose the separate two-hour MiniReel playback identity.");
 if (!worker.includes(`const VERSION = "${version}";`)) throw new Error("Functions version does not match VERSION");
 if (wrangler.rules !== undefined) throw new Error("Pages Wrangler config must not contain the Workers-only rules field; Pages imports WASM modules directly");
 if (!wrangler.pages_build_output_dir || wrangler.main !== undefined) throw new Error("wrangler.jsonc must remain a Pages-only configuration");

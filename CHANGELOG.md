@@ -1,3 +1,13 @@
+## [0.1.52] - 2026-12-04
+
+### openhongguo v1.0.7：独立 MiniReel 播放身份
+- 混合模式 Go/WASM 与 `/direct.html` 浏览器直连桥接均固定升级到自有正式 `openhongguo v1.0.7`（commit `d4080728a1ee077ac776314e3a33b9d9b39b1146`）；构建源码门禁和 Node/Pages/Workers smoke 校验 ref、commit 与 MiniReel build-info。
+- Core 新增独立 MiniReel 播放身份与两小时缓存，片库身份与播放身份分离；符合 SDK 规则的播放路由错误（空响应或 110001）仅刷新独立播放身份，不重置共享片库 ProfileStore。
+- 混合 API 与全直连客户端继续设置 `deviceResets=0`；目录匿名身份不会因普通播放错误被 ResetDevice。MiniReel 专用播放身份刷新属于 SDK 内部路由恢复，不会覆盖本地 IndexedDB/片库档案。
+- 同步 API VERSION、DEBUG/全直连版本、主站和 `/direct.html` 资源缓存键；静态测试额外保证 canonical 与生成后的全直连脚本版本一致。
+- 保留详情/分集调用链修复、V5 VideoTab 优先及有界回退、CENC/Range、路线 A/B 实验、媒体会话、HEIC 回退和 DEBUG。
+- Release 仅生成实验仓库代码快照/构建元数据，不部署 Pages/Workers 或切换生产流量；真实浏览器媒体/CENC/EME 播放仍需单独验收。
+
 ## [0.1.51] - 2026-12-04
 
 - Build-gate alignment: verify the v1.0.6 self-owned SDK ref/commit and keep both main and full-direct asset cache keys aligned with this release version.

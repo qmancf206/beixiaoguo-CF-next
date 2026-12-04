@@ -9,8 +9,8 @@ import { join } from "node:path";
 
 const SDK_REPOSITORY = "xiaobei206/openhongguo";
 const SDK_GIT_URL = "https://github.com/xiaobei206/openhongguo.git";
-const SDK_RELEASE_REF = "v1.0.6";
-const SDK_RELEASE_COMMIT = "f64f149b4a8dbd46f74a6879d52d14c3ebf207ba";
+const SDK_RELEASE_REF = "v1.0.7";
+const SDK_RELEASE_COMMIT = "d4080728a1ee077ac776314e3a33b9d9b39b1146";
 const SDK_REF = process.env.BXG_OPENHONGGUO_REF?.trim() || SDK_RELEASE_REF;
 const GO_VERSION = "1.27.4";
 const GO_SHA256 = {
@@ -106,7 +106,7 @@ try {
   const commit = capture("git", ["rev-parse", "HEAD"], { cwd: sdkDir });
   const remote = capture("git", ["remote", "get-url", "origin"], { cwd: sdkDir });
   if (SDK_REF === SDK_RELEASE_REF && commit !== SDK_RELEASE_COMMIT) {
-    throw new Error("openhongguo v1.0.6 tag does not resolve to the audited release commit: " + commit);
+    throw new Error("openhongguo v1.0.7 tag does not resolve to the audited release commit: " + commit);
   }
   if (!remote.includes("github.com/xiaobei206/openhongguo")) {
     throw new Error("SDK 来源校验失败，拒绝使用非本人仓库：" + remote);
@@ -119,6 +119,9 @@ try {
     ["sdk/reset.go", "cloneDeviceProfile", "手动匿名身份更换失败回滚"],
     ["sdk/client.go", "loadOrRegisterLocked", "匿名档案并发安全重置"],
     ["sdk/media.go", "ensurePlaybackDeviceActivated", "播放前设备激活"],
+    ["sdk/mini_reel.go", "playbackIdentityProfile", "独立 MiniReel 播放身份"],
+    ["sdk/mini_reel.go", "miniReelIdentityTTL", "MiniReel 两小时身份缓存"],
+    ["sdk/mini_reel.go", "shouldRefreshMiniReel", "MiniReel 播放身份刷新逻辑"],
     ["sdk/client.go", "ensureDeviceHeartbeat", "设备心跳与 EGDI 刷新"],
     ["sdk/client.go", "KlinkEGDI", "匿名设备 EGDI 身份传递"],
     ["sdk/device.go", "KlinkEGDI", "匿名设备档案持久化 EGDI"],
@@ -190,6 +193,8 @@ try {
     deviceActivation: true,
     deviceHeartbeat: true,
     serverIssuedEGDI: true,
+    miniReelPlaybackIdentity: true,
+    miniReelIdentityTTLHours: 2,
     cencRangeDecrypt: true,
     cencImplementation: "progressive-mp4-cenc-aes-ctr",
     cencWasmBytes: cencWasm.byteLength

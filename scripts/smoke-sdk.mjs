@@ -3,13 +3,15 @@ import { createClient, memoryProfileStore } from "openhongguo";
 import { openhongguoBuild } from "../node_modules/openhongguo/bxg-build-info.js";
 
 assert.equal(openhongguoBuild.repository, "xiaobei206/openhongguo");
-assert.equal(openhongguoBuild.ref, "v1.0.6");
-assert.equal(openhongguoBuild.commit, "f64f149b4a8dbd46f74a6879d52d14c3ebf207ba");
+assert.equal(openhongguoBuild.ref, "v1.0.7");
+assert.equal(openhongguoBuild.commit, "d4080728a1ee077ac776314e3a33b9d9b39b1146");
 assert.match(openhongguoBuild.commit, /^[a-f0-9]{40}$/);
 assert.equal(openhongguoBuild.playbackFallback, "video_tab");
 assert.equal(openhongguoBuild.deviceActivation, true);
 assert.equal(openhongguoBuild.deviceHeartbeat, true);
 assert.equal(openhongguoBuild.serverIssuedEGDI, true);
+assert.equal(openhongguoBuild.miniReelPlaybackIdentity, true);
+assert.equal(openhongguoBuild.miniReelIdentityTTLHours, 2);
 
 let transportCalls = 0;
 const makeClient = () => createClient({

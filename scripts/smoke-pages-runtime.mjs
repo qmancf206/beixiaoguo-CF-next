@@ -66,6 +66,10 @@ try {
   }
   assert.equal(sdkHealth.body.sdk, "ready", "openhongguo WASM SDK did not initialize in the Pages runtime");
   assert.equal(sdkHealth.body.sdkBuild.repository, "xiaobei206/openhongguo");
+assert.equal(sdkHealth.body.sdkBuild.ref, "v1.0.7");
+assert.equal(sdkHealth.body.sdkBuild.commit, "d4080728a1ee077ac776314e3a33b9d9b39b1146");
+assert.equal(sdkHealth.body.sdkBuild.miniReelPlaybackIdentity, true);
+assert.equal(sdkHealth.body.sdkBuild.miniReelIdentityTTLHours, 2);
   assert.match(sdkHealth.body.sdkBuild.commit, /^[a-f0-9]{40}$/);
   assert.equal(sdkHealth.body.sdkBuild.playbackFallback, "video_tab");
   assert.equal(sdkHealth.body.sdkBuild.deviceActivation, true);
