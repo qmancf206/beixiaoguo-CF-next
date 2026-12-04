@@ -1,5 +1,7 @@
 ## [0.1.51] - 2026-12-04
 
+- Build-gate alignment: verify the v1.0.6 self-owned SDK ref/commit and keep both main and full-direct asset cache keys aligned with this release version.
+
 - Build gate correction: match the actual v1.0.6 source comment that promotes VideoTab to the first playback attempt.
 
 - Build gate correction: match the actual v1.0.6 source comment that promotes VideoTab to the first playback attempt.
