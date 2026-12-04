@@ -1,6 +1,13 @@
 # 贝小果 Next 当前交接状态
 
-## 当前维护状态补充（2026-12-04；v0.1.50 详情调用链维护修复，CI/实验站验收待确认）
+### 2026-12-04 · v0.1.51 / openhongguo v1.0.6
+
+- Go/WASM 与浏览器直连桥接均固定使用自有 SDK v1.0.6，提交 `f64f149b4a8dbd46f74a6879d52d14c3ebf207ba`；同步 `go.mod`、构建脚本、SDK smoke 和 Release build-info。
+- 视频详情/排行/弹幕的 V5 签名与元数据映射、VideoTab 优先播放及有界回退随 SDK 更新；Next 两种模式仍维持 `deviceResets=0`，不自动更换匿名身份。
+- 本仓库为实验线。GitHub Release 及 CI 不会部署生产 CF 或独立测试站，真实浏览器媒体/CENC/EME 播放仍需单独验收。
+
+
+## 当前维护状态补充（2026-12-04；v0.1.51 / openhongguo v1.0.6 升级提交，CI/实验站验收待确认）
 
 ### 当前用户故障与改动
 

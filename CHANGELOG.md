@@ -1,3 +1,12 @@
+## [0.1.51] - 2026-12-04
+
+### openhongguo v1.0.6：同步边缘与全直连实验 SDK
+- 默认 Go/WASM 与浏览器直连桥接均固定到自有正式 Release `openhongguo v1.0.6`，commit `f64f149b4a8dbd46f74a6879d52d14c3ebf207ba`；构建源码门禁和 Node SDK smoke test 同时校验 ref/commit。
+- SDK 详情、短剧排行、弹幕接口同步原生 V5 签名与请求元数据；VideoTab 成为播放取源首选，随后按有限规则回退 single / multi / legacy。
+- Go SDK vet/test、Node/WASM 构建、CENC native/WASM、完整 npm 测试、Pages Functions runtime、Workers dry-run/runtime 及浏览器桥接 smoke 全部纳入发布验证。
+- 保留 Next 产品边界：混合 API 与全直连客户端继续 `deviceResets=0`；匿名身份只由用户在 DEBUG 中明确手动更换，不因自动播放错误静默重置。收藏、历史、播放进度与设置不变。
+- 本仓库仍为 Cloudflare Next 实验线；此 Release 仅生成实验版 GitHub 源码快照和 build-info，不部署生产 CF，也不自动部署独立测试站。CI 不代表全直连 CENC/EME 真实媒体播放已验收。
+
 ## [0.1.50] - 2026-12-03
 
 ### openhongguo v1.0.5 与手动匿名身份更换

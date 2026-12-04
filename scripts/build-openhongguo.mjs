@@ -9,8 +9,8 @@ import { join } from "node:path";
 
 const SDK_REPOSITORY = "xiaobei206/openhongguo";
 const SDK_GIT_URL = "https://github.com/xiaobei206/openhongguo.git";
-const SDK_RELEASE_REF = "v1.0.5";
-const SDK_RELEASE_COMMIT = "d8b8fcf706bcf711c43d6b29d4556096ca8f6e28";
+const SDK_RELEASE_REF = "v1.0.6";
+const SDK_RELEASE_COMMIT = "f64f149b4a8dbd46f74a6879d52d14c3ebf207ba";
 const SDK_REF = process.env.BXG_OPENHONGGUO_REF?.trim() || SDK_RELEASE_REF;
 const GO_VERSION = "1.27.4";
 const GO_SHA256 = {
@@ -106,14 +106,15 @@ try {
   const commit = capture("git", ["rev-parse", "HEAD"], { cwd: sdkDir });
   const remote = capture("git", ["remote", "get-url", "origin"], { cwd: sdkDir });
   if (SDK_REF === SDK_RELEASE_REF && commit !== SDK_RELEASE_COMMIT) {
-    throw new Error("openhongguo v1.0.5 tag does not resolve to the audited release commit: " + commit);
+    throw new Error("openhongguo v1.0.6 tag does not resolve to the audited release commit: " + commit);
   }
   if (!remote.includes("github.com/xiaobei206/openhongguo")) {
     throw new Error("SDK 来源校验失败，拒绝使用非本人仓库：" + remote);
   }
 
   const requiredSource = [
-    ["sdk/media.go", "resolveVideoTab", "签名 video_tab 备用播放通道"],
+    ["sdk/media.go", "resolveVideoTab", "签名 video_tab 播放路由"],
+    ["sdk/media.go", "bodyless V5 video_tab route to the first attempt", "VideoTab 优先播放路由"],
     ["sdk/reset.go", "code.Code == 110001", "播放 110001 业务错误识别（供用户显式恢复时诊断）"],
     ["sdk/reset.go", "cloneDeviceProfile", "手动匿名身份更换失败回滚"],
     ["sdk/client.go", "loadOrRegisterLocked", "匿名档案并发安全重置"],
