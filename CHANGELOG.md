@@ -1,4 +1,5 @@
 ## [0.1.52] - 2026-12-04
+- 修正后 CI Run [#47369191263](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/47369191263) 已通过：Linux Go SDK/Node、Pages Functions/WASM、Workers dry-run/runtime smoke 全部成功，Windows npm test 成功。health JSON 已透传 MiniReel 独立身份与两小时 TTL 字段供 smoke 验证。
 
 ### openhongguo v1.0.7：独立 MiniReel 播放身份
 - 混合模式 Go/WASM 与 `/direct.html` 浏览器直连桥接均固定升级到自有正式 `openhongguo v1.0.7`（commit `d4080728a1ee077ac776314e3a33b9d9b39b1146`）；构建源码门禁和 Node/Pages/Workers smoke 校验 ref、commit 与 MiniReel build-info。

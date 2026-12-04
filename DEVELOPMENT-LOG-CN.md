@@ -1,3 +1,11 @@
+## 2026-12-04：v0.1.52 修复 MiniReel health smoke 并通过全平台 CI
+
+- 首轮 CI 的 Pages runtime smoke 在 MiniReel build-info 断言处失败；原因是 health diagnostics 没把 build script 的新字段序列化到 /api/v1/health?sdk=1。
+- 已在 Functions API health diagnostics 透传 MiniReel 独立播放身份标记与两小时 TTL。
+- 修复后 CI Run [#47369191263](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/47369191263) Linux build-and-smoke 与 Windows npm test 均成功；覆盖 Go SDK tests、Node tests、Pages/WASM smoke 和 Workers/runtime smoke。
+- SDK 固定 openhongguo v1.0.7 commit d4080728a1ee077ac776314e3a33b9d9b39b1146；共享片库身份保持 deviceResets=0，MiniReel 独立身份只在其 playback route 中按 SDK 规则刷新。
+- 本次仅更新实验仓库，真实测试站部署与浏览器媒体/CENC/EME 播放尚未验收。
+
 ## 2026-12-04：v0.1.52 / openhongguo v1.0.7
 
 - Go/WASM 与浏览器直连桥接的 SDK 固定到自有正式 `openhongguo v1.0.7`，commit `d4080728a1ee077ac776314e3a33b9d9b39b1146`；源码门禁检查 `playbackIdentityProfile`、MiniReel TTL 与有界刷新实现。

@@ -1,10 +1,11 @@
 # 贝小果 Next 当前交接状态
 
-### 2026-12-04 · v0.1.52 / openhongguo v1.0.7（升级候选）
+### 2026-12-04 · v0.1.52 / openhongguo v1.0.7（代码 CI 已通过；实验 Release 由本次 CHANGELOG 更新触发）
 
 - Go/WASM 和浏览器直连桥接均固定使用自有 SDK v1.0.7，源码 commit `d4080728a1ee077ac776314e3a33b9d9b39b1146`；构建期运行 SDK Go tests，并由静态源码门禁检查独立 MiniReel 播放身份、两小时缓存及路由刷新实现。
 - 应用 VERSION、package、API、主页面 APP_VERSION、全直连 DIRECT_APP_VERSION、两个 HTML 页面和 CENC 模块缓存参数统一到 0.1.52；新增测试约束 canonical / generated direct-app 版本完全一致。
 - Next 的共享目录身份策略仍为 `deviceResets=0`，不会调用 ResetDevice 去自动重置/更换片库身份。SDK v1.0.7 的 MiniReel 播放身份是独立的、内存态的播放身份；仅其自身遇到空响应或播放业务码 110001 时按 SDK 规则刷新，不写入共享 ProfileStore/IndexedDB，不影响收藏、历史与播放进度。
+- CI Run [#47369191263](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/47369191263) 已通过 Linux Go SDK/Node、Pages Functions/WASM、Workers dry-run/runtime smoke 与 Windows npm test。首轮 Pages smoke 的 health 字段透传问题已修正。
 - 本仓库是实验线。GitHub Release/CI 不会部署独立测试站或生产 Cloudflare CF；真实浏览器详情、分集、播放、EME/CENC 仍需单独验收。
 
 # 贝小果 Next 当前交接状态
