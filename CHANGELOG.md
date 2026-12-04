@@ -5,6 +5,7 @@
 - Build gate correction: match the actual v1.0.6 source comment that promotes VideoTab to the first playback attempt.
 
 ### openhongguo v1.0.6：同步边缘与全直连实验 SDK
+- Release guard: synchronize the app, health API and static resource cache versions to 0.1.51.
 - 默认 Go/WASM 与浏览器直连桥接均固定到自有正式 Release `openhongguo v1.0.6`，commit `f64f149b4a8dbd46f74a6879d52d14c3ebf207ba`；构建源码门禁和 Node SDK smoke test 同时校验 ref/commit。
 - SDK 详情、短剧排行、弹幕接口同步原生 V5 签名与请求元数据；VideoTab 成为播放取源首选，随后按有限规则回退 single / multi / legacy。
 - Go SDK vet/test、Node/WASM 构建、CENC native/WASM、完整 npm 测试、Pages Functions runtime、Workers dry-run/runtime 及浏览器桥接 smoke 全部纳入发布验证。
