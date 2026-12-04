@@ -86,6 +86,8 @@ function sdkBuildDiagnostics() {
     deviceActivation: build.deviceActivation === true,
     deviceHeartbeat: build.deviceHeartbeat === true,
     serverIssuedEGDI: build.serverIssuedEGDI === true,
+    miniReelPlaybackIdentity: build.miniReelPlaybackIdentity === true,
+    miniReelIdentityTTLHours: Number(build.miniReelIdentityTTLHours) || 0,
     cencRangeDecrypt: build.cencRangeDecrypt === true,
     cencImplementation: build.cencImplementation || null,
     cencWasmBytes: Number(build.cencWasmBytes) || 0,
