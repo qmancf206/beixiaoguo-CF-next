@@ -114,7 +114,7 @@ try {
 
   const requiredSource = [
     ["sdk/media.go", "resolveVideoTab", "签名 video_tab 播放路由"],
-    ["sdk/media.go", "bodyless V5 video_tab route to the first attempt", "VideoTab 优先播放路由"],
+    ["sdk/media.go", "promotes the bodyless V5 video_tab route to the", "VideoTab 优先播放路由"],
     ["sdk/reset.go", "code.Code == 110001", "播放 110001 业务错误识别（供用户显式恢复时诊断）"],
     ["sdk/reset.go", "cloneDeviceProfile", "手动匿名身份更换失败回滚"],
     ["sdk/client.go", "loadOrRegisterLocked", "匿名档案并发安全重置"],
