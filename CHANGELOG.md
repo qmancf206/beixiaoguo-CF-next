@@ -1,3 +1,18 @@
+## [0.1.57] - 2026-12-08
+
+### Route B B1 首个 GOP 双轨 fMP4 原型（经 CI 修正）
+- Go/CENC packager 读取 progressive MP4 样本表，按同步样本划分视频 GOP，按展示时间选取匹配音频样本，合并可合并的 Range 区间并复用现有 AES-CTR 解密。
+- 输出独立视频/音频 Init Segment 和 `moof+mdat`；加密 `encv/enca` 通过 `sinf/frma` 重建为清流 `hvc1/mp4a`，init 省略 CENC protection/auxiliary boxes，同时保留源 `elst` 与 `roll` sample-group 语义。
+- `trun` version 1 交付 signed composition offsets、sample durations/sizes/flags；HEVC DPB-aware Level 归一化修改内存 `moov` 中 hvcC 与 VPS/SPS。
+- CENC WASM 提供 `fmp4Info`、`buildInitSegments`、`buildGopSegments`；主页 DEBUG 提供“路线 B · 首个 GOP 播放验证”，使用双 SourceBuffer 并记录 loadedmetadata/loadeddata/playing。
+- Route B 设置仍保持 disabled，直到真实浏览器画面和声音通过验收。当前 DEBUG 原型只加载一个 GOP，不包含连续调度/seek；playing 事件不等于人工确认有声。
+
+### 验证与边界
+- 代码基线 `3d301ca795b5f709051d8c8a52dcc029444a5584` 的 [CI Run #48072777699](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48072777699) 已通过 Linux/Windows、Go native tests、WASM、Pages Functions 和 Workers runtime smoke。此版本号/缓存键更新仍需重新跑发布流水线。
+- Route A 不出现在主页受保护播放选项；全直连源码保留在 `/direct.html` 作为独立取证/回滚；默认 CF 兼容模式不变。
+- 只发布实验 prerelease，不部署独立测试站，不触碰生产 CF、DNS、Worker routes 或用户流量。
+
+
 ## [0.1.56] - 2026-12-08
 
 ### Route B B1 首个 GOP 原型

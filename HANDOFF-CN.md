@@ -1,3 +1,12 @@
+### 2026-12-08 · v0.1.57 发布候选（Route B 首个 GOP 原型）
+
+- 代码基线 `3d301ca795b5f709051d8c8a52dcc029444a5584` 已通过 [CI Run #48072777699](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48072777699)：Linux/Windows npm test、Go native FMP4 tests、CENC WASM、Pages Functions/WASM 与 Workers runtime smoke 全部通过。
+- 双轨 fMP4 Go packager 与 WASM 接口已接线；主页 DEBUG 的“路线 B · 首个 GOP 播放验证”尝试各自 Init/Media Segment append，记录 loadedmetadata/loadeddata/playing。真实浏览器画面和声音仍须设备人工验证。
+- `v0.1.56` 没有成功发布（首轮实验发布在 native fMP4 codec regression 处失败）；经过修正并通过 CI 后，本 commit 把 VERSION/package/API/HTML/资源 cache query 统一到 `0.1.57`，等待新 CI/Experimental Release 实际结论。
+- Route B 仍为设置 disabled；只允许 DEBUG 显式试验单 GOP，不宣称连续播放、seek、声音、Safari/移动端已通过。Route A 不在主页选项；全直连留独立页；生产 CF 只读。
+
+---
+
 ### 2026-12-08 · v0.1.56 Route B B1 首个 GOP 原型
 
 - `edge-cenc/cenc/fmp4.go` 新增 progressive MP4 双轨解析、HEVC 内存 Level 归一化、清流 Init Segment 和 GOP `moof+mdat` 生成。加密 sample entry 通过 `sinf/frma` 映射回 hvc1/mp4a，并从 init 移除 CENC protection/auxiliary boxes。

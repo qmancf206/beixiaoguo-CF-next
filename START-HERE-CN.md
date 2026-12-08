@@ -4,7 +4,7 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端直连分级实验线。目标是完整保留贝小果 CF 版功能，同时以可切换、可诊断的方式探索浏览器直连。它不是要把全部媒体默认改成 CF 代理，也不是只为 CORS 写的诊断器。生产参考仓库 xiaobei206/beixiaoguo-CF 必须保持只读。
 
-## 当前阶段：v0.1.56 — Route B 首个 GOP 双轨 fMP4 原型
+## 当前阶段：v0.1.57 — Route B 首个 GOP 双轨 fMP4 原型
 
 - Go/CENC 已增加样本表解析与双轨分段封装：video/audio 独立 Init Segment 与 GOP Media Segment，Range 合并后原地 CENC 解密；`trun` version 1 signed CTO / sample flags 纳入实现。
 - Init Segment 把 protected `encv/enca` sample entry 清流化为 `hvc1/mp4a`，移除 CENC box；内存 `moov` 复用 DPB-aware HEVC Level 归一化并更新 hvcC/VPS/SPS。

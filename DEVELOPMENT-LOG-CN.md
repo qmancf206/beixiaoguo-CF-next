@@ -1,3 +1,10 @@
+## [0.1.57] - 2026-12-08
+
+- 统一 VERSION/package/API/主页和直连页资源 cache query 到 0.1.57，准备从已通过测试的 Go/CENC 双轨 fMP4 原型发布候选。
+- 真实 B1 代码已经在前一基线 `3d301ca795b5f709051d8c8a52dcc029444a5584` 通过 CI：Go native synthetic-MP4 tests、WASM build、Linux/Windows npm test、Pages/Workers runtime smoke。
+- 发布候选仍把 Route B 设置保持 disabled；DEBUG 只加载首 GOP，需真实浏览器确认画面和声音后才能开放选项。
+
+
 ## [0.1.56] - 2026-12-08
 
 - 新增 progressive MP4 → 双轨 fMP4 Go packager 和 CENC WASM API (`fmp4Info`, `buildInitSegments`, `buildGopSegments`)。
