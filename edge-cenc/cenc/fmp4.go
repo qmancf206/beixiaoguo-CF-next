@@ -589,7 +589,7 @@ func fmp4CodecString(entry *box)(string,error){
 		profileName:=fmt.Sprintf("%d",profile);if space>0{profileName=string(rune('A'+space-1))+profileName}
 		compat:=strings.TrimRight(strings.ToUpper(fmt.Sprintf("%08X",binary.BigEndian.Uint32(b[2:6]))),"0");if compat==""{compat="0"}
 		tier:="L";if profileByte&0x20!=0{tier="H"}
-		codec:=fmt.Sprintf("%s.%s.%s.%s%d",entry.typ,profileName,compat,tier,b[12])
+		codec:=fmt.Sprintf("%s.%s.%s.%s%d",kind,profileName,compat,tier,b[12])
 		constraints:=strings.ToUpper(hex.EncodeToString(b[6:12]))
 		for strings.HasSuffix(constraints,"00"){constraints=strings.TrimSuffix(constraints,"00")}
 		if constraints!=""{codec+="."+constraints}
@@ -598,7 +598,7 @@ func fmp4CodecString(entry *box)(string,error){
 		avcc:=findEntryChild(entry,78,"avcC")
 		if avcc==nil||avcc.bodyCount()<4{return "",fmt.Errorf("%w: AVC sample entry lacks avcC",ErrBadMP4)}
 		b:=avcc.buf[avcc.bodyAt:avcc.end]
-		return fmt.Sprintf("%s.%02X%02X%02X",entry.typ,b[1],b[2],b[3]),nil
+		return fmt.Sprintf("%s.%02X%02X%02X",kind,b[1],b[2],b[3]),nil
 	case "mp4a":
 		return "mp4a.40.2",nil
 	default:
