@@ -1,8 +1,16 @@
+### 2026-12-08 · v0.1.58 Route B DEBUG 入口修复
+
+- 修复两个 Route B DEBUG 按钮对播放器内部 `activeRouteBContext.protected` 的硬依赖。现在按当前播放/选中分集发起独立 `mediaMode=eme-direct` no-store 凭据请求；是否为受支持 CENC 由 API 返回决定。
+- 按钮点击立即写入独立 DEBUG 事件；无当前分集、未受保护、凭据缺失、动态模块加载失败与 MSE 失败均有具体可见提示；错误信息先脱敏 URL 与 128-bit key，再写入日志。
+- Route B 设置仍 disabled，避免把单 GOP 实验误开放为正式播放路线。当前还没有连续 GOP 调度、seek/缓冲恢复或真实设备声音验收。
+- 修复基于 `b21c891f2244f4415f271d75fd349fb6dbbd7cb6`；本修复版本 `0.1.58` 的 CI/Release 结果以新 workflow 运行状态为准。生产 `beixiaoguo-CF` 保持只读，没有执行生产部署。
+
+---
 ### 2026-12-08 · v0.1.57 发布候选（Route B 首个 GOP 原型）
 
 - 代码基线 `3d301ca795b5f709051d8c8a52dcc029444a5584` 已通过 [CI Run #48072777699](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48072777699)：Linux/Windows npm test、Go native FMP4 tests、CENC WASM、Pages Functions/WASM 与 Workers runtime smoke 全部通过。
 - 双轨 fMP4 Go packager 与 WASM 接口已接线；主页 DEBUG 的“路线 B · 首个 GOP 播放验证”尝试各自 Init/Media Segment append，记录 loadedmetadata/loadeddata/playing。真实浏览器画面和声音仍须设备人工验证。
-- `v0.1.56` 没有成功发布（首轮实验发布在 native fMP4 codec regression 处失败）；经过修正并通过 CI 后，本 commit 把 VERSION/package/API/HTML/资源 cache query 统一到 `0.1.57`，等待新 CI/Experimental Release 实际结论。
+- `v0.1.56` 首轮发布失败后完成 codec 修复；`v0.1.57` 已于 2026-12-08 发布为实验 prerelease，CI Run #48073771487 成功。该发布没有自动部署到 Cloudflare Pages/Workers。
 - Route B 仍为设置 disabled；只允许 DEBUG 显式试验单 GOP，不宣称连续播放、seek、声音、Safari/移动端已通过。Route A 不在主页选项；全直连留独立页；生产 CF 只读。
 
 ---

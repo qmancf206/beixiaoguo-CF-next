@@ -1,3 +1,14 @@
+## [0.1.58] - 2026-12-08
+
+### 修复 Route B DEBUG 两个入口无有效反馈
+- Route B Range/WASM 预检与首个 GOP 验证不再要求播放器内部先标记 `protected=true`；直接使用当前选中的分集发起独立 no-store 请求，由 API 对受保护 CENC 凭据作最终校验。
+- 两个按钮在点击时立即写入 DEBUG 事件；没有当前分集时明确提示先选择分集；API、凭据、动态模块或 MSE 失败时记录经过 URL/密钥脱敏的错误原因，并显示可读提示。
+- Route B 仍不开放为常规播放模式：当前交付仍是一次性 Range/WASM 预检与单 GOP MSE 实验，不是连续播放器，也未把 playing 事件冒充有声验收。
+
+### 验证边界
+- 此版本需要通过 CI 与 Experimental Release。自动化测试不代替真实浏览器端媒体源、首帧及音频的实际验证。
+- 不部署生产 Cloudflare Pages/Workers，不修改生产域名、DNS、routes 或参考仓库 `beixiaoguo-CF`。
+
 ## [0.1.57] - 2026-12-08
 
 ### Route B B1 首个 GOP 双轨 fMP4 原型（经 CI 修正）
