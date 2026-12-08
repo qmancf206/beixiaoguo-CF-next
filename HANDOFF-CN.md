@@ -1,3 +1,10 @@
+### 2026-12-08 · v0.1.55 选线测试同步
+
+- 首轮 CI 指出 `tests/browser-client.test.mjs` 仍要求主页必须显示 Route A 与 full-direct 入口，与 v0.1.55 选线要求冲突。已将两项回归测试改成验证：Route B 仅显示为 disabled、主页不暴露 A/full-direct 主选项、独立 `/direct.html` 仍存在。
+- 此项修正只更新测试期望，不删除原生 EME API/源码，也不把 Route B 标记为已可播放。等待后续完整 CI/Release 结果。
+
+---
+
 ### 2026-12-08 · v0.1.55 选线收敛与 Route B 预检脱离路线 A
 
 - 主页设置移除 Route A 的 EME-direct 可选项，显示禁用的 Route B 项直至 B1 真实播放验收；旧 localStorage 的 `eme-direct` 自动迁回 `edge`。

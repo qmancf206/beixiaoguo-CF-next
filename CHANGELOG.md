@@ -1,3 +1,4 @@
+- Follow-up test alignment: replace legacy homepage assertions requiring Route A/full-direct choices with assertions for disabled Route B, no primary A/full-direct selector, and isolated `/direct.html` retention. CI re-run pending.
 ## [0.1.55] - 2026-12-08
 
 ### 选线收敛：Route B 为主攻方向

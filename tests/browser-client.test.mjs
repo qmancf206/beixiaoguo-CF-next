@@ -68,31 +68,31 @@ test("playback settings are persisted per browser and wired to all three prefetc
   assert.ok(mainApp.includes(`const APP_VERSION = "${appVersion}";`));
 });
 
-test("mixed playback exposes Route A while compatibility and full-direct remain independent", async () => {
+test("Route B is the visible future route; Route A is no longer selectable from playback settings", async () => {
   assert.match(mainHTML, /id="playback-settings-media-mode"/);
   assert.match(mainHTML, /value="edge"/);
-  assert.match(mainHTML, /value="eme-direct"/);
-  assert.match(mainApp, /playbackSettings.mediaMode==="eme-direct"/);
-  assert.match(mainApp, /cfMediaProxy:false/);
+  assert.match(mainHTML, /<option value="route-b" disabled/);
+  assert.doesNotMatch(mainHTML, /<option value="eme-direct"/);
+  assert.match(mainApp, /mediaMode:"edge"/);
+  assert.match(mainApp, /activeRouteBContext/);
+  assert.match(mainApp, /mediaMode:"eme-direct"/);
   assert.match(mainApp, /playback\.cenc\.eme-direct\.configured/);
   assert.match(mainApp, /playback\.cenc\.eme-direct\.media-open-failed/);
   assert.match(mainApp, /playback\.cenc\.eme-direct\.cors-probe/);
-  assert.match(mainApp, /不会静默回退到 CF 兼容模式/);
   const api = await readFile(new URL("../functions/api/v1/[[path]].js", import.meta.url), "utf8");
   assert.match(api, /normalizePlaybackMediaMode/);
   assert.match(api, /buildEmeDirectPlaybackInfo/);
   assert.match(api, /EME_DIRECT_NO_STORE_HEADERS/);
 });
 
-test("CF-compatible main client exposes a one-click switch to full-direct mode", () => {
+test("main DEBUG no longer offers full-direct as a primary choice; the isolated full-direct page remains", () => {
   assert.match(mainHTML, /id="debug-log-button"/);
   assert.match(mainHTML, /id="debug-dialog"/);
-  assert.match(mainHTML, /id="debug-connection-mode"/);
-  assert.match(mainHTML, /value="full-direct"/);
-  assert.match(mainHTML, /id="debug-connection-mode-apply"/);
-  assert.match(mainApp, /connection\.mode\.switch/);
-  assert.match(mainApp, /window\.location\.href = "\/direct\.html"/);
+  assert.doesNotMatch(mainHTML, /debug-connection-mode/);
+  assert.doesNotMatch(mainHTML, /value="full-direct"/);
+  assert.doesNotMatch(mainApp, /window\.location\.href = "\/direct\.html"/);
   assert.match(mainApp, /debugBundle\(\)/);
+  assert.match(directHTML, /id="direct-debug-dialog"/);
 });
 
 test("full-direct page uses the browser SDK and exposes its own detailed DEBUG surface", () => {
