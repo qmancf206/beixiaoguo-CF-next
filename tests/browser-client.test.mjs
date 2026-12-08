@@ -75,6 +75,12 @@ test("Route B is the visible future route; Route A is no longer selectable from 
   assert.doesNotMatch(mainHTML, /<option value="eme-direct"/);
   assert.match(mainApp, /mediaMode:"edge"/);
   assert.match(mainApp, /activeRouteBContext/);
+  assert.match(mainApp, /function currentRouteBDiagnosticContext\(\)/);
+  assert.doesNotMatch(mainApp, /if \(!context \|\| !context\.protected\)/);
+  assert.match(mainApp, /playback\.cenc\.route-b\.preflight\.clicked/);
+  assert.match(mainApp, /playback\.cenc\.route-b\.b1\.clicked/);
+  assert.match(mainApp, /safeRouteBErrorMessage\(error\)/);
+  assert.match(mainHTML, /id="debug-route-b-preflight"/);
   assert.match(mainHTML, /id="debug-route-b-first-gop"/);
   assert.match(mainApp, /runRouteBFirstGop/);
   assert.match(mainApp, /playback\.cenc\.route-b\.b1\.start/);

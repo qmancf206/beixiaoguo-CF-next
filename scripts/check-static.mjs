@@ -72,6 +72,11 @@ if (routeBSource !== publicRouteB ||
     !html.includes('id="debug-route-b-preflight"') ||
     !js.includes("playback.cenc.route-b.preflight.start") ||
     !js.includes("playback.cenc.route-b.preflight.result") ||
+    !js.includes("function currentRouteBDiagnosticContext()") ||
+    js.includes("if (!context || !context.protected)") ||
+    !js.includes("playback.cenc.route-b.preflight.clicked") ||
+    !js.includes("playback.cenc.route-b.b1.clicked") ||
+    !js.includes("safeRouteBErrorMessage(error)") ||
     !worker.includes('const VERSION = "' + version + '"') ||
     cencProbe !== publicCencProbe ||
     !cencProbe.includes("parseIsoBmffInitializationMetadata") ||

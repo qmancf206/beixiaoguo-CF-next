@@ -2821,26 +2821,57 @@
   });
   $("#debug-copy-upstream").addEventListener("click", copyCurrentUpstreamTestAddress);
 
+  function currentRouteBDiagnosticContext() {
+    if (activeRouteBContext && activeRouteBContext.episodeId) return Object.assign({}, activeRouteBContext);
+    const playback = state.playback || {};
+    const index = Number(playback.index);
+    const episode = Array.isArray(playback.episodes) && Number.isInteger(index) && index >= 0
+      ? playback.episodes[index] : null;
+    if (!episode || !episode.id) return null;
+    return {
+      episodeId:String(episode.id),
+      episodeNumber:episode.number || index + 1,
+      quality:String(playback.quality || "best"),
+      protected:false,
+      codec:""
+    };
+  }
+
+  function safeRouteBErrorMessage(error) {
+    return String(error && error.message || error || "未知错误")
+      .replace(/https?:\\/\\/[^\\s"'<>]+/gi, "[URL 已隐藏]")
+      .replace(/\\b[a-f0-9]{32}\\b/gi, "[密钥已隐藏]")
+      .slice(0, 180);
+  }
+
   async function requestRouteBInput(context) {
     const query = new URLSearchParams({quality:context.quality || "best",mediaMode:"eme-direct"});
     const info = await request("/api/v1/play/" + encodeURIComponent(context.episodeId) + "?" + query.toString());
     const keyHex = String(info && info.clearKeyHex || "");
     if (info) delete info.clearKeyHex;
     if (!info || !info.protected || !info.src || !/^[a-fA-F0-9]{32}$/.test(keyHex)) {
-      throw new Error("Route B 未取得受保护媒体的临时 Range 凭据。");
+      const error = new Error("当前分集不是受支持的受保护 CENC 视频，或上游未返回 HTTPS 媒体地址/ClearKey。");
+      error.routeBFailureClass = "protected-playback-info-missing";
+      throw error;
     }
     const mediaURL = new URL(info.src, window.location.origin);
     if (mediaURL.protocol !== "https:" || mediaURL.origin === window.location.origin || mediaURL.username || mediaURL.password) {
-      throw new Error("Route B 预检要求有效的 HTTPS 上游媒体地址。");
+      const error = new Error("上游媒体地址不是有效的 HTTPS 跨域地址。");
+      error.routeBFailureClass = "upstream-url-invalid";
+      throw error;
     }
     return {url:mediaURL.href,keyHex,episodeNumber:context.episodeNumber,mediaHost:mediaURL.hostname,codec:String(info.codec || "")};
   }
 
   $("#debug-route-b-preflight").addEventListener("click", async () => {
     const button = $("#debug-route-b-preflight");
-    const context = activeRouteBContext ? Object.assign({}, activeRouteBContext) : null;
-    if (!context || !context.protected) {
-      showToast("请先在兼容模式打开一集受保护 CENC 视频，再运行路线 B 预检。");
+    const context = currentRouteBDiagnosticContext();
+    debugWrite("info","playback.cenc.route-b.preflight.clicked",{
+      contextAvailable:!!context,episodeNumber:context ? context.episodeNumber : null
+    });
+    if (!context) {
+      debugWrite("warn","playback.cenc.route-b.preflight.no-current-episode");
+      showToast("请先打开一部短剧并选择一集，再运行路线 B 预检。");
       return;
     }
     button.disabled = true;
@@ -2869,11 +2900,12 @@
         ? "路线 B 预检已通过 Range、CENC 布局与有限解密窗口；还不是完整播放验收。"
         : "路线 B 预检未通过或证据不足，请查看 DEBUG 的失败阶段。");
     } catch (error) {
+      const message = safeRouteBErrorMessage(error);
       debugWrite("error","playback.cenc.route-b.preflight.exception",{
         episodeNumber:context.episodeNumber,errorName:String(error && error.name || "Error"),
-        failureClass:String(error && error.routeBFailureClass || "preflight-exception")
+        failureClass:String(error && error.routeBFailureClass || "preflight-exception"),message
       });
-      showToast("路线 B 预检异常；当前播放未切换，请查看 DEBUG。");
+      showToast("路线 B 预检失败：" + message);
     } finally {
       if (input) input.keyHex = "";
       button.disabled = false;
@@ -2882,9 +2914,13 @@
 
   $("#debug-route-b-first-gop").addEventListener("click", async () => {
     const button = $("#debug-route-b-first-gop");
-    const context = activeRouteBContext ? Object.assign({}, activeRouteBContext) : null;
-    if (!context || !context.protected) {
-      showToast("请先在兼容模式打开一集受保护 CENC 视频，再验证路线 B 首个 GOP。");
+    const context = currentRouteBDiagnosticContext();
+    debugWrite("info","playback.cenc.route-b.b1.clicked",{
+      contextAvailable:!!context,episodeNumber:context ? context.episodeNumber : null
+    });
+    if (!context) {
+      debugWrite("warn","playback.cenc.route-b.b1.no-current-episode");
+      showToast("请先打开一部短剧并选择一集，再验证路线 B 首个 GOP。");
       return;
     }
     button.disabled = true;
@@ -2918,11 +2954,13 @@
           : "路线 B 首帧已加载，但浏览器未确认 playing。请点播放并确认声音；该原型只加载一段。")
         : "路线 B 首个 GOP 尚未出画，请查看 DEBUG 失败阶段。");
     } catch (error) {
+      const message = safeRouteBErrorMessage(error);
       debugWrite("error","playback.cenc.route-b.b1.exception",{
         episodeNumber:context.episodeNumber,errorName:String(error && error.name || "Error"),
-        failureClass:String(error && error.routeBFailureClass || "b1-first-gop-failed"),playbackProven:false
+        failureClass:String(error && error.routeBFailureClass || "b1-first-gop-failed"),
+        message,playbackProven:false
       });
-      showToast("路线 B 首个 GOP 验证失败；查看 DEBUG，设置中的 Route B 仍未开放。");
+      showToast("路线 B 首个 GOP 失败：" + message);
     } finally {
       if (input) input.keyHex = "";
       button.disabled = false;
