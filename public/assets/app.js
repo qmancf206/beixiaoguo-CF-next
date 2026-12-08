@@ -2252,6 +2252,11 @@
   async function ensureEdgePlaybackPrefetch(currentIndex) {
     const playback=state.playback,settings=playbackSettings;
     if(!playback.seriesId||currentIndex<0)return;
+    if(settings.mediaMode!=="edge"){
+      clearBrowserPreloads();
+      syncBrowserPreloads(currentIndex);
+      return;
+    }
     if(settings.edgePrefetchCount<=0){
       if(!playback.edgePrefetchDisabledLogged){
         playback.edgePrefetchDisabledLogged=true;
@@ -2283,14 +2288,14 @@
     const seriesId=playback.seriesId,startIndex=currentIndex;
     debugWrite("info","playback.edge.prefetch.start",{
       episodeCount:episodeIds.length,edgePrefetchCount:settings.edgePrefetchCount,
-      edgeMediaWarmCount:settings.mediaMode==="eme-direct"?0:settings.edgeMediaWarmCount,browserPreloadCount:settings.browserPreloadCount,
+      edgeMediaWarmCount:settings.mediaMode!=="edge"?0:settings.edgeMediaWarmCount,browserPreloadCount:settings.browserPreloadCount,
       mediaMode:settings.mediaMode,requestedQuality,fromEpisode:currentIndex+1
     });
     try{
       const result=await request("/api/v1/prefetch",{
         method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({episodeIds,edgePrefetchCount:settings.edgePrefetchCount,
-          mediaWarmCount:settings.mediaMode==="eme-direct"?0:settings.edgeMediaWarmCount,
+          mediaWarmCount:settings.mediaMode!=="edge"?0:settings.edgeMediaWarmCount,
           mediaMode:settings.mediaMode,quality:requestedQuality})
       });
       if(state.playback!==playback||playback.seriesId!==seriesId)return;

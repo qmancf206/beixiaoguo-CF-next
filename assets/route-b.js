@@ -545,7 +545,7 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
       rangeRequests: state.rangeRequests, rangeBytes: state.rangeBytes,
       playbackProven: false
     });
-    void stopSession({ restoreOriginal: false });
+    void stopSession({ restoreOriginal: false, fromPump: true });
   };
 
   const appendGop = async (index, expectedGeneration) => {
@@ -566,10 +566,12 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     }
     try {
       await appendFMP4Buffer(videoBuffer, v);
-      if (!active || stopped || expectedGeneration !== generation) {
+      if (!active || stopped) {
         a.fill(0);
         return false;
       }
+      // Keep the two track timelines atomic. A seek during the video append
+      // must not leave the matching audio fragment out of the SourceBuffers.
       await appendFMP4Buffer(audioBuffer, a);
     } finally {
       try { v.fill(0); } catch {}
@@ -715,43 +717,50 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     void schedulePump();
 
     async function stopSession(stopOptions = {}) {
-      if (stopPromise) return stopPromise;
-      stopPromise = (async () => {
-        if (stopped) return;
-        stopped = true;
-        active = false;
-        generation++;
-        if (leaseTimer) clearInterval(leaseTimer);
-        leaseTimer = 0;
-        for (const remove of listeners.splice(0)) {
-          try { remove(); } catch {}
-        }
-        for (const controller of state.abortControllers || []) {
-          try { controller.abort(); } catch {}
-        }
-        try { video.pause(); } catch {}
-        if (video.src === objectURL || video.currentSrc === objectURL) {
-          if (stopOptions.restoreOriginal !== false && restoreOriginal && previousSrc) {
-            video.src = previousSrc;
-            video.load();
-            if (previousTime > 0) {
-              const restoreTime = () => {
-                try { video.currentTime = previousTime; } catch {}
-                video.removeEventListener("loadedmetadata", restoreTime);
-              };
-              video.addEventListener("loadedmetadata", restoreTime);
-            }
-          } else {
-            video.removeAttribute("src");
-            video.load();
+      if (!stopPromise) {
+        stopPromise = (async () => {
+          if (stopped) return;
+          stopped = true;
+          active = false;
+          generation++;
+          if (leaseTimer) clearInterval(leaseTimer);
+          leaseTimer = 0;
+          for (const remove of listeners.splice(0)) {
+            try { remove(); } catch {}
           }
-        }
-        try { URL.revokeObjectURL(objectURL); } catch {}
-        emit("playback.cenc.route-b.continuous.stopped", "info", {
-          rangeRequests: state.rangeRequests, rangeBytes: state.rangeBytes
-        });
-        if (!pumpPromise) cleanupRouteBState(state);
-      })();
+          for (const controller of state.abortControllers || []) {
+            try { controller.abort(); } catch {}
+          }
+          try { video.pause(); } catch {}
+          if (video.src === objectURL || video.currentSrc === objectURL) {
+            if (stopOptions.restoreOriginal !== false && restoreOriginal && previousSrc) {
+              video.src = previousSrc;
+              video.load();
+              if (previousTime > 0) {
+                const restoreTime = () => {
+                  try { video.currentTime = previousTime; } catch {}
+                  video.removeEventListener("loadedmetadata", restoreTime);
+                };
+                video.addEventListener("loadedmetadata", restoreTime);
+              }
+            } else {
+              video.removeAttribute("src");
+              video.load();
+            }
+          }
+          try { URL.revokeObjectURL(objectURL); } catch {}
+          emit("playback.cenc.route-b.continuous.stopped", "info", {
+            rangeRequests: state.rangeRequests, rangeBytes: state.rangeBytes
+          });
+        })();
+      }
+      // External callers wait for an in-flight GOP to observe abort/stop before
+      // the WASM lease and global Range callback are released. The pump's own
+      // failure handler must never await itself.
+      if (pumpPromise && !stopOptions.fromPump) {
+        try { await pumpPromise; } catch {}
+      }
+      if (!pumpPromise) cleanupRouteBState(state);
       return stopPromise;
     }
 

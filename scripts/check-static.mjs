@@ -82,6 +82,8 @@ if (routeBSource !== publicRouteB ||
     !routeBSource.includes("ROUTE_B_LIMITS.backBufferSeconds") ||
     !routeBSource.includes("ROUTE_B_LIMITS.bufferAheadSeconds") ||
     !routeBSource.includes("state.api.touch") ||
+    !routeBSource.includes("state.abortControllers.add(controller)") ||
+    !routeBSource.includes("await pumpPromise") ||
     !routeBSource.includes("playbackProven: false") ||
     !html.includes('id="debug-route-b-preflight"') ||
     !js.includes("playback.cenc.route-b.preflight.start") ||

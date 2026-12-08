@@ -71,7 +71,8 @@ test("playback settings are persisted per browser and wired to all three prefetc
 test("Route B is the visible future route; Route A is no longer selectable from playback settings", async () => {
   assert.match(mainHTML, /id="playback-settings-media-mode"/);
   assert.match(mainHTML, /value="edge"/);
-  assert.match(mainHTML, /<option value="route-b" disabled/);
+  assert.match(mainHTML, /<option value="route-b" title=/);
+  assert.doesNotMatch(mainHTML, /<option value="route-b" disabled/);
   assert.doesNotMatch(mainHTML, /<option value="eme-direct"/);
   assert.match(mainApp, /mediaMode:"edge"/);
   assert.match(mainApp, /activeRouteBContext/);
@@ -83,7 +84,12 @@ test("Route B is the visible future route; Route A is no longer selectable from 
   assert.match(mainHTML, /id="debug-route-b-preflight"/);
   assert.match(mainHTML, /id="debug-route-b-first-gop"/);
   assert.match(mainApp, /runRouteBFirstGop/);
+  assert.match(mainApp, /runRouteBContinuous/);
+  assert.match(mainApp, /routeBPlaybackDisposer/);
+  assert.match(mainApp, /mediaMode:source\.mediaMode==="route-b"\?"route-b":"edge"/);
   assert.match(mainApp, /playback\.cenc\.route-b\.b1\.start/);
+  assert.match(mainApp, /playback\.cenc\.route-b\.continuous\.start/);
+  assert.match(mainApp, /playback\.cenc\.route-b\.continuous\.playback-ready/);
   assert.match(mainApp, /mediaMode:"eme-direct"/);
   assert.match(mainApp, /playback\.cenc\.eme-direct\.configured/);
   assert.match(mainApp, /playback\.cenc\.eme-direct\.media-open-failed/);
