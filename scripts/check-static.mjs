@@ -94,7 +94,7 @@ if (routeBSource !== publicRouteB ||
     !js.includes("routeBStartupAbortController") ||
     !js.includes("previousRouteBStartupPromise") ||
     !js.includes("startupController.signal") ||
-    !/if\\(requestID!==playback\\.requestId\\)return;\\r?\\n\\s*const startupController=new AbortController\\(\\);/.test(js) ||
+    !/if\(requestID!==playback\.requestId\)return;\r?\n\s*const startupController=new AbortController\(\);/.test(js) ||
     js.includes("if (!context || !context.protected)") ||
     !js.includes("playback.cenc.route-b.preflight.clicked") ||
     !js.includes("playback.cenc.route-b.b1.clicked") ||
@@ -127,6 +127,7 @@ if (routeBSource !== publicRouteB ||
     continuous:routeBSource.includes("export async function runRouteBContinuous"),
     wasmTouch:routeBSource.includes("state.api.touch"),
     startupAbort:routeBSource.includes("awaitRouteBOperation"),
+    startupGuard:/if\(requestID!==playback\.requestId\)return;\r?\n\s*const startupController=new AbortController\(\);/.test(js),
     routeBPreflight:html.includes('id="debug-route-b-preflight"')&&js.includes("playback.cenc.route-b.preflight.start"),
     cencMetadata:cencProbe.includes("parseIsoBmffInitializationMetadata")&&cencProbe.includes("audioFirstSampleAuxMatchesSaiz")
   }));
