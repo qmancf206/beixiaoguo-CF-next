@@ -23,9 +23,11 @@ const (
 type layoutLease struct { lastDecryptAt int64 }
 type layoutEntry struct {
 	layout *cenc.Layout
+	total int64
 	expiresAt int64
 	lastUsed int64
 	leases map[string]layoutLease
+	fmp4Mu *sync.Mutex
 }
 type openFlight struct {
 	done chan struct{}
@@ -42,6 +44,9 @@ func main() {
 		"decrypt": js.FuncOf(decryptCENC),
 		"release": js.FuncOf(releaseCENC),
 		"close": js.FuncOf(releaseCENC),
+		"fmp4Info": js.FuncOf(fmp4InfoCENC),
+		"buildInitSegments": js.FuncOf(buildFMP4InitCENC),
+		"buildGopSegments": js.FuncOf(buildFMP4GopCENC),
 		"ping": js.FuncOf(func(js.Value, []js.Value) any { return true }),
 	}))
 	if ready := js.Global().Get("__BXG_CENC_READY_CALLBACK"); ready.Type() == js.TypeFunction {
@@ -69,6 +74,9 @@ func openLayoutWithLease(id string,total int64,keyHex string,exp int64,leaseID s
 		layoutsMu.Lock()
 		purgeExpired(now)
 		if cached,ok:=layouts[id];ok&&(cached.expiresAt>now||len(cached.leases)>0){
+			if cached.total>0&&cached.total!=total { layoutsMu.Unlock(); return nil,errors.New("CENC layout identifier reused with a different media size") }
+			if cached.total==0 { cached.total=total }
+			if cached.fmp4Mu==nil { cached.fmp4Mu=&sync.Mutex{} }
 			if cached.leases==nil{cached.leases=make(map[string]layoutLease)}
 			cached.leases[leaseID]=layoutLease{lastDecryptAt:now}
 			if exp>cached.expiresAt{cached.expiresAt=exp}
@@ -98,7 +106,7 @@ func openLayoutWithLease(id string,total int64,keyHex string,exp int64,leaseID s
 			now=time.Now().UnixMilli()
 			if exp<=now{err=errors.New("CENC media session expired while opening layout")}else{
 				layouts[id]=layoutEntry{
-					layout:layout,expiresAt:exp,lastUsed:now,
+					layout:layout,total:total,expiresAt:exp,lastUsed:now,fmp4Mu:&sync.Mutex{},
 					leases:map[string]layoutLease{leaseID:{lastDecryptAt:now}},
 				}
 				purgeExpired(now)
@@ -135,6 +143,65 @@ func parseCENCLayout(id string,total int64,keyHex string)(*cenc.Layout,error){
 	if err!=nil{return nil,err}
 	if !layout.IsProtected(){return nil,errors.New("MP4 contains no protected CENC samples")}
 	return layout,nil
+}
+
+
+func fmp4InfoCENC(_ js.Value,args []js.Value) any {
+	if len(args)<2 { return promise(func()(any,error){return nil,errors.New("cenc.fmp4Info needs layout id and lease id")}) }
+	id,leaseID:=args[0].String(),args[1].String()
+	return promise(func()(any,error){
+		layout,_,mu,err:=layoutWithLease(id,leaseID); if err!=nil{return nil,err}
+		mu.Lock(); defer mu.Unlock()
+		return layout.FMP4Metadata()
+	})
+}
+
+func buildFMP4InitCENC(_ js.Value,args []js.Value) any {
+	if len(args)<2 { return promise(func()(any,error){return nil,errors.New("cenc.buildInitSegments needs layout id and lease id")}) }
+	id,leaseID:=args[0].String(),args[1].String()
+	return promise(func()(any,error){
+		layout,_,mu,err:=layoutWithLease(id,leaseID); if err!=nil{return nil,err}
+		mu.Lock(); defer mu.Unlock()
+		return layout.BuildFMP4InitSegments()
+	})
+}
+
+func buildFMP4GopCENC(_ js.Value,args []js.Value) any {
+	if len(args)<3 { return promise(func()(any,error){return nil,errors.New("cenc.buildGopSegments needs layout id, GOP index and lease id")}) }
+	id:=args[0].String(); gopValue:=args[1].Float(); leaseID:=args[2].String()
+	if gopValue<0||gopValue>1000000||gopValue!=float64(int(gopValue)) { return promise(func()(any,error){return nil,errors.New("invalid CENC GOP index")}) }
+	return promise(func()(any,error){
+		layout,total,mu,err:=layoutWithLease(id,leaseID); if err!=nil{return nil,err}
+		mu.Lock(); defer mu.Unlock()
+		return layout.BuildFMP4GopSegments(int(gopValue),cencRangeFetcher(id,total))
+	})
+}
+
+func layoutWithLease(id,leaseID string)(*cenc.Layout,int64,*sync.Mutex,error){
+	if id==""||leaseID=="" { return nil,0,nil,errors.New("CENC layout id and lease id are required") }
+	now:=time.Now().UnixMilli()
+	layoutsMu.Lock(); defer layoutsMu.Unlock()
+	purgeExpired(now)
+	entry,ok:=layouts[id]; if !ok||entry.layout==nil { return nil,0,nil,errors.New("CENC layout is not open") }
+	lease,ok:=entry.leases[leaseID]; if !ok { return nil,0,nil,errors.New("CENC layout lease is not active") }
+	lease.lastDecryptAt=now; entry.leases[leaseID]=lease; entry.lastUsed=now
+	if entry.fmp4Mu==nil { entry.fmp4Mu=&sync.Mutex{} }
+	layouts[id]=entry
+	return entry.layout,entry.total,entry.fmp4Mu,nil
+}
+
+func cencRangeFetcher(id string,total int64)cenc.Fetch {
+	return func(offset,count int64)([]byte,error){
+		if offset<0||count<0||offset>total||count>total-offset { return nil,errors.New("CENC GOP Range outside media file") }
+		if count==0 { return []byte{},nil }
+		fn:=js.Global().Get("__BXG_CENC_FETCH_RANGE")
+		if fn.Type()!=js.TypeFunction { return nil,errors.New("CENC Range callback is not installed") }
+		value,err:=awaitPromise(fn.Invoke(id,offset,count)); if err!=nil{return nil,err}
+		if value.Type()!=js.TypeObject||value.Get("byteLength").Type()!=js.TypeNumber { return nil,errors.New("CENC Range callback did not return Uint8Array") }
+		length:=value.Get("byteLength").Int()
+		if int64(length)!=count { return nil,fmt.Errorf("CENC Range callback returned %d bytes; expected %d",length,count) }
+		data:=make([]byte,length); js.CopyBytesToGo(data,value); return data,nil
+	}
 }
 
 func decryptCENC(_ js.Value,args []js.Value) any{

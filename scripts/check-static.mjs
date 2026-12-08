@@ -11,7 +11,7 @@ const required = [
   "scripts/build-direct-client.mjs", "scripts/smoke-openhongguo-wasm.mjs",
   "cmd/openhongguo-wasm/main.go", "cmd/openhongguo-wasm/main_stub.go",
   "public/assets/icon-192.png", "public/assets/icon-512.png",
-  "public/manifest.webmanifest", "public/_routes.json", "public/_headers", "functions/api/v1/[[path]].js", "functions/playback-prefetch-options.js", "tests/playback-prefetch-options.test.mjs", "functions/media-source-diagnostic.js", "assets/cenc-probe.js", "public/assets/cenc-probe.js", "tests/cenc-probe.test.mjs", "functions/image-proxy-options.js", "functions/openhongguo-runtime.js", "scripts/patch-openhongguo.mjs", "scripts/build-openhongguo.mjs", "scripts/copy-heic-to.mjs", "scripts/test-image-client-fallback.mjs", "public/assets/vendor/heic-to.js", "public/assets/vendor/heic-to-LICENSE.txt", "wrangler.jsonc", "wrangler.worker.jsonc", "worker.js", "scripts/smoke-worker-runtime.mjs", "scripts/test-media-session.mjs", "scripts/test-cenc-wasm-equivalence.mjs", "scripts/test-media-source-diagnostic.mjs", "scripts/test-image-proxy.mjs", "functions/cenc-runtime.js", "functions/media-session.js", "edge-cenc/go.mod", "edge-cenc/cenc/layout.go", "edge-cenc/cenc/layout_test.go", "edge-cenc/wasm/main.go", "VERSION"
+  "public/manifest.webmanifest", "public/_routes.json", "public/_headers", "functions/api/v1/[[path]].js", "functions/playback-prefetch-options.js", "tests/playback-prefetch-options.test.mjs", "functions/media-source-diagnostic.js", "assets/cenc-probe.js", "public/assets/cenc-probe.js", "tests/cenc-probe.test.mjs", "functions/image-proxy-options.js", "functions/openhongguo-runtime.js", "scripts/patch-openhongguo.mjs", "scripts/build-openhongguo.mjs", "scripts/copy-heic-to.mjs", "scripts/test-image-client-fallback.mjs", "public/assets/vendor/heic-to.js", "public/assets/vendor/heic-to-LICENSE.txt", "wrangler.jsonc", "wrangler.worker.jsonc", "worker.js", "scripts/smoke-worker-runtime.mjs", "scripts/test-media-session.mjs", "scripts/test-cenc-wasm-equivalence.mjs", "scripts/test-media-source-diagnostic.mjs", "scripts/test-image-proxy.mjs", "functions/cenc-runtime.js", "functions/media-session.js", "edge-cenc/go.mod", "edge-cenc/cenc/layout.go", "edge-cenc/cenc/layout_test.go", "edge-cenc/cenc/fmp4.go", "edge-cenc/cenc/fmp4_test.go", "edge-cenc/wasm/main.go", "VERSION"
 ];
 required.push("functions/cenc-context-registry.js","functions/decrypted-media-stream.js","tests/cenc-context-registry.test.mjs","tests/decrypted-media-stream.test.mjs");
 for (const file of required) await access(file);
@@ -180,12 +180,14 @@ if (html.includes('id="debug-connection-mode"') || html.includes('value="full-di
 if (!html.includes('<option value="route-b" disabled') ||
     html.includes('<option value="eme-direct">') ||
     !html.includes("双轨 fMP4") ||
+    !html.includes('id="debug-route-b-first-gop"') ||
     !js.includes('mediaMode:"edge"') ||
     !js.includes("activeRouteBContext") ||
     !js.includes('mediaMode:"eme-direct"') ||
     !js.includes("playback.cenc.route-b.preflight.start") ||
-    !js.includes("fMP4/MSE B1 仍在开发")) {
-  throw new Error("Route B must be visibly disabled until real B1 playback is implemented, and preflight must work from compatibility playback.");
+    !js.includes("runRouteBFirstGop") ||
+    !js.includes("playback.cenc.route-b.b1.start")) {
+  throw new Error("Route B must remain disabled until real playback is verified, while preflight and the explicit first-GOP prototype stay available from compatibility playback.");
 }
 const directHtml = await readFile("public/direct.html", "utf8");
 const canonicalDirectSource = await readFile("assets/app.js", "utf8");
@@ -274,6 +276,8 @@ const cencRuntime = await readFile("functions/cenc-runtime.js", "utf8");
 const cencContextRegistry = await readFile("functions/cenc-context-registry.js", "utf8");
 const cencStream = await readFile("functions/decrypted-media-stream.js", "utf8");
 const cencSource = await readFile("edge-cenc/cenc/layout.go", "utf8");
+const fmp4Source = await readFile("edge-cenc/cenc/fmp4.go", "utf8");
+const fmp4Tests = await readFile("edge-cenc/cenc/fmp4_test.go", "utf8");
 const cencWasmEntry = await readFile("edge-cenc/wasm/main.go", "utf8");
 const cencBuildWasm = await readFile("node_modules/openhongguo/dist/cenc.wasm");
 const mediaSession = await readFile("functions/media-session.js", "utf8");
@@ -346,6 +350,11 @@ if (!worker.includes('url.searchParams.get("sdk") === "probe" && context.env?.BX
 if (!patcher.includes("__BXG_OPENHONGGUO_GO") || !patcher.includes("Go runtime recovery") || !patcher.includes("Go runtime exit monitor") || !patcher.includes("instanceHasExports") || !patcher.includes("runStatus: \"initialization-failed\"") || !worker.includes("isGoRuntimeFailureMessage") || !worker.includes("wasm-instance-unavailable")) throw new Error("Go/WASM runtime validation, failure recovery and exit monitoring patch is missing");
 if (!worker.includes("sdkBuildDiagnostics()") || !workerRuntime.includes("bxg-build-info.js")) throw new Error("Cloudflare health diagnostics must identify the self-built SDK revision.");
 if (cencBuildWasm.byteLength < 100000 || !cencRuntime.includes("cenc.wasm") || !cencRuntime.includes("ensureCencRuntime")) throw new Error("CENC Go/WASM helper is missing or too small.");
+if (!fmp4Source.includes("BuildFMP4InitSegments") || !fmp4Source.includes("BuildFMP4GopSegments") || !fmp4Source.includes("normalizeHEVCLevels") ||
+    !fmp4Tests.includes("TestFMP4MetadataAndDualTrackInitSegments") || !fmp4Tests.includes("TestFMP4FirstGOPCreatesSignedVideoFragmentAndAudioFragment") ||
+    !cencWasmEntry.includes('"fmp4Info"') || !cencWasmEntry.includes('"buildInitSegments"') || !cencWasmEntry.includes('"buildGopSegments"')) {
+  throw new Error("The Route B B1 fMP4 packager, native regression fixtures and WASM interface must be present.");
+}
 if (!cencRuntime.includes("__BXG_CENC_READY_CALLBACK") || !cencWasmEntry.includes("__BXG_CENC_READY_CALLBACK")) throw new Error("CENC runtime must wait for the Go/WASM API registration callback.");
 if (!worker.includes("cencFetchContexts.acquire") || !worker.includes("cencFetchContexts.get") ||
     !worker.includes("cencLeaseId") || !worker.includes("releaseCencLease") ||

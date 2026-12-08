@@ -4,8 +4,13 @@ import {
   ROUTE_B_LIMITS,
   parseContentRange,
   parseTopLevelBoxHeader,
-  summarizeMseSupport
+  summarizeMseSupport,
+  runRouteBFirstGop
 } from "../assets/route-b.js";
+
+test("Route B exposes an explicit first-GOP MSE prototype separate from Range preflight", () => {
+  assert.equal(typeof runRouteBFirstGop, "function");
+});
 
 test("Range parser requires a concrete, internally consistent byte range", () => {
   assert.deepEqual(parseContentRange("bytes 0-0/12345"), { start: 0, end: 0, total: 12345 });

@@ -1,3 +1,17 @@
+## [0.1.56] - 2026-12-08
+
+### Route B B1 首个 GOP 原型
+- 新增 Go/CENC fMP4 packager：从 progressive MP4 样本表建立 video/audio track index，按随机访问点划分 GOP，合并样本 Range，复用 CENC AES-CTR 逻辑解密，并生成双轨 `ftyp+moov(mvex/trex)` Init Segment 和 `moof+mdat` Media Segment。
+- 清流 Init Segment 会把 `encv/enca` sample entry 依据 `sinf/frma` 转成 `hvc1/mp4a`，移除 CENC auxiliary/protection box；HEVC DPB-aware Level 归一化在内存 `moov` 上完成，并同步更新 hvcC 与 VPS/SPS Level。
+- 视频 fragment 使用 `trun` version 1、signed composition offset 和 sample flags；音频输出保留样本 edit-list 语义，并把 roll sample-group mapping 带入 fragment。
+- CENC WASM 暴露 `fmp4Info`、`buildInitSegments`、`buildGopSegments`；主页 DEBUG 新增“路线 B · 首个 GOP 播放验证”，分别 append video/audio SourceBuffer，记录 loadedmetadata、loadeddata、playing 与安全的阶段日志。
+- Route B 仍在受保护视频设置中保持 disabled。这个原型只验证一个 GOP 的 MSE 交付，不支持连续调度/seek；即使触发 playing 事件，也必须人工确认真实画面与声音后才算 B1 验收。
+
+### 选线与兼容
+- Route A 仍不出现在主页播放选项；全直连页面/源码仍独立保留作回滚/取证；默认 CF 兼容模式保持实际播放路线。
+- 版本与资源 cache query 更新到 0.1.56。此提交需通过 native Go tests、Go/WASM build、Linux/Windows npm test、Pages/Workers runtime smoke；尚不部署独立测试站或生产。
+
+
 - Follow-up test alignment: replace legacy homepage assertions requiring Route A/full-direct choices with assertions for disabled Route B, no primary A/full-direct selector, and isolated `/direct.html` retention. CI re-run pending.
 ## [0.1.55] - 2026-12-08
 

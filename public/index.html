@@ -13,8 +13,8 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <title>贝小果 Lite · 短剧时间</title>
-  <link rel="stylesheet" href="/assets/app.css?v=0.1.55">
-  <script defer src="/assets/app.js?v=0.1.55"></script>
+  <link rel="stylesheet" href="/assets/app.css?v=0.1.56">
+  <script defer src="/assets/app.js?v=0.1.56"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -80,7 +80,7 @@
     </main>
 
     <footer class="footer">
-      <span>贝小果 <b>0.1.55</b></span>
+      <span>贝小果 <b>0.1.56</b></span>
       <span>通过 Cloudflare 边缘网络提供服务 · 收藏与会话标识保存在当前浏览器</span>
     </footer>
   </div>
@@ -132,7 +132,7 @@
           <select id="playback-settings-browser-count"><option value="0">0 集 · 关闭</option><option value="1">1 集</option><option value="2">2 集</option></select>
         </section>
       </div>
-      <p class="playback-settings-note">路线 A 已从主页播放选项移除；全直连源码仍独立保留在 /direct.html 作为回滚取证材料，但不再出现在主页连接等级选项。路线 B 是当前攻关方向，已显示在这里，但在双轨 fMP4、首个 GOP append 和真实画面/声音验收完成前保持禁用。DEBUG 中的路线 B 预检可从当前受保护分集启动，只运行探测，不接管播放器。</p>
+      <p class="playback-settings-note">路线 A 已从主页播放选项移除；全直连源码仍独立保留在 /direct.html 作为回滚取证材料。路线 B 是当前攻关方向，但在真实浏览器首帧及声音验收前仍保持禁用。DEBUG 提供 Range/WASM 预检和首个 GOP 双轨 fMP4 原型；原型会临时接管当前视频元素，验证首段 append/首帧/播放事件，不代表连续播放或音频已经人工验收。</p>
       <div class="playback-settings-actions"><button id="playback-settings-reset" class="settings-secondary" type="button">恢复本设备推荐值</button><button id="playback-settings-save" class="settings-primary" type="button">保存并应用</button></div>
     </div>
   </dialog>
@@ -155,6 +155,7 @@
         <button id="debug-reset-anonymous" class="settings-secondary" type="button">更换当前会话匿名设备</button>
         <button id="debug-copy-upstream" class="settings-secondary" type="button">复制当前集上游测试地址</button>
         <button id="debug-route-b-preflight" class="settings-secondary" type="button">路线 B · Range/WASM 预检</button>
+        <button id="debug-route-b-first-gop" class="settings-secondary" type="button">路线 B · 首个 GOP 播放验证</button>
         <button id="debug-clear" class="settings-secondary" type="button">清空本会话日志</button>
       </div>
       <p class="debug-privacy">“更换当前会话匿名设备”仅重置此浏览器的 CF 混合模式匿名档案，不影响其他浏览器会话；不会清除收藏、历史或播放设置。诊断日志不会展示请求参数、Cookie、签名 URL 或内容密钥。只有点击“复制当前集上游测试地址”时才会单独取得并复制上游临时地址；路线 B 预检仅在内存使用当前媒体地址和 ClearKey，不把它们写入 DEBUG。临时地址可能带有短时签名，请勿分享或写入日志。</p>

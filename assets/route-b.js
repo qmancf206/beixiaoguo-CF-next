@@ -1,4 +1,4 @@
-import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.55";
+import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.56";
 import { watchGoRuntimeExit } from "./wasm-runtime-lifecycle.js";
 
 export const ROUTE_B_LIMITS = Object.freeze({
@@ -97,7 +97,7 @@ async function ensureWasmScript() {
   if (!wasmScriptPromise) {
     wasmScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/assets/wasm_exec.js?v=0.1.55";
+      script.src = "/assets/wasm_exec.js?v=0.1.56";
       script.async = true;
       script.onload = () => typeof globalThis.Go === "function"
         ? resolve()
@@ -118,7 +118,7 @@ async function ensureCencWasm() {
     let generationPromise;
     const startupPromise = (async () => {
       await ensureWasmScript();
-      const response = await fetch("/assets/cenc-range.wasm?v=0.1.55", {
+      const response = await fetch("/assets/cenc-range.wasm?v=0.1.56", {
         method: "GET", mode: "same-origin", credentials: "same-origin", cache: "force-cache", referrerPolicy: "no-referrer"
       });
       if (!response.ok) throw routeBError("cenc-wasm-http-error", "CENC WASM asset request failed", response.status);
@@ -211,7 +211,179 @@ async function findFirstMdatPayload(fetchRange, totalBytes) {
   return null;
 }
 
-export async function runRouteBPreflight(input, onDiagnostic = () => {}) {
+
+let activeFirstGopURL = "";
+
+function parseWasmJSON(raw, label) {
+  try { return typeof raw === "string" ? JSON.parse(raw) : raw; }
+  catch { throw routeBError("cenc-wasm-json-invalid", label + " returned invalid JSON"); }
+}
+
+function decodeWasmBytes(value, label) {
+  if (typeof value !== "string" || !value) throw routeBError("fmp4-segment-empty", label + " is empty");
+  let binary;
+  try { binary = atob(value); } catch { throw routeBError("fmp4-segment-base64-invalid", label + " is not valid base64"); }
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
+function waitRouteEvent(target, eventName, timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    let timer;
+    const cleanup = () => {
+      if (timer) clearTimeout(timer);
+      target.removeEventListener(eventName, onSuccess);
+      if (eventName !== "error") target.removeEventListener("error", onError);
+    };
+    const onSuccess = (event) => { cleanup(); resolve(event); };
+    const onError = () => { cleanup(); reject(routeBError("mse-media-error", "MediaSource or video emitted an error while waiting for " + eventName)); };
+    target.addEventListener(eventName, onSuccess, { once: true });
+    if (eventName !== "error") target.addEventListener("error", onError, { once: true });
+    timer = setTimeout(() => { cleanup(); reject(routeBError("mse-event-timeout", "Timed out waiting for " + eventName)); }, timeoutMs);
+  });
+}
+
+async function appendFMP4Buffer(buffer, bytes) {
+  if (buffer.updating) await waitRouteEvent(buffer, "updateend", 10000);
+  await new Promise((resolve, reject) => {
+    let timer;
+    const cleanup = () => {
+      if (timer) clearTimeout(timer);
+      buffer.removeEventListener("updateend", onEnd);
+      buffer.removeEventListener("error", onError);
+    };
+    const onEnd = () => { cleanup(); resolve(); };
+    const onError = () => { cleanup(); reject(routeBError("mse-sourcebuffer-error", "SourceBuffer rejected an ISO BMFF append")); };
+    buffer.addEventListener("updateend", onEnd, { once: true });
+    buffer.addEventListener("error", onError, { once: true });
+    timer = setTimeout(() => { cleanup(); reject(routeBError("mse-append-timeout", "SourceBuffer append timed out")); }, 15000);
+    try { buffer.appendBuffer(bytes); } catch (error) { cleanup(); reject(routeBError("mse-append-rejected", String(error && error.name || "AppendError"))); }
+  });
+}
+
+async function appendAndPlayFirstGop(video, state, input, emit) {
+  if (!state.api || typeof state.api.fmp4Info !== "function" || typeof state.api.buildInitSegments !== "function" || typeof state.api.buildGopSegments !== "function") {
+    throw routeBError("cenc-wasm-fmp4-api-missing", "CENC WASM does not expose the B1 fMP4 methods");
+  }
+  const info = parseWasmJSON(await state.api.fmp4Info(state.layoutId, state.leaseId), "fmp4Info");
+  if (!info || !info.videoCodec || !info.audioCodec || !(Number(info.gopCount) > 0)) {
+    throw routeBError("fmp4-track-metadata-incomplete", "fMP4 metadata did not identify both tracks and a video GOP");
+  }
+  emit("playback.cenc.route-b.b1.fmp4-metadata", "info", {
+    videoCodec: String(info.videoCodec).slice(0, 80), audioCodec: String(info.audioCodec).slice(0, 40),
+    durationSeconds: Number(info.durationSeconds) || null, gopCount: Number(info.gopCount),
+    audioTimescale: Number(info.audioTimescale) || null, audioEditOffsetSeconds: Number(info.audioEditOffsetSeconds) || 0,
+    audioRollDistance: Number(info.audioRollDistance) || 0
+  });
+  const init = parseWasmJSON(await state.api.buildInitSegments(state.layoutId, state.leaseId), "buildInitSegments");
+  const gop = parseWasmJSON(await state.api.buildGopSegments(state.layoutId, 0, state.leaseId), "buildGopSegments");
+  const videoInit = decodeWasmBytes(init && init.videoInit, "videoInit");
+  const audioInit = decodeWasmBytes(init && init.audioInit, "audioInit");
+  const videoSegment = decodeWasmBytes(gop && gop.videoSegment, "videoSegment");
+  const audioSegment = decodeWasmBytes(gop && gop.audioSegment, "audioSegment");
+  state.touchedBuffers.push(videoInit, audioInit, videoSegment, audioSegment);
+  emit("playback.cenc.route-b.b1.segments-built", "info", {
+    videoSamples: Number(gop.videoSamples) || 0, audioSamples: Number(gop.audioSamples) || 0,
+    startSec: Number(gop.startSec) || 0, endSec: Number(gop.endSec) || 0,
+    rangeRequests: Number(gop.rangeRequests) || 0, rangeBytes: Number(gop.rangeBytes) || 0
+  });
+
+  const Ctor = typeof MediaSource === "function" ? MediaSource :
+    (typeof ManagedMediaSource === "function" ? ManagedMediaSource : null);
+  if (!Ctor || typeof Ctor.isTypeSupported !== "function" || typeof URL.createObjectURL !== "function") {
+    throw routeBError("mse-unavailable", "MediaSource or ManagedMediaSource is unavailable");
+  }
+  const videoType = "video/mp4; codecs=\"" + info.videoCodec + "\"";
+  const audioType = "audio/mp4; codecs=\"" + info.audioCodec + "\"";
+  if (!Ctor.isTypeSupported(videoType) || !Ctor.isTypeSupported(audioType)) {
+    throw routeBError("mse-codec-unsupported", "The browser does not support the exact normalized video/audio codec strings");
+  }
+
+  const mediaSource = new Ctor();
+  const objectURL = URL.createObjectURL(mediaSource);
+  const previousSrc = video.currentSrc || video.src || "";
+  const previousTime = Number(video.currentTime) || 0;
+  const sourceOpen = waitRouteEvent(mediaSource, "sourceopen", 12000);
+  let installed = false;
+  try {
+    if (activeFirstGopURL) {
+      try { URL.revokeObjectURL(activeFirstGopURL); } catch {}
+      activeFirstGopURL = "";
+    }
+    video.pause();
+    video.src = objectURL;
+    video.load();
+    await sourceOpen;
+    const videoBuffer = mediaSource.addSourceBuffer(videoType);
+    const audioBuffer = mediaSource.addSourceBuffer(audioType);
+    const metadataWait = waitRouteEvent(video, "loadedmetadata", 15000).then(() => ({ ok: true }), error => ({ ok: false, error }));
+    const frameWait = waitRouteEvent(video, "loadeddata", 15000).then(() => ({ ok: true }), error => ({ ok: false, error }));
+    await appendFMP4Buffer(videoBuffer, videoInit);
+    await appendFMP4Buffer(audioBuffer, audioInit);
+    emit("playback.cenc.route-b.b1.init-appended", "info", {
+      videoCodec: info.videoCodec, audioCodec: info.audioCodec,
+      videoInitBytes: videoInit.byteLength, audioInitBytes: audioInit.byteLength,
+      audioEditListRetained: true, timestampOffsetChanged: false, appendWindowChanged: false
+    });
+    await appendFMP4Buffer(videoBuffer, videoSegment);
+    await appendFMP4Buffer(audioBuffer, audioSegment);
+    const metadataResult = await metadataWait;
+    if (!metadataResult.ok) throw metadataResult.error;
+    const frameResult = await frameWait;
+    if (!frameResult.ok) throw frameResult.error;
+    let playingEvent = false;
+    let playErrorName = "";
+    const playingWait = waitRouteEvent(video, "playing", 6000).then(() => true, () => false);
+    try { await video.play(); } catch (error) { playErrorName = String(error && error.name || "PlayError"); }
+    playingEvent = await playingWait;
+    installed = true;
+    activeFirstGopURL = objectURL;
+    video.addEventListener("loadstart", () => {
+      if (activeFirstGopURL === objectURL && video.currentSrc && video.currentSrc !== objectURL) {
+        try { URL.revokeObjectURL(objectURL); } catch {}
+        activeFirstGopURL = "";
+      }
+    });
+    emit("playback.cenc.route-b.b1.first-frame-ready", "info", {
+      loadedmetadata: true, loadeddata: true, videoReadyState: Number(video.readyState),
+      videoBufferedRanges: video.buffered ? video.buffered.length : 0,
+      audioBufferedRanges: audioBuffer.buffered ? audioBuffer.buffered.length : 0,
+      playingEvent, playErrorName, audioSamples: Number(gop.audioSamples) || 0, playbackProven: false
+    });
+    return {
+      ok: true, verdictCode: "B1_FIRST_GOP_APPENDED_FIRST_FRAME_READY",
+      firstFrameReady: true, playingEvent, playErrorName, playbackProven: false,
+      videoCodec: info.videoCodec, audioCodec: info.audioCodec,
+      videoSamples: Number(gop.videoSamples) || 0, audioSamples: Number(gop.audioSamples) || 0,
+      rangeRequests: state.rangeRequests, rangeBytes: state.rangeBytes, totalBytes: state.totalBytes
+    };
+  } catch (error) {
+    try { video.pause(); } catch {}
+    if (previousSrc && previousSrc !== objectURL) {
+      video.src = previousSrc;
+      video.load();
+      if (previousTime > 0) {
+        const restoreTime = () => { try { video.currentTime = previousTime; } catch {} video.removeEventListener("loadedmetadata", restoreTime); };
+        video.addEventListener("loadedmetadata", restoreTime);
+      }
+    } else {
+      video.removeAttribute("src");
+      video.load();
+    }
+    throw error;
+  } finally {
+    if (!installed) { try { URL.revokeObjectURL(objectURL); } catch {} }
+  }
+}
+
+export async function runRouteBFirstGop(video, input, onDiagnostic = () => {}) {
+  if (!video || typeof video.load !== "function" || typeof video.addEventListener !== "function") {
+    throw routeBError("invalid-video-element", "An HTMLVideoElement is required for Route B first-GOP validation");
+  }
+  return runRouteBPreflight(input, onDiagnostic, { firstGopVideo: video });
+}
+export async function runRouteBPreflight(input, onDiagnostic = () => {}, options = {}) {
   if (diagnosticInFlight) throw routeBError("preflight-busy", "A Route B preflight is already running");
   diagnosticInFlight = true;
   const state = {
@@ -251,7 +423,7 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}) {
         throw routeBError("range-request-out-of-bounds", "Range request exceeds the reported media length");
       }
       const cacheKey = String(offset) + ":" + String(count);
-      if (state.rangeCache.has(cacheKey)) return state.rangeCache.get(cacheKey).slice();
+      if (state.rangeCache.has(cacheKey)) { const cached = state.rangeCache.get(cacheKey).slice(); state.touchedBuffers.push(cached); return cached; }
       if (state.rangeRequests >= ROUTE_B_LIMITS.maxRequests) {
         throw routeBError("range-request-budget-exceeded", "Route B exceeded the Range request limit");
       }
@@ -293,6 +465,7 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}) {
         }
         state.totalBytes = contentRange.total;
         const bytes = await readBoundedResponseBody(response, count);
+        state.touchedBuffers.push(bytes);
         state.rangeBytes += bytes.byteLength;
         if (state.cacheBytes + bytes.byteLength <= ROUTE_B_LIMITS.maxRangeBytes) {
           state.rangeCache.set(cacheKey, bytes.slice());
@@ -370,6 +543,10 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}) {
       rangeRequests: state.rangeRequests, rangeBytes: state.rangeBytes,
       totalBytes: state.totalBytes, playbackProven: false
     });
+
+    if (options && options.firstGopVideo) {
+      return await appendAndPlayFirstGop(options.firstGopVideo, state, {url:url.href,mediaHost}, emit);
+    }
 
     const mdat = await findFirstMdatPayload(fetchRange, state.totalBytes);
     if (!mdat) throw routeBError("mp4-mdat-not-found", "No top-level mdat box was found");

@@ -1,3 +1,11 @@
+## [0.1.56] - 2026-12-08
+
+- 新增 progressive MP4 → 双轨 fMP4 Go packager 和 CENC WASM API (`fmp4Info`, `buildInitSegments`, `buildGopSegments`)。
+- 清流 Init Segment 把 encv/enca 按 sinf/frma 转为 hvc1/mp4a，移除 CENC protection/auxiliary box；内存 moov 执行 DPB-aware Level normalization 和 parameter-set level 修复。
+- GOP fragment 用 trun version 1、signed CTO、sample_flags、随机访问 flags；AAC 按源 elst 与 roll group 语义处理。新增 native synthetic-MP4 regression fixtures。
+- DEBUG 新增首个 GOP MSE 验证：双 SourceBuffer append 和 loadedmetadata/loadeddata/playing 证据；不会自动开放设置中的 Route B，也不宣称声音/连续播放已验收。
+
+
 ## v0.1.55 follow-up · 主页选线测试同步
 - CI 首轮发现浏览器客户端测试仍断言主页显示 Route A 和 full-direct selector；更新测试契约以匹配新的选线：主页只保留兼容播放，Route B disabled，独立全直连页保留。完整重跑待确认。
 

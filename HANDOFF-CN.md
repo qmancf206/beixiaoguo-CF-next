@@ -1,3 +1,12 @@
+### 2026-12-08 · v0.1.56 Route B B1 首个 GOP 原型
+
+- `edge-cenc/cenc/fmp4.go` 新增 progressive MP4 双轨解析、HEVC 内存 Level 归一化、清流 Init Segment 和 GOP `moof+mdat` 生成。加密 sample entry 通过 `sinf/frma` 映射回 hvc1/mp4a，并从 init 移除 CENC protection/auxiliary boxes。
+- CENC WASM 暴露 `fmp4Info` / `buildInitSegments` / `buildGopSegments`，使用现有 Range callback 和 CENC Layout 解密取回样本。新增合成 MP4 tests 覆盖双轨 init、signed trun CTO、sync sample flags、AAC elst=2048、roll group 和清流化。
+- 主页面 DEBUG 增加“路线 B · 首个 GOP 播放验证”：双 SourceBuffer append video/audio init 与 GOP0，记录 loadedmetadata / loadeddata / playing。该功能只是诊断原型，设置里的 Route B 仍禁用，不宣称完整播放器/音频已验收。
+- Route A 从主选项移除；full-direct 页面/源码保留孤立；默认兼容模式不变。真实浏览器测试、人工声音确认和下一轮 CI 待验证；没有独立测试站/生产部署。
+
+---
+
 ### 2026-12-08 · v0.1.55 选线测试同步
 
 - 首轮 CI 指出 `tests/browser-client.test.mjs` 仍要求主页必须显示 Route A 与 full-direct 入口，与 v0.1.55 选线要求冲突。已将两项回归测试改成验证：Route B 仅显示为 disabled、主页不暴露 A/full-direct 主选项、独立 `/direct.html` 仍存在。

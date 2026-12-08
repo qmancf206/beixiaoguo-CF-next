@@ -4,13 +4,13 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端直连分级实验线。目标是完整保留贝小果 CF 版功能，同时以可切换、可诊断的方式探索浏览器直连。它不是要把全部媒体默认改成 CF 代理，也不是只为 CORS 写的诊断器。生产参考仓库 xiaobei206/beixiaoguo-CF 必须保持只读。
 
-## 当前阶段：v0.1.55 — 主页选线收敛；Route B B1 开发中
+## 当前阶段：v0.1.56 — Route B 首个 GOP 双轨 fMP4 原型
 
-- 主页受保护 CENC 设置已移除 Route A 原生 EME 选项，Route B 显示为禁用项，直到 B1 完成真实出画、有声验收。
-- 主页 DEBUG 不再提供全直连连接等级选择；`/direct.html` 与全直连源码仍独立保留作回滚/取证，不进入默认主流程。
-- Route B Range/WASM 预检可从默认兼容模式当前受保护分集启动；用户主动点击后临时获取上游 HTTPS URL/Key，仅内存使用，不写 DEBUG、不切换播放器。
-- 旧存储中的 `eme-direct` 设置自动迁回 `edge`。实际可播放模式仍是 CF 兼容模式；Route B 尚未实现真实 fMP4/MSE 播放。
-- 版本目标 0.1.55；不部署独立测试站，不修改生产 CF、DNS、域名或正式流量。
+- Go/CENC 已增加样本表解析与双轨分段封装：video/audio 独立 Init Segment 与 GOP Media Segment，Range 合并后原地 CENC 解密；`trun` version 1 signed CTO / sample flags 纳入实现。
+- Init Segment 把 protected `encv/enca` sample entry 清流化为 `hvc1/mp4a`，移除 CENC box；内存 `moov` 复用 DPB-aware HEVC Level 归一化并更新 hvcC/VPS/SPS。
+- CENC WASM 新接口：`fmp4Info`、`buildInitSegments`、`buildGopSegments`。主页 DEBUG 新增“路线 B · 首个 GOP 播放验证”，尝试双 SourceBuffer append 并观察 loadedmetadata/loadeddata/playing。
+- 主页设置中的 Route B 仍 disabled；预检/MSE 原型不能替代真实浏览器的有声验收，且当前只加载一个 GOP，没有连续播放、seek、缓冲回收或跨设备保证。
+- Route A 不出现在主页选项；全直连源码保留独立页面；兼容模式依旧是实际播放基线。本轮不部署独立测试站或生产 CF。
 
 ## 最新浏览器证据摘要
 

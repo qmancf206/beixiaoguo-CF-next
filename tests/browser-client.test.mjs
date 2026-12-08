@@ -75,6 +75,9 @@ test("Route B is the visible future route; Route A is no longer selectable from 
   assert.doesNotMatch(mainHTML, /<option value="eme-direct"/);
   assert.match(mainApp, /mediaMode:"edge"/);
   assert.match(mainApp, /activeRouteBContext/);
+  assert.match(mainHTML, /id="debug-route-b-first-gop"/);
+  assert.match(mainApp, /runRouteBFirstGop/);
+  assert.match(mainApp, /playback\.cenc\.route-b\.b1\.start/);
   assert.match(mainApp, /mediaMode:"eme-direct"/);
   assert.match(mainApp, /playback\.cenc\.eme-direct\.configured/);
   assert.match(mainApp, /playback\.cenc\.eme-direct\.media-open-failed/);
