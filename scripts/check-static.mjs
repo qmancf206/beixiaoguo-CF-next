@@ -86,8 +86,8 @@ if (routeBSource !== publicRouteB ||
     !cencProbe.includes("audioFirstSampleAuxMatchesSaiz")) {
   throw new Error("Bounded CENC metadata/EME diagnostics must be published identically and expose the expected probes.");
 }
-if (js.includes('.join("\\n")') ||
-    js.includes('.split("\\n")') ||
+if (js.includes('.join("\\\\n")') ||
+    js.includes('.split("\\\\n")') ||
     !js.includes("playback.edge.prefetch.quality-mismatch") ||
     !js.includes("requestedQuality") ||
     clearKey.includes("video.referrerPolicy") || !clearKey.includes('referrerPolicy:"no-referrer"') || clearKey !== publicClearKey ||

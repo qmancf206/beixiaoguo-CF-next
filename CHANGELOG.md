@@ -20,6 +20,8 @@
 - 只修改 Next 实验仓库；不部署独立测试站、不修改生产 CF、Pages、Worker routes、DNS 或正式用户流量。
 
 
+- Follow-up CI gate correction: make DEBUG newline static assertions distinguish the invalid double-backslash sequence from the valid newline escape; retain the assertion rather than weakening/removing it.
+
 ## [0.1.53] - 2026-12-08
 
 ### openhongguo v1.0.8：HEVC VPS/DPB-aware level normalization
