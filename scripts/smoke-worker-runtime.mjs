@@ -79,8 +79,8 @@ try {
   assert.equal(sdkResponse.status, 200);
   assert.equal(sdkBody.sdk, "ready", "openhongguo WASM SDK did not initialize in Workers runtime");
   assert.equal(sdkBody.sdkBuild.repository, "xiaobei206/openhongguo");
-assert.equal(sdkBody.sdkBuild.ref, "v1.0.7");
-assert.equal(sdkBody.sdkBuild.commit, "d4080728a1ee077ac776314e3a33b9d9b39b1146");
+assert.equal(sdkBody.sdkBuild.ref, "v1.0.8");
+assert.equal(sdkBody.sdkBuild.commit, "1868fed07a6cbeb72fbef76d0730d89d7476ecde");
 assert.equal(sdkBody.sdkBuild.miniReelPlaybackIdentity, true);
 assert.equal(sdkBody.sdkBuild.miniReelIdentityTTLHours, 2);
   assert.match(sdkBody.sdkBuild.commit, /^[a-f0-9]{40}$/);
