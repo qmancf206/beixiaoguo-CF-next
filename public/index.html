@@ -113,10 +113,10 @@
       <div id="playback-settings-device" class="playback-settings-device">正在识别设备…</div>
       <div class="playback-settings-list">
         <section class="playback-setting-row">
-          <div><label for="playback-settings-media-mode">受保护 CENC 视频路线</label><p>兼容模式负责当前实际播放。路线 B 完成首个 GOP 的真实画面和声音验证后才会开放。</p></div>
+          <div><label for="playback-settings-media-mode">受保护 CENC 视频路线</label><p>路线 B 使用浏览器直连 Range/WASM 解密和双轨 MSE，按 GOP 连续追加、前向预缓冲并支持 seek；仍属实验模式。</p></div>
           <select id="playback-settings-media-mode">
             <option value="edge">兼容模式 · CF 按 Range 解密（当前可用）</option>
-            <option value="route-b" disabled title="等待 B1 首个 GOP 真实播放验收">路线 B · 浏览器直连 Range/WASM 解密（开发中）</option>
+            <option value="route-b" title="实验功能：双轨 MSE 连续 GOP、前向预缓冲与 seek">路线 B · 浏览器直连 Range/WASM 连续播放（实验）</option>
           </select>
         </section>
         <section class="playback-setting-row">
@@ -132,7 +132,7 @@
           <select id="playback-settings-browser-count"><option value="0">0 集 · 关闭</option><option value="1">1 集</option><option value="2">2 集</option></select>
         </section>
       </div>
-      <p class="playback-settings-note">路线 A 已从主页播放选项移除；全直连源码仍独立保留在 /direct.html 作为回滚取证材料。路线 B 是当前攻关方向，但在真实浏览器首帧及声音验收前仍保持禁用。DEBUG 提供 Range/WASM 预检和首个 GOP 双轨 fMP4 原型；原型会临时接管当前视频元素，验证首段 append/首帧/播放事件，不代表连续播放或音频已经人工验收。</p>
+      <p class="playback-settings-note">路线 A 已从主页播放选项移除；全直连源码仍独立保留在 /direct.html 作为回滚取证材料。路线 B 现可作为实验播放模式：浏览器从上游按 Range 读取受保护 MP4，用 Go/WASM 解密并通过独立视频/音频 SourceBuffer 按 GOP 连续追加；播放时会前向预缓冲、回收旧缓冲，seek 时定位目标 GOP 并按需补载。它不经过 CF 媒体代理。DEBUG 的首个 GOP 按钮仍是单段诊断，不代表连续播放或人工声音验收。</p>
       <div class="playback-settings-actions"><button id="playback-settings-reset" class="settings-secondary" type="button">恢复本设备推荐值</button><button id="playback-settings-save" class="settings-primary" type="button">保存并应用</button></div>
     </div>
   </dialog>

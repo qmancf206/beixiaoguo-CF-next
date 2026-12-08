@@ -74,6 +74,14 @@ if (routeBSource !== publicRouteB ||
     !routeBSource.includes("maxRangeBytes: 4 * 1024 * 1024") ||
     !routeBSource.includes("maxSingleRange: 2 * 1024 * 1024") ||
     !routeBSource.includes("maxMediaWindows: 4") ||
+    !routeBSource.includes("maxSessionRequests: 8192") ||
+    !routeBSource.includes("maxSessionRangeBytes: 512 * 1024 * 1024") ||
+    !routeBSource.includes("export async function runRouteBContinuous") ||
+    !routeBSource.includes('listen(video, "seeking", onSeeking)') ||
+    !routeBSource.includes('listen(video, "timeupdate", onTick)') ||
+    !routeBSource.includes("ROUTE_B_LIMITS.backBufferSeconds") ||
+    !routeBSource.includes("ROUTE_B_LIMITS.bufferAheadSeconds") ||
+    !routeBSource.includes("state.api.touch") ||
     !routeBSource.includes("playbackProven: false") ||
     !html.includes('id="debug-route-b-preflight"') ||
     !js.includes("playback.cenc.route-b.preflight.start") ||

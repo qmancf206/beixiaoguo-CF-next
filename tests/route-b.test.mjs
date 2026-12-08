@@ -5,11 +5,29 @@ import {
   parseContentRange,
   parseTopLevelBoxHeader,
   summarizeMseSupport,
+  findRouteBGopIndex,
+  runRouteBContinuous,
   runRouteBFirstGop
 } from "../assets/route-b.js";
 
-test("Route B exposes an explicit first-GOP MSE prototype separate from Range preflight", () => {
+test("Route B exposes continuous GOP playback and a separate first-GOP diagnostic", () => {
+  assert.equal(typeof runRouteBContinuous, "function");
   assert.equal(typeof runRouteBFirstGop, "function");
+});
+
+test("Route B maps a seek timestamp to the GOP covering that presentation time", () => {
+  const gops = [
+    {index:0,startSec:0,endSec:2.04},
+    {index:1,startSec:2.04,endSec:4.08},
+    {index:2,startSec:4.08,endSec:6.12},
+    {index:3,startSec:6.12,endSec:8.16}
+  ];
+  assert.equal(findRouteBGopIndex(gops,0),0);
+  assert.equal(findRouteBGopIndex(gops,2.04),1);
+  assert.equal(findRouteBGopIndex(gops,5.9),2);
+  assert.equal(findRouteBGopIndex(gops,7.8),3);
+  assert.equal(findRouteBGopIndex(gops,100),3);
+  assert.equal(findRouteBGopIndex([],3),0);
 });
 
 test("Range parser requires a concrete, internally consistent byte range", () => {

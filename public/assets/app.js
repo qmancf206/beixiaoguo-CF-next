@@ -21,6 +21,7 @@
   let clearKeyPlaybackDisposer = null;
   let activeRouteBInput = null;
   let activeRouteBContext = null;
+  let routeBPlaybackDisposer = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
   const APP_VERSION = "0.1.58";
@@ -50,7 +51,7 @@
       edgePrefetchCount:clampPlaybackSetting(source.edgePrefetchCount,MAX_EDGE_PREFETCH_COUNT,fallback.edgePrefetchCount),
       edgeMediaWarmCount:clampPlaybackSetting(source.edgeMediaWarmCount,MAX_EDGE_MEDIA_WARM_COUNT,fallback.edgeMediaWarmCount),
       browserPreloadCount:clampPlaybackSetting(source.browserPreloadCount,MAX_BROWSER_PRELOAD_COUNT,fallback.browserPreloadCount),
-      mediaMode:"edge"
+      mediaMode:source.mediaMode==="route-b"?"route-b":"edge"
     };
   }
   function loadPlaybackSettings() {
@@ -1623,6 +1624,8 @@
     endTemporaryBoost();
     setPlaybackActivity(false);
     clearBrowserPreloads();
+    const routeBCleanup=routeBPlaybackDisposer;routeBPlaybackDisposer=null;
+    if(routeBCleanup)Promise.resolve().then(()=>routeBCleanup()).catch(error=>debugWrite("warn","playback.cenc.route-b.stop-failed",{errorName:String(error&&error.name||"Error")}));
     const cleanup=clearKeyPlaybackDisposer;clearKeyPlaybackDisposer=null;
     if(cleanup)Promise.resolve().then(()=>cleanup()).catch(()=>{});
     const video = $("#web-player");
@@ -2167,10 +2170,10 @@
 
   function syncBrowserPreloads(currentIndex) {
     const playback = state.playback;
-    if (playbackSettings.mediaMode === "eme-direct") {
+    if (playbackSettings.mediaMode !== "edge") {
       clearBrowserPreloads();
       if (playbackSettings.browserPreloadCount > 0 && !playback.emePreloadSkippedLogged) {
-        debugWrite("info","playback.browser.preload.skipped",{reason:"eme-direct-mode-does-not-use-hidden-video-preload",browserPreloadCount:playbackSettings.browserPreloadCount});
+        debugWrite("info","playback.browser.preload.skipped",{reason:"direct-range-playback-mode-does-not-use-hidden-video-preload",browserPreloadCount:playbackSettings.browserPreloadCount});
       }
       playback.emePreloadSkippedLogged=true;return;
     }
@@ -2338,6 +2341,11 @@
     updateMediaSessionMetadata();
     setMediaSessionPlaybackState("paused");
     const requestID = ++playback.requestId;
+    const previousRouteBDisposer=routeBPlaybackDisposer;routeBPlaybackDisposer=null;
+    if(previousRouteBDisposer){
+      try{await previousRouteBDisposer();}catch(error){debugWrite("warn","playback.cenc.route-b.cleanup-failed",{errorName:String(error&&error.name||"Error")});}
+      if(requestID!==playback.requestId)return;
+    }
     activeRouteBInput = null;
     activeRouteBContext = null;
     const previousClearKeyDisposer=clearKeyPlaybackDisposer;clearKeyPlaybackDisposer=null;
@@ -2367,15 +2375,17 @@
     try {
       const chosen = chosenQuality;
       const playQuery=new URLSearchParams({quality:chosen});
-      if(playbackSettings.mediaMode==="eme-direct")playQuery.set("mediaMode","eme-direct");
+      if(playbackSettings.mediaMode==="eme-direct"||playbackSettings.mediaMode==="route-b")playQuery.set("mediaMode","eme-direct");
       const infoPayload=cachedPlayback?cachedPlayback.info:await request("/api/v1/play/"+encodeURIComponent(episode.id)+"?"+playQuery.toString());
       const info=Object.assign({},infoPayload||{});
       const clearKeyHex=String(info.clearKeyHex||"");delete info.clearKeyHex;
       if(cachedPlayback)debugWrite("info","playback.edge.prefetch.used",{episodeNumber,mediaMode:playbackSettings.mediaMode});
       if(requestID!==playback.requestId)return;
       if(activeRouteBContext){activeRouteBContext.protected=!!info.protected;activeRouteBContext.codec=String(info.codec||"");}
-      if(info.protected&&playbackSettings.mediaMode==="eme-direct"&&(!info.src||!/^[a-fA-F0-9]{32}$/.test(clearKeyHex))){
-        throw new Error("路线 A 未收到有效的直连媒体地址或 ClearKey；本次不会静默回退到 CF 兼容模式。");
+      if(info.protected&&(playbackSettings.mediaMode==="eme-direct"||playbackSettings.mediaMode==="route-b")&&(!info.src||!/^[a-fA-F0-9]{32}$/.test(clearKeyHex))){
+        throw new Error(playbackSettings.mediaMode==="route-b"
+          ? "路线 B 未取得有效的 HTTPS 上游媒体地址或 16 字节 ClearKey。"
+          : "路线 A 未收到有效的直连媒体地址或 ClearKey；本次不会静默回退到 CF 兼容模式。");
       }
       if(info.protected&&!info.src){
         status.textContent="当前后端返回了受保护标记，但没有返回媒体地址。请确认部署版本为 0.1.53；如果是路线 A，请在 DEBUG 检查 playback.cenc.eme-direct.* 事件。";
@@ -2390,18 +2400,22 @@
       speedSelect.value = String(playback.speed || 1);
 
       status.textContent = "已取得 " + (info.quality || "自动") + " 播放流" +
-        (info.protected ? (playbackSettings.mediaMode==="eme-direct"?" · 原生 EME 直连":" · CF 兼容解密") : " · 直接视频流") + "。正在连接视频…";
+        (info.protected ? (playbackSettings.mediaMode==="eme-direct"?" · 原生 EME 直连":playbackSettings.mediaMode==="route-b"?" · Route B 浏览器连续 MSE":" · CF 兼容解密") : " · 直接视频流") + "。正在连接视频…";
       const target = Math.max(0, Number(resumeAt) || 0);
       if (target > 0) {
         video.addEventListener("loadedmetadata", () => {
           try { video.currentTime = Math.min(target, Math.max(0, video.duration - 1)); } catch (_) {}
         }, {once:true});
       }
+      let routeBMediaHost = "";
       video.onerror = () => {
         const code = video.error ? video.error.code : 0;
         const details = mediaElementDiagnostics(video);
         debugWrite("error","player.media.error",details);
-        if(info.protected&&playbackSettings.mediaMode==="eme-direct"){
+        if(info.protected&&playbackSettings.mediaMode==="route-b"){
+          debugWrite("error","playback.cenc.route-b.video-error",{episodeNumber,mediaHost:routeBMediaHost,mediaErrorCode:code,...details});
+          status.textContent="Route B 播放中断（媒体错误 "+code+"）。可切回兼容模式继续播放，并在 DEBUG 查看 route-b 事件。";
+        }else if(info.protected&&playbackSettings.mediaMode==="eme-direct"){
           const directState=emeDirectState;
           debugWrite("error","playback.cenc.eme-direct.media-open-failed",{
             episodeNumber,mediaHost:directState?directState.mediaHost:"",
@@ -2580,6 +2594,40 @@
         debugWrite("info","playback.cenc.eme-direct.configured",{episodeNumber,mediaHost:mediaURL.hostname,
           mode:"native-eme-clearkey",mediaBodyVia:"browser-to-upstream",cfMediaProxy:false,
           note:"Media playback is not confirmed until media-opened fires."});
+      }else if(info.protected&&playbackSettings.mediaMode==="route-b"){
+        const mediaURL=new URL(info.src,window.location.origin);
+        video.crossOrigin="anonymous";
+        if(mediaURL.protocol!=="https:"||mediaURL.origin===window.location.origin||mediaURL.username||mediaURL.password)
+          throw new Error("Route B 要求有效的 HTTPS 跨域上游媒体地址。");
+        routeBMediaHost=mediaURL.hostname;
+        debugWrite("info","playback.cenc.route-b.continuous.start",{
+          episodeNumber,mediaHost:routeBMediaHost,codec:String(info.codec||""),
+          clearKeyPresent:/^[a-fA-F0-9]{32}$/.test(clearKeyHex),
+          mode:"dual-sourcebuffer-continuous-gop",startTime:target
+        });
+        const routeBModule=await import("/assets/route-b.js?v="+APP_VERSION);
+        const session=await routeBModule.runRouteBContinuous(video,{
+          url:mediaURL.href,keyHex:clearKeyHex,episodeNumber,mediaHost:routeBMediaHost,
+          codec:String(info.codec||""),expiresAt:Number(info.expires_at)||0
+        },event=>{
+          if(!event||!event.event)return;
+          debugWrite(event.level||"info",event.event,
+            Object.assign({episodeNumber,mediaHost:routeBMediaHost},event.detail||{}));
+          if(event.event==="playback.cenc.route-b.continuous.failed"){
+            status.textContent="Route B 连续播放失败（"+String(event.detail&&event.detail.failureClass||"未知错误")+"）。请切回兼容模式继续播放。";
+          }
+        },{startTime:target});
+        if(!session||session.ok!==true||typeof session.stop!=="function"){
+          throw new Error("Route B 连续播放初始化失败："+String(session&&session.failureClass||session&&session.verdictCode||"MSE startup failed"));
+        }
+        if(requestID!==playback.requestId){await session.stop({restoreOriginal:false});return;}
+        routeBPlaybackDisposer=()=>session.stop({restoreOriginal:false});
+        debugWrite("info","playback.cenc.route-b.continuous.playback-ready",{
+          episodeNumber,mediaHost:routeBMediaHost,durationSeconds:session.durationSeconds,
+          gopCount:session.gopCount,startupGops:session.startupGops,
+          videoCodec:session.videoCodec,audioCodec:session.audioCodec
+        });
+        status.textContent="Route B 已建立双轨连续缓冲（"+session.startupGops+" 个 GOP），正在开始播放…";
       }else{video.src=info.src;video.load();}
       video.playbackRate = playback.speed || 1;
       try {
@@ -2601,6 +2649,11 @@
     } catch (error) {
       if (requestID !== playback.requestId) return;
       if(playbackSettings.mediaMode==="eme-direct"&&emeDirectState&&emeDirectState.episodeNumber===episodeNumber)debugWrite("error","playback.cenc.eme-direct.initialization-failed",{episodeNumber,mediaHost:emeDirectState.mediaHost,errorName:String(error&&error.name||"Error")});
+      if(playbackSettings.mediaMode==="route-b"){
+        const failedDisposer=routeBPlaybackDisposer;routeBPlaybackDisposer=null;
+        if(failedDisposer)Promise.resolve().then(()=>failedDisposer()).catch(()=>{});
+        debugWrite("error","playback.cenc.route-b.continuous.initialization-failed",{episodeNumber,mediaHost:routeBMediaHost,errorName:String(error&&error.name||"Error"),message:safeRouteBErrorMessage(error)});
+      }
       status.textContent = error.message || "播放初始化失败";
       showToast(error.message || "播放初始化失败");
     }
