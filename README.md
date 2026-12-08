@@ -1,6 +1,17 @@
-## 当前版本：v0.1.52（2026-12-03）
+## [0.1.53] - 2026-12-08
 
-- 混合模式和 `/direct.html` 全直连模式均升级到自有 `openhongguo v1.0.5`。
+### openhongguo v1.0.8：HEVC VPS/DPB-aware level normalization
+
+- 混合 Go/WASM 与浏览器全直连桥接均固定升级到自有正式 `openhongguo v1.0.8`，tag 精确 commit `b529a8ca3d40e275f5336604fdd35dffed0646af`；构建 fetch 后核对完整 commit。
+- 构建源码门禁新增 `internal/media/hevc.go: hvccRequiredDPB` 检查，确保两条 WASM 路径均含 HEVC VPS decoded-picture-buffer 感知的 level 归一化修复。
+- 保留详情/分集调用链、V5 VideoTab 优先与有界回退、MiniReel 独立两小时播放身份、CENC/Range、路线 A/B 实验、媒体会话、HEIC 回退与 DEBUG。
+- 共享匿名档案策略继续保持 `deviceResets=0`；不因普通播放错误自动 ResetDevice，不改变本地 IndexedDB 收藏、历史、进度或设置。
+- 完整 CI 需重新验证 Go vet/test、Node/WASM、CENC native/WASM、Pages Functions runtime、Workers dry-run/runtime 及 Windows npm test。
+- 这是 Next 实验线的 prerelease，仅发布源码快照与 build-info；不部署生产 CF，也不自动部署独立测试站。真实浏览器媒体、HEVC 解码、CENC/EME 和连续播放仍须单独验收。
+
+## 当前版本：v0.1.53（2026-12-03）
+
+- 混合模式和 `/direct.html` 全直连模式均升级到自有 `openhongguo v1.0.8`。
 - 主站 DEBUG 的“更换当前会话匿名设备”仅作用于当前浏览器混合模式会话；`/direct.html` 有独立按钮，只更换当前浏览器 IndexedDB profile。
 - 自动 `deviceResets` 保持关闭；两种模式都必须由用户明确触发更换。收藏、历史、播放进度和设置不清除。
 - CI 不代表 Cloudflare Pages/Workers 已部署；生产仓库、域名和路由保持不变。
@@ -9,7 +20,7 @@
 
 贝小果 Next（xiaobei206/beixiaoguo-CF-next）是从既有贝小果 CF 应用中分离出来的匿名浏览器客户端实验线。它保留完整的发现、搜索、短剧详情、分集、收藏/历史、播放设置与 DEBUG，重点比较不同程度的浏览器直连，同时保留现有 CF 兼容播放作为基线。它不是生产仓库，也不是单纯的 CORS 检测页。
 
-## 当前版本与判断（v0.1.52，2026-12-03）
+## 当前版本与判断（v0.1.53，2026-12-03）
 
 - Edge 158 的 v0.1.44 media-internals 显示音视频轨均为 Unencrypted，audio/video decrypting demuxer stream 均为 false，音频解码器为 FFmpegAudioDecoder；当前普通 progressive MP4 的 Route A 没有进入我们需要的 CENC 解密链路。
 - v0.1.45 在主站 DEBUG 增加用户手动触发的路线 B Range/WASM 预检：验证跨域 Range/Content-Range、使用现有 Go/WASM 打开 CENC layout、检查有限 mdat 窗口和实际 codec 的 MSE 类型能力。

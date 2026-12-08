@@ -1,3 +1,14 @@
+## [0.1.53] - 2026-12-08
+
+### openhongguo v1.0.8：HEVC VPS/DPB-aware level normalization
+
+- 混合 Go/WASM 与浏览器全直连桥接均固定升级到自有正式 `openhongguo v1.0.8`，tag 精确 commit `b529a8ca3d40e275f5336604fdd35dffed0646af`；构建 fetch 后核对完整 commit。
+- 构建源码门禁新增 `internal/media/hevc.go: hvccRequiredDPB` 检查，确保两条 WASM 路径均含 HEVC VPS decoded-picture-buffer 感知的 level 归一化修复。
+- 保留详情/分集调用链、V5 VideoTab 优先与有界回退、MiniReel 独立两小时播放身份、CENC/Range、路线 A/B 实验、媒体会话、HEIC 回退与 DEBUG。
+- 共享匿名档案策略继续保持 `deviceResets=0`；不因普通播放错误自动 ResetDevice，不改变本地 IndexedDB 收藏、历史、进度或设置。
+- 完整 CI 需重新验证 Go vet/test、Node/WASM、CENC native/WASM、Pages Functions runtime、Workers dry-run/runtime 及 Windows npm test。
+- 这是 Next 实验线的 prerelease，仅发布源码快照与 build-info；不部署生产 CF，也不自动部署独立测试站。真实浏览器媒体、HEVC 解码、CENC/EME 和连续播放仍须单独验收。
+
 ## 2026-12-04：v0.1.52 修复 MiniReel health smoke 并通过全平台 CI
 
 - 首轮 CI 的 Pages runtime smoke 在 MiniReel build-info 断言处失败；原因是 health diagnostics 没把 build script 的新字段序列化到 /api/v1/health?sdk=1。

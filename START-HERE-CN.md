@@ -4,7 +4,12 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端直连分级实验线。目标是完整保留贝小果 CF 版功能，同时以可切换、可诊断的方式探索浏览器直连。它不是要把全部媒体默认改成 CF 代理，也不是只为 CORS 写的诊断器。生产参考仓库 xiaobei206/beixiaoguo-CF 必须保持只读。
 
-## 当前阶段：v0.1.46 — Go/WASM 运行时恢复与路线 B 预检
+## 当前阶段：v0.1.53 — openhongguo v1.0.8 HEVC DPB 修复同步
+
+- Go/WASM 与 Full Direct 浏览器桥接统一固定至 v1.0.8（commit `b529a8ca3d40e275f5336604fdd35dffed0646af`），构建门禁同时要求 `hvccRequiredDPB` 源码存在。
+- 当前版本 0.1.53 是实验性 prerelease；保持 `deviceResets=0`，不自动更换身份；不触碰生产 CF/域名/Worker routes，也不自动部署独立测试站。
+- 本次仅同步 SDK 与版本，不改 Route A/B 功能范围；HEVC、CENC/EME 和真实连续播放仍待独立测试站实测。
+
 
 - Edge 158 的 v0.1.44 实测已记录：音视频轨 encryption scheme=Unencrypted，audio/video decrypting demuxer stream 均为 false，音频解码器为 FFmpegAudioDecoder。这支持普通 <video src> progressive MP4 播放路径没有建立 CENC 解密配置的判断。
 - v0.1.45 增加主站 DEBUG 的手动路线 B 预检：直接 Range/CORS、实际 MP4 metadata/codec、现有 Go/WASM CENC layout 与有限 mdat 窗口、MSE 编码能力。该操作不是播放，不改变默认兼容模式。

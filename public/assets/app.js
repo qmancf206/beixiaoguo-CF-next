@@ -22,7 +22,7 @@
   let activeRouteBInput = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.52";
+  const APP_VERSION = "0.1.53";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -2364,7 +2364,7 @@
         throw new Error("路线 A 未收到有效的直连媒体地址或 ClearKey；本次不会静默回退到 CF 兼容模式。");
       }
       if(info.protected&&!info.src){
-        status.textContent="当前后端返回了受保护标记，但没有返回媒体地址。请确认部署版本为 0.1.52；如果是路线 A，请在 DEBUG 检查 playback.cenc.eme-direct.* 事件。";
+        status.textContent="当前后端返回了受保护标记，但没有返回媒体地址。请确认部署版本为 0.1.53；如果是路线 A，请在 DEBUG 检查 playback.cenc.eme-direct.* 事件。";
         return;
       }
       playback.quality = info.quality || chosen;
