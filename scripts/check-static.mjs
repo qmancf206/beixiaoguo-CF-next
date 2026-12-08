@@ -174,8 +174,18 @@ if (js.includes("beixiaoguo.cf.alt-routes") || js.includes("/api/v1/route?alt_ip
 if (worker.includes('parts[0] === "route"') || worker.includes('parts[1] === "image-probe"') || worker.includes('parts[0] === "settings"') || worker.includes('parts[0] === "preheat"')) throw new Error("Retired route, probe and no-op settings endpoints must not return.");
 if (styles.includes(".route-option") || styles.includes(".image-probe-dialog") || styles.includes(".deployment-guide") || styles.includes(".settings-button")) throw new Error("Retired route, deployment and probe styles must not return.");
 if (!html.includes('id="debug-log-button"') || !html.includes('id="debug-dialog"') || !js.includes("DEBUG_STORAGE_KEY") || !js.includes("debugBundle()")) throw new Error("DEBUG viewer and diagnostic collection must remain available.");
-if (!html.includes('id="debug-connection-mode"') || !html.includes('value="full-direct"') || !js.includes('window.location.href = "/direct.html"')) {
-  throw new Error("The main DEBUG panel must offer the full-direct experiment mode.");
+if (html.includes('id="debug-connection-mode"') || html.includes('value="full-direct"') || js.includes('window.location.href = "/direct.html"')) {
+  throw new Error("The homepage must not surface full-direct as a primary connection choice.");
+}
+if (!html.includes('<option value="route-b" disabled') ||
+    html.includes('<option value="eme-direct">') ||
+    !html.includes("双轨 fMP4") ||
+    !js.includes('mediaMode:"edge"') ||
+    !js.includes("activeRouteBContext") ||
+    !js.includes('mediaMode:"eme-direct"') ||
+    !js.includes("playback.cenc.route-b.preflight.start") ||
+    !js.includes("fMP4/MSE B1 仍在开发")) {
+  throw new Error("Route B must be visibly disabled until real B1 playback is implemented, and preflight must work from compatibility playback.");
 }
 const directHtml = await readFile("public/direct.html", "utf8");
 const canonicalDirectSource = await readFile("assets/app.js", "utf8");

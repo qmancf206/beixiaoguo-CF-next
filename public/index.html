@@ -13,8 +13,8 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <title>贝小果 Lite · 短剧时间</title>
-  <link rel="stylesheet" href="/assets/app.css?v=0.1.54">
-  <script defer src="/assets/app.js?v=0.1.54"></script>
+  <link rel="stylesheet" href="/assets/app.css?v=0.1.55">
+  <script defer src="/assets/app.js?v=0.1.55"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -80,7 +80,7 @@
     </main>
 
     <footer class="footer">
-      <span>贝小果 <b>0.1.54</b></span>
+      <span>贝小果 <b>0.1.55</b></span>
       <span>通过 Cloudflare 边缘网络提供服务 · 收藏与会话标识保存在当前浏览器</span>
     </footer>
   </div>
@@ -113,10 +113,10 @@
       <div id="playback-settings-device" class="playback-settings-device">正在识别设备…</div>
       <div class="playback-settings-list">
         <section class="playback-setting-row">
-          <div><label for="playback-settings-media-mode">受保护 CENC 视频模式</label><p>仅影响受保护流；普通视频仍由浏览器直连。切换后会重新打开当前集。</p></div>
+          <div><label for="playback-settings-media-mode">受保护 CENC 视频路线</label><p>兼容模式负责当前实际播放。路线 B 完成首个 GOP 的真实画面和声音验证后才会开放。</p></div>
           <select id="playback-settings-media-mode">
-            <option value="edge">兼容模式 · CF 按 Range 解密</option>
-            <option value="eme-direct">路线 A · 原生 EME，视频正文直连（实验）</option>
+            <option value="edge">兼容模式 · CF 按 Range 解密（当前可用）</option>
+            <option value="route-b" disabled title="等待 B1 首个 GOP 真实播放验收">路线 B · 浏览器直连 Range/WASM 解密（开发中）</option>
           </select>
         </section>
         <section class="playback-setting-row">
@@ -132,7 +132,7 @@
           <select id="playback-settings-browser-count"><option value="0">0 集 · 关闭</option><option value="1">1 集</option><option value="2">2 集</option></select>
         </section>
       </div>
-      <p class="playback-settings-note">路线 A 由 CF 获取播放信息，视频正文由浏览器直接读取上游并尝试原生 EME ClearKey；不支持时会明确报错，不会静默切回 CF。路线 B 目前提供手动 Range/WASM 可行性预检，用于验证跨域 Range、CENC 布局和 MSE 编码能力；这还不是可播放实现，完整 fMP4/MSE 管线仍待开发。全直连实验仍在 DEBUG 的“连接等级”中单独保留。</p>
+      <p class="playback-settings-note">路线 A 已从主页播放选项移除；全直连源码仍独立保留在 /direct.html 作为回滚取证材料，但不再出现在主页连接等级选项。路线 B 是当前攻关方向，已显示在这里，但在双轨 fMP4、首个 GOP append 和真实画面/声音验收完成前保持禁用。DEBUG 中的路线 B 预检可从当前受保护分集启动，只运行探测，不接管播放器。</p>
       <div class="playback-settings-actions"><button id="playback-settings-reset" class="settings-secondary" type="button">恢复本设备推荐值</button><button id="playback-settings-save" class="settings-primary" type="button">保存并应用</button></div>
     </div>
   </dialog>
@@ -149,15 +149,6 @@
         <span id="debug-runtime-badge" class="debug-runtime-badge">正在读取运行状态</span>
       </div>
       <div id="debug-summary" class="debug-summary"></div>
-      <div class="debug-connection-picker">
-        <label for="debug-connection-mode">连接等级</label>
-        <select id="debug-connection-mode">
-          <option value="edge-hybrid" selected>混合模式：API 由 CF 访问，普通媒体直连，CENC 由边缘解密</option>
-          <option value="full-direct">全直连试验：浏览器直接请求匿名 API、设备注册和媒体 CDN</option>
-        </select>
-        <button id="debug-connection-mode-apply" class="settings-secondary" type="button">切换连接等级</button>
-        <p>混合模式用于验证完整功能基线；全直连模式会尝试从浏览器直接访问上游。若遇到 CORS/OPTIONS 或设备注册失败，打开全直连页的 DEBUG 查看失败的真实请求阶段。</p>
-      </div>
       <div class="debug-actions">
         <button id="debug-refresh" class="settings-secondary" type="button">↻ 刷新日志</button>
         <button id="debug-copy" class="settings-primary" type="button">复制完整诊断包</button>

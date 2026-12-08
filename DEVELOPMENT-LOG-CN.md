@@ -1,3 +1,11 @@
+## [0.1.55] - 2026-12-08
+
+- 移除主页受保护视频模式中的 Route A 选择，新增禁用状态的 Route B 选项；旧本地 `eme-direct` 设置升级后回到兼容路线。
+- 移除主页 DEBUG 的全直连连接等级选择器/跳转；独立 `/direct.html` 全直连源码仍保留为回滚与证据采集路径。
+- Route B 预检可从默认兼容模式当前受保护分集由用户点击启动：临时调用 no-store API 获取上游 URL/key，仅用内存变量探测，不日志化、不持久化、不切换播放器。
+- VERSION、package、API、主页/直连页、Route B 与 ClearKey probe 缓存 query 对齐 0.1.55。Route B 仍需 B1 实现和真实播放验收，不在 UI 中虚标可用。
+
+
 ### 2026-12-08 · v0.1.54 最终验证完成（以代码 SHA `ae9998c` 为准）
 
 - GitHub Actions CI Run [#48061859545](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48061859545) 已成功：Linux `npm test`、SDK/WASM smoke、Pages Functions bundle/runtime smoke、Workers dry-run/runtime smoke，Windows `npm test` 全部通过。

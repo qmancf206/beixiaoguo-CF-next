@@ -1,3 +1,17 @@
+## [0.1.55] - 2026-12-08
+
+### 选线收敛：Route B 为主攻方向
+- 主页设置移除 Route A 原生 EME 选择，增加可见但禁用的 Route B 项；完成双轨 fMP4、首个 GOP append、真实画面与声音验收后才开放。
+- 旧 localStorage 若保存 `eme-direct`，升级后自动回到兼容模式。
+- 主页 DEBUG 移除全直连连接等级 selector/跳转；`/direct.html` 与全直连源码仍独立保留为回滚/取证材料，不进入主页主流程选项。
+- Route B 预检可从兼容模式当前受保护分集触发：用户显式点击时临时请求 no-store 上游媒体地址与密钥，只在内存用于 Range/WASM 探测，不写日志/持久化，不切换实际播放器。
+- B1 fMP4/MSE 尚未实现；UI 如实将 Route B 标为开发中，不把预检当作真实播放。
+
+### 版本与验证
+- VERSION/package/API/主页/直连页与 Route B/CENC probe 缓存 query 统一到 0.1.55。完整 CI 和 runtime smoke 待本提交验证。
+- 本轮不部署独立测试站，不修改生产 CF、DNS、域名、Worker route 或正式流量。
+
+
 ## [0.1.54] - 2026-12-08
 
 ### P0：Route B 运行时、缓存与主站播放稳定性

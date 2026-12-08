@@ -4,19 +4,13 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端直连分级实验线。目标是完整保留贝小果 CF 版功能，同时以可切换、可诊断的方式探索浏览器直连。它不是要把全部媒体默认改成 CF 代理，也不是只为 CORS 写的诊断器。生产参考仓库 xiaobei206/beixiaoguo-CF 必须保持只读。
 
-## 当前阶段：v0.1.54 — P0 稳定性修复；Route B B1 设计冻结
+## 当前阶段：v0.1.55 — 主页选线收敛；Route B B1 开发中
 
-- openhongguo 正式 v1.0.8 固定 commit：`1868fed07a6cbeb72fbef76d0730d89d7476ecde`；根目录 go.mod 与可选独立 WASM 构建入口已统一到 v1.0.8。
-- Route B 的 cenc-probe、wasm_exec、cenc-range.wasm 缓存键统一为 0.1.54；服务端与浏览器端 Go WASM 都监控 ready 后异常退出和意外正常退出，generation/Promise identity 防止旧实例误清理新实例。
-- 主站预取缓存按 episode + 发起请求时的画质匹配；过期、无画质标记或画质不一致的缓存不进入播放。DEBUG 换行已修复。
-- Direct 构建会复制 cenc-probe.js 与 wasm-runtime-lifecycle.js，防止生成资产漂移。
-- B1 设计采用音视频双 SourceBuffer、Go/WASM 双轨 Init/Media Segment 生成、trun version 1 signed composition offsets、sample_flags / first_sample_flags、AAC elst/roll 保真和 HEVC DPB-aware 内存归一化。
-- AAC priming 不将 timestampOffset 配合 appendWindow 裁剪未经验证地视为 decoder preroll；HEVC 修复需同步更新 hvcC 和 VPS/SPS 参数集。
-- 本版本尚未实现 B1 重封装或真实播放。CI、独立测试站部署、浏览器播放是不同证据；生产 CF 保持只读。
-- P0 源码最终验证提交：`ae9998ca5ee89419f40a726a0ada4ca9e0cf9462`。
-- GitHub Actions CI Run [#48061859545](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48061859545) 已成功：Linux `npm test`、SDK/WASM smoke、Pages Functions bundle/runtime smoke、Workers dry-run/runtime smoke，Windows `npm test` 全部通过。
-- Experimental Release Run [#48061859341](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48061859341) 已成功；`v0.1.54` prerelease 已发布：[Release 页面](https://github.com/xiaobei206/beixiaoguo-CF-next/releases/tag/v0.1.54)，包含 `beixiaoguo-cf-next-v0.1.54-build-info.txt`。
-- 验证的代码提交：`ae9998ca5ee89419f40a726a0ada4ca9e0cf9462`。CI/Release 只验证自动化构建与模拟运行时；尚未部署独立 HTTPS 测试站、未做真实浏览器 Route B fMP4 append/出画有声/seek 验收，生产 `beixiaoguo-CF` 保持只读。
+- 主页受保护 CENC 设置已移除 Route A 原生 EME 选项，Route B 显示为禁用项，直到 B1 完成真实出画、有声验收。
+- 主页 DEBUG 不再提供全直连连接等级选择；`/direct.html` 与全直连源码仍独立保留作回滚/取证，不进入默认主流程。
+- Route B Range/WASM 预检可从默认兼容模式当前受保护分集启动；用户主动点击后临时获取上游 HTTPS URL/Key，仅内存使用，不写 DEBUG、不切换播放器。
+- 旧存储中的 `eme-direct` 设置自动迁回 `edge`。实际可播放模式仍是 CF 兼容模式；Route B 尚未实现真实 fMP4/MSE 播放。
+- 版本目标 0.1.55；不部署独立测试站，不修改生产 CF、DNS、域名或正式流量。
 
 ## 最新浏览器证据摘要
 

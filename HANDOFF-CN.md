@@ -1,3 +1,13 @@
+### 2026-12-08 · v0.1.55 选线收敛与 Route B 预检脱离路线 A
+
+- 主页设置移除 Route A 的 EME-direct 可选项，显示禁用的 Route B 项直至 B1 真实播放验收；旧 localStorage 的 `eme-direct` 自动迁回 `edge`。
+- 主页 DEBUG 移除 full-direct 连接等级 selector/跳转；`/direct.html` 和全直连源码仍独立保留作回滚/取证，不再暴露为主页主流程选项。
+- Route B 预检可从兼容模式当前受保护分集启动。用户显式点击时，前端调用 no-store playback API 临时取上游 HTTPS URL 与 ClearKey，校验后只保存在当前内存；日志不含 URL/key，预检不接管播放器。
+- 版本 0.1.55，资源 cache query 同步。Route B 设置项明确 disabled，因为 fMP4/MSE B1 和真实出画有声尚未实现/验收。无生产或独立测试站部署。
+- 下一步第一动作：开始 Go/WASM 双轨 Init Segment / GOP Media Segment 输出，首 GOP 真实浏览器验收后才开放 Route B 设置。
+
+---
+
 ### 2026-12-08 · v0.1.54 最终验证完成（以代码 SHA `ae9998c` 为准）
 
 - GitHub Actions CI Run [#48061859545](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48061859545) 已成功：Linux `npm test`、SDK/WASM smoke、Pages Functions bundle/runtime smoke、Workers dry-run/runtime smoke，Windows `npm test` 全部通过。
