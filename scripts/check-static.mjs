@@ -20,6 +20,12 @@ const version = (await readFile("VERSION", "utf8")).trim();
 const html = await readFile("public/index.html", "utf8");
 const js = await readFile("public/assets/app.js", "utf8");
 const styles = await readFile("public/assets/app.css", "utf8");
+for (const file of ["public/assets/app.js", "assets/route-b.js", "assets/clear-key.js"]) {
+  const syntax = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
+  if (syntax.status !== 0) {
+    throw new Error("JavaScript syntax check failed for " + file + ": " + (syntax.stderr || syntax.stdout || "unknown syntax error"));
+  }
+}
 if (js.includes("按需 Range 解密尚未迁移到边缘函数") || js.includes("受保护的 CENC 流暂不可播放")) throw new Error("播放器仍包含过时的 CENC 未迁移／不可播放提示。");
 const referrerMeta = '<meta name="referrer" content="no-referrer">';
 const staticHeaders = await readFile("public/_headers", "utf8");

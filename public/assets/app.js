@@ -2839,8 +2839,8 @@
 
   function safeRouteBErrorMessage(error) {
     return String(error && error.message || error || "未知错误")
-      .replace(/https?:\\/\\/[^\\s"'<>]+/gi, "[URL 已隐藏]")
-      .replace(/\\b[a-f0-9]{32}\\b/gi, "[密钥已隐藏]")
+      .replace(/https?:\/\/\S+/gi, "[URL 已隐藏]")
+      .replace(/\b[a-f0-9]{32}\b/gi, "[密钥已隐藏]")
       .slice(0, 180);
   }
 
