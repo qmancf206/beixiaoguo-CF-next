@@ -7,6 +7,7 @@
 - 保留详情/分集调用链、V5 VideoTab 优先与有界回退、MiniReel 独立两小时播放身份、CENC/Range、路线 A/B 实验、媒体会话、HEIC 回退与 DEBUG。
 - 共享匿名档案策略继续保持 `deviceResets=0`；不因普通播放错误自动 ResetDevice，不改变本地 IndexedDB 收藏、历史、进度或设置。
 - 完整 CI 需重新验证 Go vet/test、Node/WASM、CENC native/WASM、Pages Functions runtime、Workers dry-run/runtime 及 Windows npm test。
+- 2026-12-08：CI Run #48044281875 已对 SDK v1.0.8 / peeled commit `1868fed07a6cbeb72fbef76d0730d89d7476ecde` 通过 Windows npm tests、Linux Go/WASM、CENC、Pages Functions 和 Workers runtime smoke；本提交触发正式 prerelease workflow 对完整构建再次验证。
 - 这是 Next 实验线的 prerelease，仅发布源码快照与 build-info；不部署生产 CF，也不自动部署独立测试站。真实浏览器媒体、HEVC 解码、CENC/EME 和连续播放仍须单独验收。
 
 ## [0.1.52] - 2026-12-04
