@@ -711,7 +711,17 @@ func rebuildFMP4SampleEntry(entry *box)([]byte,error){
 	body:=append([]byte(nil),entry.buf[entry.bodyAt:entry.bodyAt+childStart]...)
 	body=append(body,joinFMP4(children)...)
 	out:=makeFMP4Box(kind,body)
-	return copyMP4Header(entry,out),nil
+	headerSize:=entry.bodyAt-entry.at
+	if headerSize==16 {
+		large:=make([]byte,16+len(out)-8)
+		binary.BigEndian.PutUint32(large[:4],1)
+		copy(large[4:8],out[4:8])
+		binary.BigEndian.PutUint64(large[8:16],uint64(len(large)))
+		copy(large[16:],out[8:])
+		return large,nil
+	}
+	binary.BigEndian.PutUint32(out[:4],uint32(len(out)))
+	return out,nil
 }
 
 func emptyFMP4Table(typ string)[]byte{
