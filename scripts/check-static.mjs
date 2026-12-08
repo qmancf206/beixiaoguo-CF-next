@@ -198,17 +198,26 @@ if (!html.includes('id="debug-log-button"') || !html.includes('id="debug-dialog"
 if (html.includes('id="debug-connection-mode"') || html.includes('value="full-direct"') || js.includes('window.location.href = "/direct.html"')) {
   throw new Error("The homepage must not surface full-direct as a primary connection choice.");
 }
-if (!html.includes('<option value="route-b" disabled') ||
+if (!html.includes('<option value="route-b" title=') ||
+    html.includes('<option value="route-b" disabled') ||
     html.includes('<option value="eme-direct">') ||
-    !html.includes("双轨 fMP4") ||
     !html.includes('id="debug-route-b-first-gop"') ||
+    !html.includes("双轨 MSE") ||
     !js.includes('mediaMode:"edge"') ||
     !js.includes("activeRouteBContext") ||
     !js.includes('mediaMode:"eme-direct"') ||
     !js.includes("playback.cenc.route-b.preflight.start") ||
     !js.includes("runRouteBFirstGop") ||
-    !js.includes("playback.cenc.route-b.b1.start")) {
-  throw new Error("Route B must remain disabled until real playback is verified, while preflight and the explicit first-GOP prototype stay available from compatibility playback.");
+    !js.includes("runRouteBContinuous") ||
+    !js.includes("playback.cenc.route-b.continuous.start") ||
+    !js.includes("playback.cenc.route-b.continuous.playback-ready") ||
+    !routeBSource.includes("findRouteBGopIndex") ||
+    !routeBSource.includes("bufferAheadSeconds: 24") ||
+    !routeBSource.includes("backBufferSeconds: 45") ||
+    !routeBSource.includes('listen(video, "seeking", onSeeking)') ||
+    !routeBSource.includes('listen(video, "timeupdate", onTick)') ||
+    !routeBSource.includes("state.api.touch")) {
+  throw new Error("Route B must wire continuous dual-track MSE, GOP scheduling, seek, bounded buffers and WASM lease keepalive.");
 }
 const directHtml = await readFile("public/direct.html", "utf8");
 const canonicalDirectSource = await readFile("assets/app.js", "utf8");
