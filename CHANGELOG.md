@@ -6,8 +6,10 @@
 - Route B 仍不开放为常规播放模式：当前交付仍是一次性 Range/WASM 预检与单 GOP MSE 实验，不是连续播放器，也未把 playing 事件冒充有声验收。
 
 ### 验证边界
-- 此版本需要通过 CI 与 Experimental Release。自动化测试不代替真实浏览器端媒体源、首帧及音频的实际验证。
-- 不部署生产 Cloudflare Pages/Workers，不修改生产域名、DNS、routes 或参考仓库 `beixiaoguo-CF`。
+- 最终修复代码提交 `d3483c6fe0d76448c397bde8937fadca3b5d6e56` 已通过 [CI Run #48087060637](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48087060637)：Linux/Windows npm test、Go/CENC native test、WASM build、Pages Functions 与 Workers runtime smoke 全部通过。
+- 增加 Route B DEBUG 当前分集上下文恢复、点击事件与脱敏错误反馈；静态门禁新增 JS `node --check`，避免前端语法错误造成所有事件监听失效。
+- 自动化运行时 smoke 仍不代替真实浏览器端媒体源、首帧及音频的实际验证；Route B 继续禁用为常规播放模式，因为目前只有单 GOP MSE 原型。
+- 本 Release 仅为实验 prerelease，不部署生产 Cloudflare Pages/Workers，不修改生产域名、DNS、routes 或参考仓库 `beixiaoguo-CF`。
 
 ## [0.1.57] - 2026-12-08
 
