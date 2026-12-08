@@ -1,3 +1,12 @@
+### 2026-12-08 · v0.1.54 最终验证完成（以代码 SHA `ae9998c` 为准）
+
+- GitHub Actions CI Run [#48061859545](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48061859545) 已成功：Linux `npm test`、SDK/WASM smoke、Pages Functions bundle/runtime smoke、Workers dry-run/runtime smoke，Windows `npm test` 全部通过。
+- Experimental Release Run [#48061859341](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48061859341) 已成功；`v0.1.54` prerelease 已发布：[Release 页面](https://github.com/xiaobei206/beixiaoguo-CF-next/releases/tag/v0.1.54)，包含 `beixiaoguo-cf-next-v0.1.54-build-info.txt`。
+- 验证的代码提交：`ae9998ca5ee89419f40a726a0ada4ca9e0cf9462`。CI/Release 只验证自动化构建与模拟运行时；尚未部署独立 HTTPS 测试站、未做真实浏览器 Route B fMP4 append/出画有声/seek 验收，生产 `beixiaoguo-CF` 保持只读。
+- 本轮经历两次静态门禁修正：一次修正 DEBUG 换行断言的反斜杠层级；一次重命名新增 CENC runtime source 变量，避免与既有构建检查变量重复声明。第三轮完整 CI/Release 全部通过，前两轮失败记录保留，不记作成功。
+
+---
+
 ## 2026-12-08 · v0.1.54 静态检查变量名冲突修正
 - Actions 明确显示新加的 `cencRuntime` 源码常量与原有 CENC bundle 变量重复声明；已重命名新增常量，未移除已有检查或削弱断言。
 - 后续 Linux/Windows npm test、Pages/Workers runtime smoke 和 Experimental Release 需重新验证。
@@ -13,7 +22,7 @@
 - Route B 的 cenc-probe、wasm_exec、cenc-range.wasm 缓存键统一到 0.1.54；Direct 构建复制 cenc-probe 和 runtime lifecycle helper。
 - 主站预取写入请求时 requestedQuality，消费缓存时同时匹配 episode 与画质；无画质标记或不匹配的条目不会进入播放。
 - 修复 DEBUG 的 join/split 换行；根 go.mod 升级到 openhongguo v1.0.8，保留 standalone WASM 构建脚本并提供显式 npm command。
-- 自动化新增 Go WASM 退出观察器 resolve/reject 回归测试；CI 结果待 GitHub Actions 验证。
+- 自动化新增 Go WASM 退出观察器 resolve/reject 回归测试；最终 [CI Run #48061859545](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48061859545) 成功，覆盖 Linux/Windows npm test、SDK/WASM、Pages Functions 和 Workers runtime smoke。
 
 ### Route B B1 设计约束（不代表已经实现）
 - 音视频双 SourceBuffer，各自 Init Segment 与 Media Segment 由 Go/WASM 生成。

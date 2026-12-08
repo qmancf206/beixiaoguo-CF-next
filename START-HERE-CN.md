@@ -13,6 +13,10 @@ xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端直连分级实验线�
 - B1 设计采用音视频双 SourceBuffer、Go/WASM 双轨 Init/Media Segment 生成、trun version 1 signed composition offsets、sample_flags / first_sample_flags、AAC elst/roll 保真和 HEVC DPB-aware 内存归一化。
 - AAC priming 不将 timestampOffset 配合 appendWindow 裁剪未经验证地视为 decoder preroll；HEVC 修复需同步更新 hvcC 和 VPS/SPS 参数集。
 - 本版本尚未实现 B1 重封装或真实播放。CI、独立测试站部署、浏览器播放是不同证据；生产 CF 保持只读。
+- P0 源码最终验证提交：`ae9998ca5ee89419f40a726a0ada4ca9e0cf9462`。
+- GitHub Actions CI Run [#48061859545](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48061859545) 已成功：Linux `npm test`、SDK/WASM smoke、Pages Functions bundle/runtime smoke、Workers dry-run/runtime smoke，Windows `npm test` 全部通过。
+- Experimental Release Run [#48061859341](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48061859341) 已成功；`v0.1.54` prerelease 已发布：[Release 页面](https://github.com/xiaobei206/beixiaoguo-CF-next/releases/tag/v0.1.54)，包含 `beixiaoguo-cf-next-v0.1.54-build-info.txt`。
+- 验证的代码提交：`ae9998ca5ee89419f40a726a0ada4ca9e0cf9462`。CI/Release 只验证自动化构建与模拟运行时；尚未部署独立 HTTPS 测试站、未做真实浏览器 Route B fMP4 append/出画有声/seek 验收，生产 `beixiaoguo-CF` 保持只读。
 
 ## 最新浏览器证据摘要
 

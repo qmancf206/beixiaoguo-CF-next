@@ -1,3 +1,12 @@
+### 2026-12-08 · v0.1.54 最终验证完成（以代码 SHA `ae9998c` 为准）
+
+- GitHub Actions CI Run [#48061859545](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48061859545) 已成功：Linux `npm test`、SDK/WASM smoke、Pages Functions bundle/runtime smoke、Workers dry-run/runtime smoke，Windows `npm test` 全部通过。
+- Experimental Release Run [#48061859341](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48061859341) 已成功；`v0.1.54` prerelease 已发布：[Release 页面](https://github.com/xiaobei206/beixiaoguo-CF-next/releases/tag/v0.1.54)，包含 `beixiaoguo-cf-next-v0.1.54-build-info.txt`。
+- 验证的代码提交：`ae9998ca5ee89419f40a726a0ada4ca9e0cf9462`。CI/Release 只验证自动化构建与模拟运行时；尚未部署独立 HTTPS 测试站、未做真实浏览器 Route B fMP4 append/出画有声/seek 验收，生产 `beixiaoguo-CF` 保持只读。
+- 本轮经历两次静态门禁修正：一次修正 DEBUG 换行断言的反斜杠层级；一次重命名新增 CENC runtime source 变量，避免与既有构建检查变量重复声明。第三轮完整 CI/Release 全部通过，前两轮失败记录保留，不记作成功。
+
+---
+
 ### 2026-12-08 · v0.1.54 静态检查变量名冲突修正
 
 - 第二轮 Actions 日志确认 `scripts/check-static.mjs` 中新旧两个 CENC runtime 源码变量同名，Node 在载入静态检查脚本时触发重复声明。
@@ -17,7 +26,9 @@
 - 修复主站 DEBUG 文本换行与 rejection stack split；Direct 构建新增 cenc-probe 和 runtime lifecycle helper 复制。
 - 根 go.mod require/replace 对齐 openhongguo v1.0.8（commit `1868fed07a6cbeb72fbef76d0730d89d7476ecde`）；独立 build-openhongguo-wasm.mjs 保留为显式构建入口。
 - B1：双 SourceBuffer；Go/WASM 生成双轨 Init/Media Segments；trun version 1 signed composition offsets；分别处理 sample_flags / first_sample_flags；保留源 elst 和 roll group；HEVC DPB-aware Level 同步修正 hvcC 与 VPS/SPS；Range 合并遵守预算。
-- 新增 Go runtime observer resolve/reject 回归测试；CI 与 prerelease 由 push 工作流触发，实际结论待 Actions 回填。当前无真实 B1 播放验收，也无独立测试站或生产部署。
+- 新增 Go runtime observer resolve/reject 回归测试。最终代码提交 `ae9998ca5ee89419f40a726a0ada4ca9e0cf9462` 的 [CI Run #48061859545](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48061859545) 成功（Linux/Windows npm test、Pages/Workers 构建与 runtime smoke 全通过）。
+- [Experimental Release Run #48061859341](https://github.com/xiaobei206/beixiaoguo-CF-next/actions/runs/48061859341) 成功，`v0.1.54` prerelease 已发布：[Release](https://github.com/xiaobei206/beixiaoguo-CF-next/releases/tag/v0.1.54)，build-info 资产已上传。
+- CI 与 Release 没有部署独立测试站/生产环境；真实浏览器 CENC、Route B fMP4 append、出画有声、seek 和连续播放仍未验收。生产 CF 保持只读。
 - 下一步第一动作：确认 Linux/Windows npm test、Pages Functions/WASM smoke、Workers dry-run/runtime smoke 全绿，再开始 Route B B1 双轨 ISO-BMFF 重封装。
 
 ---
