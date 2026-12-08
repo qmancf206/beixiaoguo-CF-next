@@ -111,7 +111,25 @@ if (routeBSource !== publicRouteB ||
     !cencProbe.includes("parseFirstSampleAuxSummary") ||
     !cencProbe.includes("audioRollDistance") ||
     !cencProbe.includes("audioFirstSampleAuxMatchesSaiz")) {
-  throw new Error("Bounded CENC metadata/EME diagnostics must be published identically and expose the expected probes.");
+  throw new Error("Bounded CENC metadata/EME diagnostics check failed: " + JSON.stringify({
+    routeBMirror:routeBSource===publicRouteB,
+    lifecycleMirror:lifecycleSource===publicLifecycle,
+    routeProbeVersion:routeBSource.includes("cenc-probe.js?v="+version),
+    wasmExecVersion:routeBSource.includes("/assets/wasm_exec.js?v="+version),
+    cencWasmVersion:routeBSource.includes("/assets/cenc-range.wasm?v="+version),
+    cencRuntimeImport:cencRuntimeLifecycleSource.includes("../assets/wasm-runtime-lifecycle.js"),
+    workerVersion:worker.includes('const VERSION = "'+version+'"'),
+    cencProbeMirror:cencProbe===publicCencProbe,
+    buildCopiesRouteB:directBuildScript.includes('["assets/route-b.js", "public/assets/route-b.js"]'),
+    buildCopiesProbe:directBuildScript.includes('["assets/cenc-probe.js", "public/assets/cenc-probe.js"]'),
+    buildCopiesLifecycle:directBuildScript.includes('["assets/wasm-runtime-lifecycle.js", "public/assets/wasm-runtime-lifecycle.js"]'),
+    rangeCaps:routeBSource.includes("maxRangeBytes: 4 * 1024 * 1024")&&routeBSource.includes("maxSingleRange: 2 * 1024 * 1024"),
+    continuous:routeBSource.includes("export async function runRouteBContinuous"),
+    wasmTouch:routeBSource.includes("state.api.touch"),
+    startupAbort:routeBSource.includes("awaitRouteBOperation"),
+    routeBPreflight:html.includes('id="debug-route-b-preflight"')&&js.includes("playback.cenc.route-b.preflight.start"),
+    cencMetadata:cencProbe.includes("parseIsoBmffInitializationMetadata")&&cencProbe.includes("audioFirstSampleAuxMatchesSaiz")
+  }));
 }
 if (js.includes('.join("\\\\n")') ||
     js.includes('.split("\\\\n")') ||
