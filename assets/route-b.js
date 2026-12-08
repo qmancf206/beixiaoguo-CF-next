@@ -719,8 +719,10 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     videoBuffer = mediaSource.addSourceBuffer(videoType);
     audioBuffer = mediaSource.addSourceBuffer(audioType);
     try { mediaSource.duration = Number(info.durationSeconds) || gops[gops.length - 1].endSec; } catch {}
-    await appendFMP4Buffer(videoBuffer, videoInit);
-    await appendFMP4Buffer(audioBuffer, audioInit);
+    await awaitRouteBOperation(appendFMP4Buffer(videoBuffer, videoInit), signal, state);
+    checkAbort();
+    await awaitRouteBOperation(appendFMP4Buffer(audioBuffer, audioInit), signal, state);
+    checkAbort();
     emit("playback.cenc.route-b.continuous.init-appended", "info", {
       videoCodec: info.videoCodec, audioCodec: info.audioCodec,
       videoInitBytes: videoInit.byteLength, audioInitBytes: audioInit.byteLength,
@@ -746,8 +748,9 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     if (requestedStart > 0) {
       try { video.currentTime = Math.min(requestedStart, Math.max(0, video.duration - 0.25)); } catch {}
     }
-    const frameResult = await frameWait;
+    const frameResult = await awaitRouteBOperation(frameWait, signal, state);
     if (!frameResult.ok) throw frameResult.error;
+    checkAbort();
     listen(video, "timeupdate", onTick);
     listen(video, "playing", onTick);
     listen(video, "waiting", onTick);
@@ -764,6 +767,8 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
       if (signal.aborted) onSignalAbort();
       else signal.addEventListener("abort", onSignalAbort, { once: true });
       listeners.push(() => signal.removeEventListener("abort", onSignalAbort));
+      checkAbort();
+      if (stopped) throw routeBAbortError();
     }
     leaseTimer = setInterval(() => {
       if (!active || stopped) return;
