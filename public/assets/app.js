@@ -2627,6 +2627,7 @@
           mode:"dual-sourcebuffer-continuous-gop",startTime:target
         });
         const routeBModule=await import("/assets/route-b.js?v="+APP_VERSION);
+        if(requestID!==playback.requestId)return;
         const startupController=new AbortController();
         routeBStartupAbortController=startupController;
         const startupPromise=routeBModule.runRouteBContinuous(video,{
