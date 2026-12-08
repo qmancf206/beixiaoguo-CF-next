@@ -1,3 +1,11 @@
+# 2026-12-08 当前验收状态：v0.1.54 P0 / Route B B1 尚未实现
+
+- 当前 main 计划版本 v0.1.54；P0 变更包括服务端/浏览器 Route B Go WASM ready 后退出自愈、缓存键、画质预取隔离、DEBUG 换行和 Direct 发布副本。
+- 新增 runtime observer 自动化回归；GitHub CI 需由本提交实际运行确认。
+- Route B 仍只有 Range/CENC 预检；尚无 fMP4 Init Segment、GOP Media Segment、SourceBuffer append 或真实出画有声证明。
+- B1 固定设计为双 SourceBuffer、signed trun version 1 composition offsets、显式随机访问 flags、elst/roll 保真和 DPB-aware HEVC 内存归一化。AAC priming 必须以真实解码/时间轴证据验收。
+- 本轮不部署 Pages/Workers/独立测试站，不修改生产仓库、DNS、域名、Worker route 或正式用户流量。
+
 # 客户端直连分级验证计划与结果表
 ## 2026-12-01 — Edge 158 Route A / Route B 预检基线
 

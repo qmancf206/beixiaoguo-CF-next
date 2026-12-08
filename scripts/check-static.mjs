@@ -6,7 +6,7 @@ const required = [
   "public/direct.html", "public/assets/direct-app.js", "public/assets/direct-client.css",
   "public/assets/openhongguo-runtime.js", "public/assets/local-data.js", "public/assets/clear-key.js",
   "functions/playback-mode.js", "tests/playback-mode.test.mjs", "tests/clear-key.test.mjs",
-  "public/assets/openhongguo.wasm", "public/assets/wasm_exec.js", "public/assets/cenc-range.wasm", "assets/route-b.js", "public/assets/route-b.js", "tests/route-b.test.mjs",
+  "public/assets/openhongguo.wasm", "public/assets/wasm_exec.js", "public/assets/cenc-range.wasm", "assets/route-b.js", "public/assets/route-b.js", "tests/route-b.test.mjs", "assets/wasm-runtime-lifecycle.js", "public/assets/wasm-runtime-lifecycle.js", "tests/wasm-runtime-lifecycle.test.mjs",
   "assets/app.js", "assets/client.css", "assets/openhongguo-runtime.js", "assets/local-data.js", "assets/clear-key.js",
   "scripts/build-direct-client.mjs", "scripts/smoke-openhongguo-wasm.mjs",
   "cmd/openhongguo-wasm/main.go", "cmd/openhongguo-wasm/main_stub.go",
@@ -50,7 +50,21 @@ const cencProbe = await readFile("assets/cenc-probe.js", "utf8");
 const publicCencProbe = await readFile("public/assets/cenc-probe.js", "utf8");
 const routeBSource = await readFile("assets/route-b.js", "utf8");
 const publicRouteB = await readFile("public/assets/route-b.js", "utf8");
+const lifecycleSource = await readFile("assets/wasm-runtime-lifecycle.js", "utf8");
+const publicLifecycle = await readFile("public/assets/wasm-runtime-lifecycle.js", "utf8");
+const directBuildScript = await readFile("scripts/build-direct-client.mjs", "utf8");
+const cencRuntime = await readFile("functions/cenc-runtime.js", "utf8");
+const rootGoMod = await readFile("go.mod", "utf8");
 if (routeBSource !== publicRouteB ||
+    lifecycleSource !== publicLifecycle ||
+    !routeBSource.includes("cenc-probe.js?v=" + version) ||
+    !routeBSource.includes("/assets/wasm_exec.js?v=" + version) ||
+    !routeBSource.includes("/assets/cenc-range.wasm?v=" + version) ||
+    routeBSource.includes("v=0.1.46") ||
+    !routeBSource.includes("wasm-runtime-lifecycle.js") ||
+    !cencRuntime.includes("../assets/wasm-runtime-lifecycle.js") ||
+    !directBuildScript.includes('["assets/cenc-probe.js", "public/assets/cenc-probe.js"]') ||
+    !directBuildScript.includes('["assets/wasm-runtime-lifecycle.js", "public/assets/wasm-runtime-lifecycle.js"]') ||
     !routeBSource.includes("maxRangeBytes: 4 * 1024 * 1024") ||
     !routeBSource.includes("maxSingleRange: 2 * 1024 * 1024") ||
     !routeBSource.includes("maxMediaWindows: 4") ||
@@ -72,7 +86,11 @@ if (routeBSource !== publicRouteB ||
     !cencProbe.includes("audioFirstSampleAuxMatchesSaiz")) {
   throw new Error("Bounded CENC metadata/EME diagnostics must be published identically and expose the expected probes.");
 }
-if (clearKey.includes("video.referrerPolicy") || !clearKey.includes('referrerPolicy:"no-referrer"') || clearKey !== publicClearKey ||
+if (js.includes('.join("\\n")') ||
+    js.includes('.split("\\n")') ||
+    !js.includes("playback.edge.prefetch.quality-mismatch") ||
+    !js.includes("requestedQuality") ||
+    clearKey.includes("video.referrerPolicy") || !clearKey.includes('referrerPolicy:"no-referrer"') || clearKey !== publicClearKey ||
     !clearKey.includes('from "./cenc-probe.js?v=' + version + '"') ||
     !clearKey.includes("buildClearKeyConfiguration") ||
     !clearKey.includes("summarizeCodecSupport") ||
@@ -226,6 +244,11 @@ if (routes.version !== 1 || !routes.include?.includes("/api/*")) throw new Error
 
 if (!js.includes('const APP_VERSION = "' + version + '";')) throw new Error("DEBUG app version does not match VERSION.");
 const packageInfo = JSON.parse(await readFile("package.json", "utf8"));
+if (!rootGoMod.includes("require github.com/beilunyang/openhongguo v1.0.8") ||
+    !rootGoMod.includes("replace github.com/beilunyang/openhongguo => github.com/xiaobei206/openhongguo v1.0.8") ||
+    packageInfo.scripts?.["build:openhongguo-wasm"] !== "node scripts/build-openhongguo-wasm.mjs") {
+  throw new Error("The optional standalone browser WASM build and root Go module must remain pinned to openhongguo v1.0.8.");
+}
 if (worker.includes("Cloudflare Worker Secrets 中配置 BXG_MEDIA_SECRET")) throw new Error("Secret error still uses the generic Worker-only wording.");
 if (!worker.includes("mediaSecretSetupMessage(runtimeName)") || !worker.includes("Pages 和独立 Worker 的 Secrets 不会自动共享")) throw new Error("Secret error must explain runtime-specific setup and independent environments.");
 const playStart = worker.indexOf('if (parts[0] === "play" && parts[1]) {');

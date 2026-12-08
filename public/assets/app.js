@@ -22,7 +22,7 @@
   let activeRouteBInput = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.53";
+  const APP_VERSION = "0.1.54";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -374,7 +374,7 @@
       delete detail.time; delete detail.level; delete detail.event;
       return "[" + (entry.time || "") + "] [" + String(entry.level || "info").toUpperCase() + "] " +
         (entry.event || "event") + (Object.keys(detail).length ? " " + JSON.stringify(detail) : "");
-    }).join("\\n") || "暂无日志。点击刷新日志后可读取边缘端记录。";
+    }).join("\n") || "暂无日志。点击刷新日志后可读取边缘端记录。";
     output.scrollTop = output.scrollHeight;
   }
 
@@ -2114,9 +2114,17 @@
     playEpisodeAt(index);
   }
 
-  function validPrefetchedPlayback(playback, episodeId) {
-    const entry = playback.prefetched && playback.prefetched[String(episodeId)];
+  function validPrefetchedPlayback(playback, episodeId, requestedQuality) {
+    const key = String(episodeId);
+    const entry = playback.prefetched && playback.prefetched[key];
     if (!entry || !entry.info || !entry.info.src) return null;
+    const expectedQuality = String(requestedQuality || playback.quality || "best");
+    const cachedQuality = String(entry.requestedQuality || "");
+    if (cachedQuality !== expectedQuality) {
+      delete playback.prefetched[key];
+      debugWrite("info", "playback.edge.prefetch.quality-mismatch", { episodeId:key, requestedQuality:expectedQuality, cachedQuality:cachedQuality || "missing" });
+      return null;
+    }
     const explicitExpiry = Number(entry.info.expires_at) * 1000;
     const expiry = explicitExpiry > 0 ? explicitExpiry : (Number(entry.fetchedAt) || 0) + 5 * 60 * 1000;
     if (expiry <= Date.now() + 30000) {
@@ -2253,11 +2261,12 @@
     if(playback.prefetchInFlight){playback.prefetchRetryRequested=true;return;}
     const pending=playback.prefetchPending||(playback.prefetchPending=new Set());
     const failed=playback.prefetchFailed||(playback.prefetchFailed=Object.create(null));
+    const requestedQuality=String(playback.quality||"best");
     let readyAhead=0,pendingAhead=0;const missing=[];
     for(let index=currentIndex+1;index<playback.episodes.length;index++){
       const episode=playback.episodes[index];if(!episode||episode.playable===false||!episode.id)continue;
       const id=String(episode.id);
-      if(validPrefetchedPlayback(playback,id))readyAhead++;
+      if(validPrefetchedPlayback(playback,id,requestedQuality))readyAhead++;
       else if(pending.has(id))pendingAhead++;
       else if(!(Number(failed[id])>Date.now()))missing.push(id);
     }
@@ -2271,14 +2280,14 @@
     debugWrite("info","playback.edge.prefetch.start",{
       episodeCount:episodeIds.length,edgePrefetchCount:settings.edgePrefetchCount,
       edgeMediaWarmCount:settings.mediaMode==="eme-direct"?0:settings.edgeMediaWarmCount,browserPreloadCount:settings.browserPreloadCount,
-      mediaMode:settings.mediaMode,fromEpisode:currentIndex+1
+      mediaMode:settings.mediaMode,requestedQuality,fromEpisode:currentIndex+1
     });
     try{
       const result=await request("/api/v1/prefetch",{
         method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({episodeIds,edgePrefetchCount:settings.edgePrefetchCount,
           mediaWarmCount:settings.mediaMode==="eme-direct"?0:settings.edgeMediaWarmCount,
-          mediaMode:settings.mediaMode,quality:playback.quality||"best"})
+          mediaMode:settings.mediaMode,quality:requestedQuality})
       });
       if(state.playback!==playback||playback.seriesId!==seriesId)return;
       if(generation!==(Number(playback.prefetchGeneration)||0)){
@@ -2288,7 +2297,7 @@
       const returned=new Set();
       for(const item of Array.isArray(result.items)?result.items:[]){
         const id=String(item&&item.episodeId||"");if(!id)continue;returned.add(id);
-        if(item.info&&item.info.src)playback.prefetched[id]={info:item.info,fetchedAt:Date.now()};
+        if(item.info&&item.info.src)playback.prefetched[id]={info:item.info,fetchedAt:Date.now(),requestedQuality};
         else{
           failed[id]=Date.now()+(item.errorCode==="MEDIA_SECRET_REQUIRED"?300000:60000);
           debugWrite("warn","playback.edge.prefetch.item-failed",{episodeId:id,code:item.errorCode||"",message:item.error||""});
@@ -2335,7 +2344,8 @@
       if(requestID!==playback.requestId)return;
     }
     const episodeNumber = episode.number || index + 1;
-    const cachedPlayback = validPrefetchedPlayback(playback, episode.id);
+    const chosenQuality = String(quality || playback.quality || "best");
+    const cachedPlayback = validPrefetchedPlayback(playback, episode.id, chosenQuality);
     const panel = $("#playback-panel");
     const video = $("#web-player");
     const status = $("#playback-status");
@@ -2352,7 +2362,7 @@
 
     let emeDirectState = null;
     try {
-      const chosen = quality || playback.quality || "best";
+      const chosen = chosenQuality;
       const playQuery=new URLSearchParams({quality:chosen});
       if(playbackSettings.mediaMode==="eme-direct")playQuery.set("mediaMode","eme-direct");
       const infoPayload=cachedPlayback?cachedPlayback.info:await request("/api/v1/play/"+encodeURIComponent(episode.id)+"?"+playQuery.toString());
@@ -2906,7 +2916,7 @@
     const reason = event.reason;
     debugWrite("error", "window.unhandledrejection", {
       message:reason && reason.message ? reason.message : String(reason),
-      stack:reason && reason.stack ? String(reason.stack).split("\\n").slice(0, 5).join(" | ") : ""
+      stack:reason && reason.stack ? String(reason.stack).split("\n").slice(0, 5).join(" | ") : ""
     });
   });
   window.addEventListener("pagehide", () => setPlaybackActivity(false));

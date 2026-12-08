@@ -1,3 +1,19 @@
+## [0.1.54] - 2026-12-08
+
+### P0：Route B / 主站运行时与缓存修复
+- 新增共用 watchGoRuntimeExit：处理 Go WASM Promise 的异常拒绝和意外正常结束；服务端 CENC runtime、浏览器 Route B runtime 在 ready 后退出时使缓存失效，并清除对应代次的旧 API 引用。generation + Promise identity + ready callback identity 防止迟到旧事件清理新实例。
+- Route B 的 cenc-probe、wasm_exec、cenc-range.wasm 缓存键统一到 0.1.54；Direct 构建复制 cenc-probe 和 runtime lifecycle helper。
+- 主站预取写入请求时 requestedQuality，消费缓存时同时匹配 episode 与画质；无画质标记或不匹配的条目不会进入播放。
+- 修复 DEBUG 的 join/split 换行；根 go.mod 升级到 openhongguo v1.0.8，保留 standalone WASM 构建脚本并提供显式 npm command。
+- 自动化新增 Go WASM 退出观察器 resolve/reject 回归测试；CI 结果待 GitHub Actions 验证。
+
+### Route B B1 设计约束（不代表已经实现）
+- 音视频双 SourceBuffer，各自 Init Segment 与 Media Segment 由 Go/WASM 生成。
+- trun version 1 signed composition offsets；sample_flags / first_sample_flags 分别对应 0x000400 / 0x000004，随机访问点要有正确 sync 标记。
+- AAC 以源 elst / roll group 语义为准；appendWindow 丢弃窗口外 coded frames，不足以证明 decoder 已消费 priming samples。
+- HEVC 复用 DPB-aware level 算法，并保持 hvcC 与 VPS/SPS Level 声明一致；内存 moov 变换保持等长。
+- GOP Range 区间按实际样本 interleaving 合并；1–2 个请求只是优化目标。WASM 计划接口为 open/buildInitSegments/buildGopSegments，不能泄露 key。
+
 ## [0.1.53] - 2026-12-08
 
 ### openhongguo v1.0.8：HEVC VPS/DPB-aware level normalization

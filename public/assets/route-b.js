@@ -1,4 +1,5 @@
-import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.46";
+import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.54";
+import { watchGoRuntimeExit } from "./wasm-runtime-lifecycle.js";
 
 export const ROUTE_B_LIMITS = Object.freeze({
   maxRequests: 32,
@@ -10,6 +11,7 @@ export const ROUTE_B_LIMITS = Object.freeze({
 });
 
 let wasmRuntimePromise = null;
+let wasmRuntimeGeneration = 0;
 let wasmScriptPromise = null;
 let diagnosticInFlight = false;
 
@@ -95,7 +97,7 @@ async function ensureWasmScript() {
   if (!wasmScriptPromise) {
     wasmScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/assets/wasm_exec.js?v=0.1.46";
+      script.src = "/assets/wasm_exec.js?v=0.1.54";
       script.async = true;
       script.onload = () => typeof globalThis.Go === "function"
         ? resolve()
@@ -112,59 +114,55 @@ async function ensureWasmScript() {
 
 async function ensureCencWasm() {
   if (!wasmRuntimePromise) {
-    wasmRuntimePromise = (async () => {
+    const generation = ++wasmRuntimeGeneration;
+    let generationPromise;
+    const startupPromise = (async () => {
       await ensureWasmScript();
-      const response = await fetch("/assets/cenc-range.wasm?v=0.1.46", {
-        method: "GET", mode: "same-origin", credentials: "same-origin",
-        cache: "force-cache", referrerPolicy: "no-referrer"
+      const response = await fetch("/assets/cenc-range.wasm?v=0.1.54", {
+        method: "GET", mode: "same-origin", credentials: "same-origin", cache: "force-cache", referrerPolicy: "no-referrer"
       });
       if (!response.ok) throw routeBError("cenc-wasm-http-error", "CENC WASM asset request failed", response.status);
       const binary = await response.arrayBuffer();
-      if (binary.byteLength < 100000 || binary.byteLength > 12 * 1024 * 1024) {
-        throw routeBError("cenc-wasm-size-invalid", "CENC WASM asset size is outside the expected bounds");
-      }
+      if (binary.byteLength < 100000 || binary.byteLength > 12 * 1024 * 1024) throw routeBError("cenc-wasm-size-invalid", "CENC WASM asset size is outside the expected bounds");
       const go = new globalThis.Go();
-      let readyTimer = null;
-      let resolveReady, rejectReady;
+      let readyTimer = null, resolveReady, rejectReady, readyResolved = false;
       const ready = new Promise((resolve, reject) => {
-        resolveReady = resolve;
-        rejectReady = reject;
+        resolveReady = resolve; rejectReady = reject;
         readyTimer = setTimeout(() => reject(routeBError("cenc-wasm-ready-timeout", "CENC WASM API readiness timed out")), 10000);
       });
-      globalThis.__BXG_CENC_READY_CALLBACK = () => {
-        if (readyTimer !== null) clearTimeout(readyTimer);
-        resolveReady();
-      };
+      const readyCallback = () => { readyResolved = true; if (readyTimer !== null) clearTimeout(readyTimer); resolveReady(); };
       try {
         const instantiated = await WebAssembly.instantiate(binary, go.importObject);
         const instance = instantiated instanceof WebAssembly.Instance ? instantiated : instantiated.instance;
-        if (!(instance instanceof WebAssembly.Instance)) {
-          throw routeBError("cenc-wasm-instantiation-failed", "CENC WASM did not return an instance");
-        }
+        if (!(instance instanceof WebAssembly.Instance)) throw routeBError("cenc-wasm-instantiation-failed", "CENC WASM did not return an instance");
         const running = go.run(instance);
-        if (running && typeof running.catch === "function") {
-          running.catch((error) => {
-            const runtimeError = routeBError("cenc-wasm-runtime-exited", "CENC WASM runtime exited");
-            globalThis.__BXG_CENC_RUNTIME_ERROR = String(error && error.name || "Error");
-            if (readyTimer !== null) clearTimeout(readyTimer);
-            rejectReady(runtimeError);
-          });
-        }
+        watchGoRuntimeExit(running, (error) => {
+          if (generation !== wasmRuntimeGeneration || wasmRuntimePromise !== generationPromise) return;
+          const message = String(error && error.message || error || "Go WebAssembly runtime exited unexpectedly");
+          globalThis.__BXG_CENC_RUNTIME_ERROR = message;
+          if (globalThis.__BXG_CENC_GO === go) delete globalThis.__BXG_CENC_GO;
+          delete globalThis.__BXG_CENC;
+          wasmRuntimePromise = null;
+          if (!readyResolved) rejectReady(routeBError("cenc-wasm-runtime-exited", "CENC WASM exited before readiness: " + message));
+        });
         await ready;
         const api = globalThis.__BXG_CENC;
-        if (!api || typeof api.open !== "function" || typeof api.decrypt !== "function" ||
-            typeof api.release !== "function" || typeof api.ping !== "function") {
+        if (!api || typeof api.open !== "function" || typeof api.decrypt !== "function" || typeof api.release !== "function" || typeof api.ping !== "function") {
           throw routeBError("cenc-wasm-api-missing", "CENC WASM API is incomplete");
         }
+        globalThis.__BXG_CENC_GO = go;
+        delete globalThis.__BXG_CENC_RUNTIME_ERROR;
         return api;
       } finally {
         if (readyTimer !== null) clearTimeout(readyTimer);
-        delete globalThis.__BXG_CENC_READY_CALLBACK;
+        if (globalThis.__BXG_CENC_READY_CALLBACK === readyCallback) delete globalThis.__BXG_CENC_READY_CALLBACK;
       }
-    })().catch((error) => {
-      wasmRuntimePromise = null;
+    })();
+    generationPromise = startupPromise.catch((error) => {
+      if (generation === wasmRuntimeGeneration && wasmRuntimePromise === generationPromise) wasmRuntimePromise = null;
       throw error;
     });
+    wasmRuntimePromise = generationPromise;
   }
   return wasmRuntimePromise;
 }

@@ -7,6 +7,8 @@ const files = [
   ["assets/openhongguo-runtime.js", "public/assets/openhongguo-runtime.js"],
   ["assets/local-data.js", "public/assets/local-data.js"],
   ["assets/clear-key.js", "public/assets/clear-key.js"],
+  ["assets/cenc-probe.js", "public/assets/cenc-probe.js"],
+  ["assets/wasm-runtime-lifecycle.js", "public/assets/wasm-runtime-lifecycle.js"],
   ["assets/route-b.js", "public/assets/route-b.js"],
 ];
 

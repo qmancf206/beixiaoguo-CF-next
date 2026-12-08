@@ -1,3 +1,25 @@
+## [0.1.54] - 2026-12-08
+
+### P0：Route B 运行时、缓存与主站播放稳定性
+- 服务端 functions/cenc-runtime.js 与浏览器 assets/route-b.js 共用 Go WASM 退出观察器；同时处理 go.run() 异常退出与意外正常结束。generation 与 Promise 身份双重校验，旧实例不能清理新实例。
+- Route B 的 cenc-probe.js、wasm_exec.js、cenc-range.wasm 缓存键统一到 0.1.54；静态检查阻止旧的 0.1.46 缓存键回归。
+- 主站预取缓存记录请求时的画质，并按 episode + requested quality 校验；旧画质或缺失画质元数据的缓存不再被当前播放复用。
+- 修复主站 DEBUG 日志与异常栈的换行处理。
+- Direct 构建同步生成 cenc-probe.js 与 WASM 生命周期 helper；public 发布副本保持一致。
+- 根目录 Go module 对齐 openhongguo v1.0.8；保留独立构建脚本并增加显式 npm run build:openhongguo-wasm 入口。
+
+### Route B B1 工程约束（尚未实现或验收）
+- 音视频独立 SourceBuffer，各自 Init Segment 与 Media Segment 由 Go/WASM 生成。
+- trun version 1 的 signed composition offsets；sample_flags 与 first_sample_flags 分别按 0x000400 / 0x000004 处理；随机访问帧需正确标记。
+- AAC 保留并正确映射源 elst 与 roll 分组；appendWindow 不能未经解码实测被当作 decoder preroll 方案。
+- HEVC Level 归一化复用 DPB-aware 规则，并同步修正 hvcC 与 VPS/SPS 中的 Level 声明。
+- Range 合并按实际样本偏移和 interleaving 计算，并受请求/字节预算约束。
+
+### 验收边界
+- 本版本 CI 只验证自动化测试、构建及 runtime smoke；不代表 Route B 已完成 fMP4 append、真实出画有声、seek 或连续播放。
+- 只修改 Next 实验仓库；不部署独立测试站、不修改生产 CF、Pages、Worker routes、DNS 或正式用户流量。
+
+
 ## [0.1.53] - 2026-12-08
 
 ### openhongguo v1.0.8：HEVC VPS/DPB-aware level normalization

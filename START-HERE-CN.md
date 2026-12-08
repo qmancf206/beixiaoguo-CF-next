@@ -4,20 +4,15 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端直连分级实验线。目标是完整保留贝小果 CF 版功能，同时以可切换、可诊断的方式探索浏览器直连。它不是要把全部媒体默认改成 CF 代理，也不是只为 CORS 写的诊断器。生产参考仓库 xiaobei206/beixiaoguo-CF 必须保持只读。
 
-## 当前阶段：v0.1.53 — openhongguo v1.0.8 HEVC DPB 修复同步
+## 当前阶段：v0.1.54 — P0 稳定性修复；Route B B1 设计冻结
 
-- Go/WASM 与 Full Direct 浏览器桥接统一固定至 v1.0.8（commit `b529a8ca3d40e275f5336604fdd35dffed0646af`），构建门禁同时要求 `hvccRequiredDPB` 源码存在。
-- 当前版本 0.1.53 是实验性 prerelease；保持 `deviceResets=0`，不自动更换身份；不触碰生产 CF/域名/Worker routes，也不自动部署独立测试站。
-- 本次仅同步 SDK 与版本，不改 Route A/B 功能范围；HEVC、CENC/EME 和真实连续播放仍待独立测试站实测。
-
-
-- Edge 158 的 v0.1.44 实测已记录：音视频轨 encryption scheme=Unencrypted，audio/video decrypting demuxer stream 均为 false，音频解码器为 FFmpegAudioDecoder。这支持普通 <video src> progressive MP4 播放路径没有建立 CENC 解密配置的判断。
-- v0.1.45 增加主站 DEBUG 的手动路线 B 预检：直接 Range/CORS、实际 MP4 metadata/codec、现有 Go/WASM CENC layout 与有限 mdat 窗口、MSE 编码能力。该操作不是播放，不改变默认兼容模式。
-- v0.1.46 针对 Go/WASM `reading 'exports'` 失效增加一次性恢复，并用模拟 runtime 退出和四客户端并发回归测试覆盖。当前尚无调用栈，不能把它当作根因已确认。
-- 媒体 Range 设硬上限：每次 ≤ 2 MiB、累计 ≤ 4 MiB、最多 32 请求；独立 metadata probe 的 moov 上限 2 MiB；最多检查 4 个 64 KiB mdat 窗口。不将签名 URL、密钥、KID、媒体字节写入 DEBUG。
-- openhongguo 正式 `v1.0.0` Release/tag 已核实存在，tag 指向 `3d2131120b310b66805ff0d7b19a9b922b3ca5c7`。构建默认固定到 `v1.0.0`；必要时仍可显式设置 `BXG_OPENHONGGUO_REF`。
-- 即使有限窗口有字节变化，也只说明 WASM 解密路径作用于媒体样本字节，不能声称明文正确或真实 MSE 播放成功。fMP4 重封装、SourceBuffer append、音视频连续播放仍为后续工作。
-- 开发/实验仓库为 xiaobei206/beixiaoguo-CF-next；生产参考仓库 xiaobei206/beixiaoguo-CF 只读。本轮不手工部署测试站或生产环境。
+- openhongguo 正式 v1.0.8 固定 commit：`1868fed07a6cbeb72fbef76d0730d89d7476ecde`；根目录 go.mod 与可选独立 WASM 构建入口已统一到 v1.0.8。
+- Route B 的 cenc-probe、wasm_exec、cenc-range.wasm 缓存键统一为 0.1.54；服务端与浏览器端 Go WASM 都监控 ready 后异常退出和意外正常退出，generation/Promise identity 防止旧实例误清理新实例。
+- 主站预取缓存按 episode + 发起请求时的画质匹配；过期、无画质标记或画质不一致的缓存不进入播放。DEBUG 换行已修复。
+- Direct 构建会复制 cenc-probe.js 与 wasm-runtime-lifecycle.js，防止生成资产漂移。
+- B1 设计采用音视频双 SourceBuffer、Go/WASM 双轨 Init/Media Segment 生成、trun version 1 signed composition offsets、sample_flags / first_sample_flags、AAC elst/roll 保真和 HEVC DPB-aware 内存归一化。
+- AAC priming 不将 timestampOffset 配合 appendWindow 裁剪未经验证地视为 decoder preroll；HEVC 修复需同步更新 hvcC 和 VPS/SPS 参数集。
+- 本版本尚未实现 B1 重封装或真实播放。CI、独立测试站部署、浏览器播放是不同证据；生产 CF 保持只读。
 
 ## 最新浏览器证据摘要
 

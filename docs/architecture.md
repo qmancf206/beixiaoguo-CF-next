@@ -1,3 +1,31 @@
+# Route B 技术决策补充（2026-12-08，v0.1.54）
+
+## 已冻结的方向
+
+- 路线 A 保留为显式实验但暂停 EME 参数排列组合；默认 CF 兼容模式不改变。按 P0 → B1 首个 GOP → B2 连续播放/seek/跨设备推进。
+- B1 采用音视频双 SourceBuffer。每轨独立 Init Segment（ftyp + 单 trak moov + mvex/trex）与 Media Segment（moof + mdat）；Go/WASM 负责 ISO-BMFF 解析、解密和封装，JS 负责 MSE 调度、取消、缓冲水位与诊断。
+- 视频 trun 必须支持 version 1 的有符号 sample_composition_time_offset（flag 0x000800）。sample_flags-present 是 0x000400，first_sample_flags-present 是 0x000004；这两个 trun 字段/flag 不得混淆。按真实同步样本信息设置 sample_is_non_sync_sample 与随机访问点。
+- 处理 ctts version 1 的有符号 composition offset 时，保留 DTS 与 CTS 的区别；不能把时间戳全改为 presentation order，否则 B 帧解码顺序错误。
+- AAC 时间轴以真实源 elst / roll sample group 为准，Init Segment 保留或按 ISO BMFF MSE 合法转换 edit semantics；不要未经目标浏览器/实际声音验证就把 timestampOffset=-2048/44100 + appendWindowStart=0 当作等效 decoder preroll。appendWindow 会丢弃窗口外 coded frames，不是保证它们先被 decoder 消费的机制。
+- HEVC 归一化复用 openhongguo v1.0.8 的 DPB-aware Level 选择，并保持 hvcC general_level_idc 与 VPS/SPS 参数集内 general_level_idc 的一致性；处理对象是内存中的 moov，长度/box offset 必须保持稳定。
+- GOP Range 通过样本表按文件 offset 计算并合并相邻/重叠区间；1–2 个请求是优化目标，不作为所有 interleaving 文件的硬保证。必须受现有 max requests / max bytes 限额约束。
+
+## 预期 WASM 接口（设计目标，尚未实现）
+
+1. `open(id,totalSize,keyHex,exp,leaseId)`：复用 MP4/CENC layout，准备双轨样本索引与 GOP 映射，返回 duration、videoCodec、audioCodec、audioEditOffsetSec、gopCount 等不含密钥的元数据。
+2. `buildInitSegments(id,leaseId)`：返回 `videoInit` 与 `audioInit`。
+3. `buildGopSegments(id,gopIndex,leaseId)`：根据双轨样本索引合并 Range Fetch、AES-CTR 解密并返回 `videoSegment`、`audioSegment`、`startSec`、`endSec`。
+
+## B1 验收门槛
+
+- 用真实 progressive MP4 样本验证样本映射、IV/subsample map 与解密后的样本字节正确性。
+- 验证 video/audio 两个 SourceBuffer 能分别 addSourceBuffer 和 append 初始化段、首个 GOP；检查 timestamp、decode order、random access 与 buffered ranges。
+- 必须取得真实 `loadedmetadata`、`playing`、可见首帧和可听音频。`isTypeSupported`、WASM ping、字节变化和 append 不报错均不足以单独宣布成功。
+- AAC 必须验证首段 priming、edit list、roll recovery，以及音画首帧同步；仅通过 timestampOffset 数值推算不算验收。
+- 本设计不会导致本版 Route B 预检自动接管播放；P0 之后仍需要单独 B1 实现与设备验收。
+
+---
+
 # 贝小果 Next 架构：兼容模式、路线 A/B 与全直连实验
 
 ## 项目目标和边界

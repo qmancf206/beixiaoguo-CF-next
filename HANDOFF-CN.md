@@ -1,3 +1,16 @@
+### 2026-12-08 · v0.1.54 P0 修复与 Route B B1 设计冻结
+
+- 起点 main：`604ee2ff32acb658bd2203842c797a58748a8a2e`。变更目标仅为 Next 实验仓库 `xiaobei206/beixiaoguo-CF-next`。
+- 服务端 functions/cenc-runtime.js 与浏览器 assets/route-b.js 共用 Go WASM 退出观察器，覆盖 go.run() 异常退出及意外正常返回；generation、Promise identity 和 ready callback identity 防止迟到的旧实例清理新实例。
+- Route B 的 cenc-probe、wasm_exec、cenc-range.wasm cache query 更新到 v0.1.54；主站预取缓存按 episode + requestedQuality 匹配，旧画质不再复用。
+- 修复主站 DEBUG 文本换行与 rejection stack split；Direct 构建新增 cenc-probe 和 runtime lifecycle helper 复制。
+- 根 go.mod require/replace 对齐 openhongguo v1.0.8（commit `1868fed07a6cbeb72fbef76d0730d89d7476ecde`）；独立 build-openhongguo-wasm.mjs 保留为显式构建入口。
+- B1：双 SourceBuffer；Go/WASM 生成双轨 Init/Media Segments；trun version 1 signed composition offsets；分别处理 sample_flags / first_sample_flags；保留源 elst 和 roll group；HEVC DPB-aware Level 同步修正 hvcC 与 VPS/SPS；Range 合并遵守预算。
+- 新增 Go runtime observer resolve/reject 回归测试；CI 与 prerelease 由 push 工作流触发，实际结论待 Actions 回填。当前无真实 B1 播放验收，也无独立测试站或生产部署。
+- 下一步第一动作：确认 Linux/Windows npm test、Pages Functions/WASM smoke、Workers dry-run/runtime smoke 全绿，再开始 Route B B1 双轨 ISO-BMFF 重封装。
+
+---
+
 ### 2026-12-08 · v0.1.53 / openhongguo v1.0.8 发布候选（实验 prerelease）
 
 - 混合 Go/WASM 与浏览器 Full Direct SDK 构建固定到自有正式 `openhongguo v1.0.8`，tag commit `1868fed07a6cbeb72fbef76d0730d89d7476ecde`；构建脚本和静态门禁均要求 `internal/media/hevc.go` 中存在 `hvccRequiredDPB`。
