@@ -5,6 +5,7 @@ import {
   parseContentRange,
   parseTopLevelBoxHeader,
   summarizeMseSupport,
+  availableMediaSourceConstructor,
   findRouteBGopIndex,
   runRouteBContinuous,
   runRouteBFirstGop
@@ -52,6 +53,25 @@ test("MP4 top-level header parser supports standard, extended-size and to-EOF bo
   assert.equal(parseTopLevelBoxHeader(new Uint8Array([1,2]), 0, 100).valid, false);
   const invalid = new Uint8Array([0,0,0,4, 109,100,97,116]);
   assert.equal(parseTopLevelBoxHeader(invalid, 0, 100).valid, false);
+});
+
+test("MSE constructor selection falls back to ManagedMediaSource when needed", () => {
+  const savedMediaSource = globalThis.MediaSource;
+  const savedManaged = globalThis.ManagedMediaSource;
+  try {
+    globalThis.MediaSource = undefined;
+    class FakeManagedMediaSource {
+      static isTypeSupported() { return true; }
+    }
+    globalThis.ManagedMediaSource = FakeManagedMediaSource;
+    assert.equal(availableMediaSourceConstructor(), FakeManagedMediaSource);
+    assert.equal(summarizeMseSupport(availableMediaSourceConstructor(), "hvc1.1.6.L186", "mp4a.40.2").mediaSourceAvailable, true);
+  } finally {
+    if (savedMediaSource === undefined) delete globalThis.MediaSource;
+    else globalThis.MediaSource = savedMediaSource;
+    if (savedManaged === undefined) delete globalThis.ManagedMediaSource;
+    else globalThis.ManagedMediaSource = savedManaged;
+  }
 });
 
 test("MSE capability reporting probes separate tracks and the combined codec string", () => {

@@ -77,7 +77,9 @@ if (routeBSource !== publicRouteB ||
     !routeBSource.includes("maxSessionRequests: 8192") ||
     !routeBSource.includes("maxSessionRangeBytes: 512 * 1024 * 1024") ||
     !routeBSource.includes("export async function runRouteBContinuous") ||
+    !routeBSource.includes("export function availableMediaSourceConstructor()") ||
     !routeBSource.includes('listen(video, "seeking", onSeeking)') ||
+    !routeBSource.includes('listen(video, "seeked", onTick)') ||
     !routeBSource.includes('listen(video, "timeupdate", onTick)') ||
     !routeBSource.includes("ROUTE_B_LIMITS.backBufferSeconds") ||
     !routeBSource.includes("ROUTE_B_LIMITS.bufferAheadSeconds") ||

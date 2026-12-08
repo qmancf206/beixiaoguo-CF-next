@@ -134,6 +134,33 @@ func TestFMP4MetadataAndDualTrackInitSegments(t *testing.T) {
   hvcc:=moovBoxEntryHVCC(fixture.layout.moov); if hvcc==nil { t.Fatal("missing hvcC in normalized moov") }; if hvcc.bodyCount()<13 || hvcc.buf[hvcc.bodyAt+12]>=186 { t.Fatalf("HEVC level was not normalized: %d",hvcc.buf[hvcc.bodyAt+12]) }
 }
 
+func TestFMP4SecondGOPUsesItsOwnPresentationWindow(t *testing.T) {
+  fixture, err := makeFMP4TestFixture()
+  if err != nil { t.Fatal(err) }
+  result, err := fixture.layout.BuildFMP4GopSegments(1, func(offset, count int64) ([]byte, error) {
+    if offset < 0 || count < 0 || offset > int64(len(fixture.file)) || count > int64(len(fixture.file))-offset {
+      return nil, fmt.Errorf("range out of bounds")
+    }
+    return append([]byte(nil), fixture.file[offset:offset+count]...), nil
+  })
+  if err != nil { t.Fatal(err) }
+  info, err := fixture.layout.FMP4Metadata()
+  if err != nil { t.Fatal(err) }
+  if result.VideoSamples != 2 || result.AudioSamples < 1 {
+    t.Fatalf("unexpected second GOP samples: %+v", result)
+  }
+  expected := info.GOPs[1]
+  if math.Abs(result.StartSec-expected.StartSec) > 1e-9 || math.Abs(result.EndSec-expected.EndSec) > 1e-9 {
+    t.Fatalf("second GOP timeline differs: segment=[%f,%f] index=[%f,%f]", result.StartSec, result.EndSec, expected.StartSec, expected.EndSec)
+  }
+  videoMdat := fmp4FindTopLevel(result.VideoSegment, "mdat")
+  if videoMdat == nil { t.Fatal("second GOP video mdat is missing") }
+  want := append(append([]byte(nil), fixture.video[2]...), fixture.video[3]...)
+  if !bytes.Equal(videoMdat.buf[videoMdat.bodyAt:videoMdat.end], want) {
+    t.Fatal("second GOP video samples do not match source samples")
+  }
+}
+
 func TestFMP4FirstGOPCreatesSignedVideoFragmentAndAudioFragment(t *testing.T) {
   fixture,err:=makeFMP4TestFixture(); if err!=nil { t.Fatal(err) }
   result,err:=fixture.layout.BuildFMP4GopSegments(0,func(offset,count int64)([]byte,error){

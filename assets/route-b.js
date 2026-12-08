@@ -73,6 +73,12 @@ export function parseTopLevelBoxHeader(bytes, offset, totalBytes) {
   };
 }
 
+export function availableMediaSourceConstructor() {
+  if (typeof MediaSource === "function") return MediaSource;
+  if (typeof ManagedMediaSource === "function") return ManagedMediaSource;
+  return null;
+}
+
 export function summarizeMseSupport(MediaSourceCtor, videoCodec, audioCodec) {
   const available = !!(MediaSourceCtor && typeof MediaSourceCtor.isTypeSupported === "function");
   const check = (contentType) => {
@@ -298,8 +304,7 @@ async function appendAndPlayFirstGop(video, state, input, emit) {
     rangeRequests: Number(gop.rangeRequests) || 0, rangeBytes: Number(gop.rangeBytes) || 0
   });
 
-  const Ctor = typeof MediaSource === "function" ? MediaSource :
-    (typeof ManagedMediaSource === "function" ? ManagedMediaSource : null);
+  const Ctor = availableMediaSourceConstructor();
   if (!Ctor || typeof Ctor.isTypeSupported !== "function" || typeof URL.createObjectURL !== "function") {
     throw routeBError("mse-unavailable", "MediaSource or ManagedMediaSource is unavailable");
   }
@@ -577,7 +582,10 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
       try { v.fill(0); } catch {}
       try { a.fill(0); } catch {}
     }
-    if (!active || stopped || expectedGeneration !== generation) return false;
+    if (!active || stopped) return false;
+    // The matching video and audio segments have both been appended. Record
+    // them even when a seek changed the pump generation mid-append so the
+    // new generation does not append the same pair twice.
     appended.set(index, { startSec: actualStart, endSec: actualEnd });
     emit("playback.cenc.route-b.continuous.gop-appended", "info", {
       gopIndex: index, startSec: actualStart, endSec: actualEnd,
@@ -696,6 +704,7 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     listen(video, "playing", onTick);
     listen(video, "waiting", onTick);
     listen(video, "seeking", onSeeking);
+    listen(video, "seeked", onTick);
     listen(video, "error", onVideoError);
     leaseTimer = setInterval(() => {
       if (!active || stopped) return;
@@ -945,7 +954,7 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
       });
 
     const mseSupport = summarizeMseSupport(
-      typeof MediaSource === "undefined" ? null : MediaSource, videoCodec, audioCodec
+      availableMediaSourceConstructor(), videoCodec, audioCodec
     );
     emit("playback.cenc.route-b.mse-capability", "info", Object.assign({ mediaHost }, mseSupport));
 
