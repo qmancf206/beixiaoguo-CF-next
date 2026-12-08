@@ -45,6 +45,7 @@ func main() {
 		"release": js.FuncOf(releaseCENC),
 		"close": js.FuncOf(releaseCENC),
 		"fmp4Info": js.FuncOf(fmp4InfoCENC),
+		"touch": js.FuncOf(touchCENC),
 		"buildInitSegments": js.FuncOf(buildFMP4InitCENC),
 		"buildGopSegments": js.FuncOf(buildFMP4GopCENC),
 		"ping": js.FuncOf(func(js.Value, []js.Value) any { return true }),
@@ -145,6 +146,17 @@ func parseCENCLayout(id string,total int64,keyHex string)(*cenc.Layout,error){
 	return layout,nil
 }
 
+
+func touchCENC(_ js.Value, args []js.Value) any {
+	if len(args) < 2 {
+		return promise(func() (any, error) { return nil, errors.New("cenc.touch needs layout id and lease id") })
+	}
+	id, leaseID := args[0].String(), args[1].String()
+	return promise(func() (any, error) {
+		if _, _, _, err := layoutWithLease(id, leaseID); err != nil { return nil, err }
+		return true, nil
+	})
+}
 
 func fmp4InfoCENC(_ js.Value,args []js.Value) any {
 	if len(args)<2 { return promise(func()(any,error){return nil,errors.New("cenc.fmp4Info needs layout id and lease id")}) }

@@ -109,6 +109,11 @@ func TestFMP4MetadataAndDualTrackInitSegments(t *testing.T) {
   fixture,err:=makeFMP4TestFixture(); if err!=nil { t.Fatal(err) }
   info,err:=fixture.layout.FMP4Metadata(); if err!=nil { t.Fatal(err) }
   if info.VideoTrackID!=1 || info.AudioTrackID!=2 || info.GOPCount!=2 { t.Fatalf("unexpected metadata: %+v",info) }
+  if len(info.GOPs)!=2 || info.GOPs[0].Index!=0 || info.GOPs[1].Index!=1 ||
+    info.GOPs[0].EndSec<=info.GOPs[0].StartSec || info.GOPs[1].EndSec<=info.GOPs[1].StartSec ||
+    info.GOPs[1].StartSec<info.GOPs[0].EndSec-0.01 {
+    t.Fatalf("invalid seekable GOP timeline: %+v",info.GOPs)
+  }
   if !strings.HasPrefix(info.VideoCodec,"hvc1.") || info.AudioCodec!="mp4a.40.2" { t.Fatalf("unexpected codecs: %+v",info) }
   if math.Abs(info.AudioEditOffsetSeconds-float64(2048)/44100)>1e-9 { t.Fatalf("audio edit offset = %f",info.AudioEditOffsetSeconds) }
   if info.AudioRollDistance!=-1 { t.Fatalf("audio roll distance = %d",info.AudioRollDistance) }

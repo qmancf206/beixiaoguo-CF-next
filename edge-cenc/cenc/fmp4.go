@@ -12,9 +12,9 @@ import (
 
 const (
 	maxFMP4Samples      = 1_000_000
-	defaultFMP4MaxBytes = int64(4 << 20)
+	defaultFMP4MaxBytes = int64(16 << 20)
 	defaultFMP4MaxRange = int64(2 << 20)
-	maxFMP4Ranges       = 32
+	maxFMP4Ranges       = 128
 )
 
 type FMP4TrackInfo struct {
@@ -25,6 +25,12 @@ type FMP4TrackInfo struct {
 	DurationSeconds float64 `json:"durationSeconds"`
 	SampleCount     int     `json:"sampleCount"`
 	GOPCount        int     `json:"gopCount,omitempty"`
+}
+
+type FMP4GOPInfo struct {
+	Index    int     `json:"index"`
+	StartSec float64 `json:"startSec"`
+	EndSec   float64 `json:"endSec"`
 }
 
 type FMP4Info struct {
@@ -38,6 +44,7 @@ type FMP4Info struct {
 	AudioEditOffsetSeconds     float64        `json:"audioEditOffsetSeconds"`
 	AudioRollDistance          int            `json:"audioRollDistance"`
 	GOPCount                   int            `json:"gopCount"`
+	GOPs                       []FMP4GOPInfo  `json:"gops,omitempty"`
 	Tracks                     []FMP4TrackInfo `json:"tracks"`
 }
 
@@ -533,23 +540,61 @@ func pickFMP4Tracks(tracks []*fmp4Track)(*fmp4Track,*fmp4Track){
 	}
 	return video,audio
 }
-func buildFMP4Info(tracks []*fmp4Track)FMP4Info{
-	out:=FMP4Info{Tracks:make([]FMP4TrackInfo,0,len(tracks))}
-	var video,audio *fmp4Track
-	for _,t:=range tracks{
-		var dts uint64;for _,s:=range t.samples{dts+=uint64(s.duration)}
-		duration:=float64(dts)/float64(t.timescale)
-		info:=FMP4TrackInfo{TrackID:t.id,Kind:t.kind,Codec:t.codec,Timescale:t.timescale,DurationSeconds:duration,SampleCount:len(t.samples)}
-		if t.kind=="vide"{info.GOPCount=len(t.gopStarts);if video==nil{video=t}}
-		if t.kind=="soun"&&audio==nil{audio=t}
-		out.Tracks=append(out.Tracks,info)
-		if duration>out.DurationSeconds{out.DurationSeconds=duration}
+func buildFMP4Info(tracks []*fmp4Track) FMP4Info {
+	out := FMP4Info{Tracks: make([]FMP4TrackInfo, 0, len(tracks))}
+	var video, audio *fmp4Track
+	for _, t := range tracks {
+		var dts uint64
+		for _, sample := range t.samples {
+			dts += uint64(sample.duration)
+		}
+		duration := float64(dts) / float64(t.timescale)
+		info := FMP4TrackInfo{
+			TrackID: t.id, Kind: t.kind, Codec: t.codec, Timescale: t.timescale,
+			DurationSeconds: duration, SampleCount: len(t.samples),
+		}
+		if t.kind == "vide" {
+			info.GOPCount = len(t.gopStarts)
+			if video == nil { video = t }
+		}
+		if t.kind == "soun" && audio == nil { audio = t }
+		out.Tracks = append(out.Tracks, info)
+		if duration > out.DurationSeconds { out.DurationSeconds = duration }
 	}
-	if video!=nil{out.VideoCodec=video.codec;out.VideoTrackID=video.id;out.VideoTimescale=video.timescale;out.GOPCount=len(video.gopStarts)}
-	if audio!=nil{
-		out.AudioCodec=audio.codec;out.AudioTrackID=audio.id;out.AudioTimescale=audio.timescale
-		out.AudioEditOffsetSeconds=float64(audio.editOffset)/float64(audio.timescale)
-		if len(audio.samples)>0{out.AudioRollDistance=int(audio.rollDistances[audio.samples[0].groupIndex])}
+	if video != nil {
+		out.VideoCodec = video.codec
+		out.VideoTrackID = video.id
+		out.VideoTimescale = video.timescale
+		out.GOPCount = len(video.gopStarts)
+		out.GOPs = make([]FMP4GOPInfo, 0, len(video.gopStarts))
+		for index, sampleStart := range video.gopStarts {
+			startTicks := presentationTicks(video.samples[sampleStart])
+			endTicks := int64(0)
+			if index+1 < len(video.gopStarts) {
+				endTicks = presentationTicks(video.samples[video.gopStarts[index+1]])
+			} else {
+				for _, sample := range video.samples {
+					sampleEnd := presentationTicks(sample) + int64(sample.duration)
+					if sampleEnd > endTicks { endTicks = sampleEnd }
+				}
+			}
+			if startTicks < 0 { startTicks = 0 }
+			if endTicks < startTicks { endTicks = startTicks }
+			out.GOPs = append(out.GOPs, FMP4GOPInfo{
+				Index: index,
+				StartSec: float64(startTicks) / float64(video.timescale),
+				EndSec: float64(endTicks) / float64(video.timescale),
+			})
+		}
+	}
+	if audio != nil {
+		out.AudioCodec = audio.codec
+		out.AudioTrackID = audio.id
+		out.AudioTimescale = audio.timescale
+		out.AudioEditOffsetSeconds = float64(audio.editOffset) / float64(audio.timescale)
+		if len(audio.samples) > 0 {
+			out.AudioRollDistance = int(audio.rollDistances[audio.samples[0].groupIndex])
+		}
 	}
 	return out
 }
