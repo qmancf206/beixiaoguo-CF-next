@@ -281,7 +281,10 @@ async function appendAndPlayFirstGop(video, state, input, emit) {
   if (!state.api || typeof state.api.fmp4Info !== "function" || typeof state.api.buildInitSegments !== "function" || typeof state.api.buildGopSegments !== "function") {
     throw routeBError("cenc-wasm-fmp4-api-missing", "CENC WASM does not expose the B1 fMP4 methods");
   }
-  const info = parseWasmJSON(await state.api.fmp4Info(state.layoutId, state.leaseId), "fmp4Info");
+  const signal = options.signal;
+  const info = parseWasmJSON(await awaitRouteBOperation(
+    state.api.fmp4Info(state.layoutId, state.leaseId), signal, state
+  ), "fmp4Info");
   if (!info || !info.videoCodec || !info.audioCodec || !(Number(info.gopCount) > 0)) {
     throw routeBError("fmp4-track-metadata-incomplete", "fMP4 metadata did not identify both tracks and a video GOP");
   }
@@ -291,7 +294,9 @@ async function appendAndPlayFirstGop(video, state, input, emit) {
     audioTimescale: Number(info.audioTimescale) || null, audioEditOffsetSeconds: Number(info.audioEditOffsetSeconds) || 0,
     audioRollDistance: Number(info.audioRollDistance) || 0
   });
-  const init = parseWasmJSON(await state.api.buildInitSegments(state.layoutId, state.leaseId), "buildInitSegments");
+  const init = parseWasmJSON(await awaitRouteBOperation(
+    state.api.buildInitSegments(state.layoutId, state.leaseId), signal, state
+  ), "buildInitSegments");
   const gop = parseWasmJSON(await state.api.buildGopSegments(state.layoutId, 0, state.leaseId), "buildGopSegments");
   const videoInit = decodeWasmBytes(init && init.videoInit, "videoInit");
   const audioInit = decodeWasmBytes(init && init.audioInit, "audioInit");
@@ -333,8 +338,10 @@ async function appendAndPlayFirstGop(video, state, input, emit) {
     const audioBuffer = mediaSource.addSourceBuffer(audioType);
     const metadataWait = waitRouteEvent(video, "loadedmetadata", 15000).then(() => ({ ok: true }), error => ({ ok: false, error }));
     const frameWait = waitRouteEvent(video, "loadeddata", 15000).then(() => ({ ok: true }), error => ({ ok: false, error }));
-    await appendFMP4Buffer(videoBuffer, videoInit);
-    await appendFMP4Buffer(audioBuffer, audioInit);
+    await awaitRouteBOperation(appendFMP4Buffer(videoBuffer, videoInit), signal, state);
+    checkAbort();
+    await awaitRouteBOperation(appendFMP4Buffer(audioBuffer, audioInit), signal, state);
+    checkAbort();
     emit("playback.cenc.route-b.b1.init-appended", "info", {
       videoCodec: info.videoCodec, audioCodec: info.audioCodec,
       videoInitBytes: videoInit.byteLength, audioInitBytes: audioInit.byteLength,
@@ -344,7 +351,7 @@ async function appendAndPlayFirstGop(video, state, input, emit) {
     await appendFMP4Buffer(audioBuffer, audioSegment);
     const metadataResult = await metadataWait;
     if (!metadataResult.ok) throw metadataResult.error;
-    const frameResult = await frameWait;
+    const frameResult = await awaitRouteBOperation(frameWait, signal, state);
     if (!frameResult.ok) throw frameResult.error;
     let playingEvent = false;
     let playErrorName = "";
@@ -402,6 +409,37 @@ export function findRouteBGopIndex(gops, seconds) {
     else high = middle - 1;
   }
   return answer;
+}
+
+function routeBAbortError() {
+  const error = routeBError("route-b-start-aborted", "Route B startup was cancelled by a playback change");
+  error.name = "AbortError";
+  return error;
+}
+
+async function awaitRouteBOperation(operation, signal, state) {
+  if (!signal) return operation;
+  if (signal.aborted) {
+    for (const controller of state.abortControllers || []) {
+      try { controller.abort(); } catch {}
+    }
+    throw routeBAbortError();
+  }
+  let onAbort;
+  const aborted = new Promise((_, reject) => {
+    onAbort = () => {
+      for (const controller of state.abortControllers || []) {
+        try { controller.abort(); } catch {}
+      }
+      reject(routeBAbortError());
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([Promise.resolve(operation), aborted]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
 }
 
 function bufferedRangeEndAt(buffer, seconds) {
@@ -554,7 +592,10 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
   };
 
   const appendGop = async (index, expectedGeneration) => {
-    const raw = parseWasmJSON(await state.api.buildGopSegments(state.layoutId, index, state.leaseId), "buildGopSegments");
+    if (signal && signal.aborted) throw routeBAbortError();
+    const raw = parseWasmJSON(await awaitRouteBOperation(
+      state.api.buildGopSegments(state.layoutId, index, state.leaseId), signal, state
+    ), "buildGopSegments");
     const actualStart = Number(raw && raw.startSec), actualEnd = Number(raw && raw.endSec);
     const expected = gops[index];
     if (!expected || !Number.isFinite(actualStart) || !Number.isFinite(actualEnd) ||
@@ -570,14 +611,14 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
       return false;
     }
     try {
-      await appendFMP4Buffer(videoBuffer, v);
+      await awaitRouteBOperation(appendFMP4Buffer(videoBuffer, v), signal, state);
       if (!active || stopped) {
         a.fill(0);
         return false;
       }
       // Keep the two track timelines atomic. A seek during the video append
       // must not leave the matching audio fragment out of the SourceBuffers.
-      await appendFMP4Buffer(audioBuffer, a);
+      await awaitRouteBOperation(appendFMP4Buffer(audioBuffer, a), signal, state);
     } finally {
       try { v.fill(0); } catch {}
       try { a.fill(0); } catch {}
@@ -609,6 +650,7 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
 
   const pump = async () => {
     while (active && !stopped && !fatal) {
+      if (signal && signal.aborted) throw routeBAbortError();
       const time = currentTime();
       const end = currentBufferedEnd();
       const ahead = end === null ? 0 : Math.max(0, end - time);
@@ -664,10 +706,15 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
   };
 
   try {
+    const checkAbort = () => {
+      if (signal && signal.aborted) throw routeBAbortError();
+    };
+    checkAbort();
     video.pause();
     video.src = objectURL;
     video.load();
-    await videoBufferOpen;
+    await awaitRouteBOperation(videoBufferOpen, signal, state);
+    checkAbort();
     if (!active || stopped) throw routeBError("continuous-session-stopped", "Route B session was stopped during initialization");
     videoBuffer = mediaSource.addSourceBuffer(videoType);
     audioBuffer = mediaSource.addSourceBuffer(audioType);
@@ -692,8 +739,9 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
         throw routeBError("continuous-startup-stale", "Route B startup GOP was invalidated before append");
       }
       nextGopIndex = index + 1;
+      checkAbort();
     }
-    const metadataResult = await metadataWait;
+    const metadataResult = await awaitRouteBOperation(metadataWait, signal, state);
     if (!metadataResult.ok) throw metadataResult.error;
     if (requestedStart > 0) {
       try { video.currentTime = Math.min(requestedStart, Math.max(0, video.duration - 0.25)); } catch {}
@@ -706,6 +754,17 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     listen(video, "seeking", onSeeking);
     listen(video, "seeked", onTick);
     listen(video, "error", onVideoError);
+    const onSignalAbort = () => {
+      for (const controller of state.abortControllers || []) {
+        try { controller.abort(); } catch {}
+      }
+      if (!stopped) void stopSession({ restoreOriginal: false, fromSignal: true });
+    };
+    if (signal) {
+      if (signal.aborted) onSignalAbort();
+      else signal.addEventListener("abort", onSignalAbort, { once: true });
+      listeners.push(() => signal.removeEventListener("abort", onSignalAbort));
+    }
     leaseTimer = setInterval(() => {
       if (!active || stopped) return;
       Promise.resolve(state.api.touch(state.layoutId, state.leaseId)).catch((error) => {

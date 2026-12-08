@@ -91,6 +91,9 @@ if (routeBSource !== publicRouteB ||
     !js.includes("playback.cenc.route-b.preflight.start") ||
     !js.includes("playback.cenc.route-b.preflight.result") ||
     !js.includes("function currentRouteBDiagnosticContext()") ||
+    !js.includes("routeBStartupAbortController") ||
+    !js.includes("previousRouteBStartupPromise") ||
+    !js.includes("startupController.signal") ||
     js.includes("if (!context || !context.protected)") ||
     !js.includes("playback.cenc.route-b.preflight.clicked") ||
     !js.includes("playback.cenc.route-b.b1.clicked") ||

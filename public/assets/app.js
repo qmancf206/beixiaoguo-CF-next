@@ -22,6 +22,8 @@
   let activeRouteBInput = null;
   let activeRouteBContext = null;
   let routeBPlaybackDisposer = null;
+  let routeBStartupAbortController = null;
+  let routeBStartupPromise = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
   const APP_VERSION = "0.1.58";
@@ -1620,6 +1622,11 @@
   }
 
   function stopPlayback() {
+    state.playback.requestId = (Number(state.playback.requestId) || 0) + 1;
+    if (routeBStartupAbortController) {
+      try { routeBStartupAbortController.abort(); } catch {}
+      routeBStartupAbortController = null;
+    }
     activeRouteBInput = null;
     endTemporaryBoost();
     setPlaybackActivity(false);
@@ -2346,6 +2353,15 @@
     updateMediaSessionMetadata();
     setMediaSessionPlaybackState("paused");
     const requestID = ++playback.requestId;
+    const previousRouteBStartupPromise=routeBStartupPromise;
+    if(routeBStartupAbortController){
+      try{routeBStartupAbortController.abort();}catch{}
+      routeBStartupAbortController=null;
+    }
+    if(previousRouteBStartupPromise){
+      try{await previousRouteBStartupPromise;}catch(_){}
+      if(requestID!==playback.requestId)return;
+    }
     const previousRouteBDisposer=routeBPlaybackDisposer;routeBPlaybackDisposer=null;
     if(previousRouteBDisposer){
       try{await previousRouteBDisposer();}catch(error){debugWrite("warn","playback.cenc.route-b.cleanup-failed",{errorName:String(error&&error.name||"Error")});}
@@ -2611,7 +2627,9 @@
           mode:"dual-sourcebuffer-continuous-gop",startTime:target
         });
         const routeBModule=await import("/assets/route-b.js?v="+APP_VERSION);
-        const session=await routeBModule.runRouteBContinuous(video,{
+        const startupController=new AbortController();
+        routeBStartupAbortController=startupController;
+        const startupPromise=routeBModule.runRouteBContinuous(video,{
           url:mediaURL.href,keyHex:clearKeyHex,episodeNumber,mediaHost:routeBMediaHost,
           codec:String(info.codec||""),expiresAt:Number(info.expires_at)||0
         },event=>{
@@ -2621,7 +2639,14 @@
           if(event.event==="playback.cenc.route-b.continuous.failed"){
             status.textContent="Route B 连续播放失败（"+String(event.detail&&event.detail.failureClass||"未知错误")+"）。请切回兼容模式继续播放。";
           }
-        },{startTime:target});
+        },{startTime:target,signal:startupController.signal});
+        routeBStartupPromise=startupPromise;
+        let session;
+        try{session=await startupPromise;}
+        finally{
+          if(routeBStartupPromise===startupPromise)routeBStartupPromise=null;
+          if(routeBStartupAbortController===startupController)routeBStartupAbortController=null;
+        }
         if(!session||session.ok!==true||typeof session.stop!=="function"){
           throw new Error("Route B 连续播放初始化失败："+String(session&&session.failureClass||session&&session.verdictCode||"MSE startup failed"));
         }
