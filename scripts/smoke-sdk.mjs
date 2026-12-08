@@ -3,8 +3,8 @@ import { createClient, memoryProfileStore } from "openhongguo";
 import { openhongguoBuild } from "../node_modules/openhongguo/bxg-build-info.js";
 
 assert.equal(openhongguoBuild.repository, "xiaobei206/openhongguo");
-assert.equal(openhongguoBuild.ref, "v1.0.7");
-assert.equal(openhongguoBuild.commit, "d4080728a1ee077ac776314e3a33b9d9b39b1146");
+assert.equal(openhongguoBuild.ref, "v1.0.8");
+assert.equal(openhongguoBuild.commit, "1868fed07a6cbeb72fbef76d0730d89d7476ecde");
 assert.match(openhongguoBuild.commit, /^[a-f0-9]{40}$/);
 assert.equal(openhongguoBuild.playbackFallback, "video_tab");
 assert.equal(openhongguoBuild.deviceActivation, true);
