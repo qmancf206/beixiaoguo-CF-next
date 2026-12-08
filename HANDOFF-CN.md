@@ -1,6 +1,6 @@
 ### 2026-12-08 · v0.1.53 / openhongguo v1.0.8 发布候选（实验 prerelease）
 
-- 混合 Go/WASM 与浏览器 Full Direct SDK 构建固定到自有正式 `openhongguo v1.0.8`，tag commit `b529a8ca3d40e275f5336604fdd35dffed0646af`；构建脚本和静态门禁均要求 `internal/media/hevc.go` 中存在 `hvccRequiredDPB`。
+- 混合 Go/WASM 与浏览器 Full Direct SDK 构建固定到自有正式 `openhongguo v1.0.8`，tag commit `1868fed07a6cbeb72fbef76d0730d89d7476ecde`；构建脚本和静态门禁均要求 `internal/media/hevc.go` 中存在 `hvccRequiredDPB`。
 - 版本目标 `0.1.53`：VERSION、package、API、主应用 APP_VERSION、Full Direct DIRECT_APP_VERSION、主页面/直连页面与 cache key 同步。
 - Next 的共享匿名身份策略保持 `deviceResets=0`；SDK 独立 MiniReel 播放身份仍由 SDK 自己按路由规则管理，不写入共享 ProfileStore/IndexedDB。
 - 本仓库仍是实验线，Release 应保持 prerelease。CI 与 GitHub prerelease 不部署生产 CF，也不自动部署独立 HTTPS 测试站；真实浏览器、EME/CENC、HEVC、fMP4/MSE、seek 和连续播放仍未验收。
