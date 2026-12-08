@@ -1,3 +1,7 @@
+## 2026-12-08 · v0.1.54 静态检查变量名冲突修正
+- Actions 明确显示新加的 `cencRuntime` 源码常量与原有 CENC bundle 变量重复声明；已重命名新增常量，未移除已有检查或削弱断言。
+- 后续 Linux/Windows npm test、Pages/Workers runtime smoke 和 Experimental Release 需重新验证。
+
 
 ## 2026-12-08 · v0.1.54 CI 静态门禁转义修正
 - 首轮 Linux Static checks 发现新加 DEBUG 换行断言误匹配正确的换行转义；已修正检查字符串的反斜杠层级，没有删除断言，也未更改播放器行为。

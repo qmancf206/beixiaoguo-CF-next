@@ -53,7 +53,7 @@ const publicRouteB = await readFile("public/assets/route-b.js", "utf8");
 const lifecycleSource = await readFile("assets/wasm-runtime-lifecycle.js", "utf8");
 const publicLifecycle = await readFile("public/assets/wasm-runtime-lifecycle.js", "utf8");
 const directBuildScript = await readFile("scripts/build-direct-client.mjs", "utf8");
-const cencRuntime = await readFile("functions/cenc-runtime.js", "utf8");
+const cencRuntimeLifecycleSource = await readFile("functions/cenc-runtime.js", "utf8");
 const rootGoMod = await readFile("go.mod", "utf8");
 if (routeBSource !== publicRouteB ||
     lifecycleSource !== publicLifecycle ||
@@ -62,7 +62,7 @@ if (routeBSource !== publicRouteB ||
     !routeBSource.includes("/assets/cenc-range.wasm?v=" + version) ||
     routeBSource.includes("v=0.1.46") ||
     !routeBSource.includes("wasm-runtime-lifecycle.js") ||
-    !cencRuntime.includes("../assets/wasm-runtime-lifecycle.js") ||
+    !cencRuntimeLifecycleSource.includes("../assets/wasm-runtime-lifecycle.js") ||
     !directBuildScript.includes('["assets/cenc-probe.js", "public/assets/cenc-probe.js"]') ||
     !directBuildScript.includes('["assets/wasm-runtime-lifecycle.js", "public/assets/wasm-runtime-lifecycle.js"]') ||
     !routeBSource.includes("maxRangeBytes: 4 * 1024 * 1024") ||

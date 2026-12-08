@@ -21,6 +21,7 @@
 
 
 - Follow-up CI gate correction: make DEBUG newline static assertions distinguish the invalid double-backslash sequence from the valid newline escape; retain the assertion rather than weakening/removing it.
+- Follow-up static-check correction: keep the runtime lifecycle source under a distinct variable name to avoid colliding with the pre-existing CENC bundle check; the newline assertion continues to test only the invalid escaped form.
 
 ## [0.1.53] - 2026-12-08
 

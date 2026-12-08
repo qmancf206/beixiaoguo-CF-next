@@ -1,3 +1,8 @@
+### 2026-12-08 · v0.1.54 静态检查变量名冲突修正
+
+- 第二轮 Actions 日志确认 `scripts/check-static.mjs` 中新旧两个 CENC runtime 源码变量同名，Node 在载入静态检查脚本时触发重复声明。
+- 已将新增门禁变量改为 `cencRuntimeLifecycleSource`，保留原有 `cencRuntime` 构建产物检查及 Go 生命周期 import 检查；DEBUG 双反斜杠断言也保持严格。
+- 新一轮完整 CI / prerelease 结果待本次 follow-up commit 验证。
 
 ### 2026-12-08 · v0.1.54 CI 静态门禁转义修正
 
