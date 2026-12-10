@@ -66,7 +66,14 @@ const publicDirectRuntime = await readFile("public/assets/openhongguo-runtime.js
 const lifecycleSource = await readFile("assets/wasm-runtime-lifecycle.js", "utf8");
 const publicLifecycle = await readFile("public/assets/wasm-runtime-lifecycle.js", "utf8");
 const directBuildScript = await readFile("scripts/build-direct-client.mjs", "utf8");
+const releaseWorkflow = await readFile(".github/workflows/release.yml", "utf8");
 const cencRuntimeLifecycleSource = await readFile("functions/cenc-runtime.js", "utf8");
+if (!worker.includes("context.waitUntil(runWarm().catch(() => {}))") ||
+    !worker.includes("runtimeName, 1") ||
+    !/^\\s*workflow_dispatch:/m.test(releaseWorkflow) ||
+    /^\\s*push:/m.test(releaseWorkflow)) {
+  throw new Error("Protected-media warming must be backgrounded with concurrency 1 and releases must remain manual.");
+}
 const rootGoMod = await readFile("go.mod", "utf8");
 if (routeBSource !== publicRouteB ||
     directAppSource !== publicDirectApp ||
