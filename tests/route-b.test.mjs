@@ -8,6 +8,7 @@ import {
   availableMediaSourceConstructor,
   findRouteBGopIndex,
   findNextRouteBGopIndex,
+  getRouteBGopAppendDisposition,
   getRouteBLeaseExpiry,
   runRouteBContinuous,
   runRouteBFirstGop
@@ -29,6 +30,14 @@ test("Route B refills the first gap after seeking back into an earlier buffered 
   );
   assert.equal(next, 17);
   assert.equal(findNextRouteBGopIndex(gops, null, 41, () => false), 20);
+});
+
+test("Route B does not repeatedly append a GOP that failed to become fully buffered", () => {
+  const gop = { index: 2, startSec: 7.3, endSec: 11.5666666667 };
+  const appended = new Map([[2, { startSec: gop.startSec, endSec: gop.endSec }]]);
+  assert.equal(getRouteBGopAppendDisposition(gop, appended, () => false), "buffer-gap");
+  assert.equal(getRouteBGopAppendDisposition(gop, appended, () => true), "already-buffered");
+  assert.equal(getRouteBGopAppendDisposition({ ...gop, index: 3 }, appended, () => false), "append");
 });
 
 test("Route B renews a 45-minute layout lease while the media URL remains valid", () => {
