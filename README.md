@@ -1,6 +1,7 @@
-## 当前版本：v0.1.60（2026-12-10）
+## 当前版本：v0.1.61（2026-12-10）
 
-- Route B 连续双轨 MSE 处于可选择的实验状态；连续缓冲/seek 回补、AAC edit-list 与静音片尾、lease 恢复、按 layout 隔离 Range callback 已纳入实现。
+- Route B 连续双轨 MSE 仍是实验路线；修复真实日志中同一 GOP 的重复追加循环，并在 SourceBuffer 覆盖不完整时提供双轨 ranges 诊断。画面、声音、缓冲恢复与跨 GOP seek 仍待真实浏览器验收。
+- 连续缓冲/seek 回补、AAC edit-list 与静音片尾、lease 恢复、按 layout 隔离 Range callback 已纳入实现。
 - CENC fMP4 track 索引缓存，WASM fMP4 二进制输出改为 Uint8Array；受保护媒体预热通过 waitUntil 后台串行执行，静态资源的版本参数及 HTML 缓存策略已同步。
 - 完整 CI 和 Pages/Workers smoke 不等价于目标浏览器上的真实有声播放验证；版本迭代不自动部署生产 CF，也不自动创建 Release。
 

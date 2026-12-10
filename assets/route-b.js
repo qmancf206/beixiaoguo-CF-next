@@ -1,5 +1,5 @@
-import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.60";
-import { watchGoRuntimeExit } from "./wasm-runtime-lifecycle.js?v=0.1.60";
+import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.61";
+import { watchGoRuntimeExit } from "./wasm-runtime-lifecycle.js?v=0.1.61";
 
 export const ROUTE_B_LIMITS = Object.freeze({
   maxRequests: 32,
@@ -139,7 +139,7 @@ async function ensureWasmScript() {
   if (!wasmScriptPromise) {
     wasmScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/assets/wasm_exec.js?v=0.1.60";
+      script.src = "/assets/wasm_exec.js?v=0.1.61";
       script.async = true;
       script.onload = () => typeof globalThis.Go === "function"
         ? resolve()
@@ -160,7 +160,7 @@ async function ensureCencWasm() {
     let generationPromise;
     const startupPromise = (async () => {
       await ensureWasmScript();
-      const response = await fetch("/assets/cenc-range.wasm?v=0.1.60", {
+      const response = await fetch("/assets/cenc-range.wasm?v=0.1.61", {
         method: "GET", mode: "same-origin", credentials: "same-origin", cache: "force-cache", referrerPolicy: "no-referrer"
       });
       if (!response.ok) throw routeBError("cenc-wasm-http-error", "CENC WASM asset request failed", response.status);
@@ -465,6 +465,11 @@ export function findNextRouteBGopIndex(gops, bufferedEnd, currentTime, isBuffere
   return index;
 }
 
+export function getRouteBGopAppendDisposition(gop, appended, isBuffered = () => false) {
+  if (!gop || !appended || typeof appended.has !== "function" || !appended.has(gop.index)) return "append";
+  return isBuffered(gop) ? "already-buffered" : "buffer-gap";
+}
+
 export function getRouteBLeaseExpiry(nowMs, mediaExpiresAtMs) {
   const now = Number(nowMs);
   const mediaExpiry = Number(mediaExpiresAtMs);
@@ -531,6 +536,23 @@ function bufferedRangeCovers(buffer, startSec, endSec, tolerance = 0.02) {
     }
   } catch {}
   return false;
+}
+
+function summarizeBufferedRanges(buffer, limit = 8) {
+  if (!buffer || !buffer.buffered) return [];
+  try {
+    const ranges = buffer.buffered;
+    const summary = [];
+    for (let i = 0; i < Math.min(ranges.length, limit); i++) {
+      summary.push({
+        startSec: Number(ranges.start(i).toFixed(3)),
+        endSec: Number(ranges.end(i).toFixed(3))
+      });
+    }
+    return summary;
+  } catch {
+    return [];
+  }
 }
 
 async function removeBeforeTime(buffer, seconds) {
@@ -709,7 +731,21 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
       errorName: String(error && error.name || "Error"),
       httpStatus: Number(error && error.routeBHttpStatus) || null,
       rangeRequests: state.rangeRequests, rangeBytes: state.rangeBytes,
-      playbackProven: false
+      playbackProven: false,
+      gopIndex: Number.isInteger(error && error.routeBGopIndex) ? error.routeBGopIndex : null,
+      gopStartSec: Number.isFinite(error && error.routeBGopStartSec) ? error.routeBGopStartSec : null,
+      gopEndSec: Number.isFinite(error && error.routeBGopEndSec) ? error.routeBGopEndSec : null,
+      currentTimeSeconds: Number.isFinite(error && error.routeBCurrentTimeSeconds)
+        ? error.routeBCurrentTimeSeconds : Number(video.currentTime) || 0,
+      mediaReadyState: Number(video.readyState),
+      mediaBufferedRanges: summarizeBufferedRanges(video),
+      videoSourceBufferRanges: summarizeBufferedRanges(videoBuffer),
+      audioSourceBufferRanges: summarizeBufferedRanges(audioBuffer),
+      sourceBufferUpdating: {
+        video: !!(videoBuffer && videoBuffer.updating),
+        audio: !!(audioBuffer && audioBuffer.updating)
+      },
+      mediaSourceReadyState: String(mediaSource.readyState || "")
     });
     void stopSession({ restoreOriginal: false, fromPump: true });
   };
@@ -799,7 +835,23 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
         }
         break;
       }
-      appended.delete(index);
+      const appendDisposition = getRouteBGopAppendDisposition(gops[index], appended, isGopBuffered);
+      if (appendDisposition === "already-buffered") {
+        nextGopIndex = index + 1;
+        continue;
+      }
+      if (appendDisposition === "buffer-gap") {
+        const gop = gops[index];
+        const error = routeBError(
+          "mse-gop-buffer-no-progress",
+          "Route B already appended this GOP but the SourceBuffer ranges do not cover it; refusing a duplicate append loop"
+        );
+        error.routeBGopIndex = Number(gop.index);
+        error.routeBGopStartSec = Number(gop.startSec);
+        error.routeBGopEndSec = Number(gop.endSec);
+        error.routeBCurrentTimeSeconds = time;
+        throw error;
+      }
       const appendGeneration = generation;
       const appendedOk = await appendGop(index, appendGeneration);
       if (!active || stopped || fatal) break;
@@ -842,8 +894,8 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
           generation++;
           recoveryTarget = targetIndex;
         }
-        appended.delete(targetIndex);
-        nextGopIndex = targetIndex;
+        // Preserve prior append evidence so a persistent gap is diagnosed instead of re-appending the same GOP.
+        if (!appended.has(targetIndex)) nextGopIndex = targetIndex;
       }
     } else {
       recoveryTarget = -1;

@@ -85,6 +85,9 @@ if (routeBSource !== publicRouteB ||
     !directRuntimeSource.includes('wasm_exec.js?v=" + RUNTIME_ASSET_VERSION') ||
     !directRuntimeSource.includes('openhongguo.wasm?v=" + RUNTIME_ASSET_VERSION') ||
     !routeBSource.includes("findNextRouteBGopIndex") ||
+    !routeBSource.includes("getRouteBGopAppendDisposition") ||
+    !routeBSource.includes("mse-gop-buffer-no-progress") ||
+    !routeBSource.includes("videoSourceBufferRanges") ||
     !routeBSource.includes("bufferedRangeCovers") ||
     !routeBSource.includes("routeBFetchers = new Map()") ||
     !routeBSource.includes("expiresAtMs") ||

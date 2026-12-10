@@ -1,3 +1,11 @@
+### 2026-12-10 · v0.1.61 Route B 真实播放日志修复
+
+- 真实浏览器日志显示同一个 GOP 在约 2.8 秒内产生 162 条 append 事件，但媒体缓冲末端未覆盖播放头；根因是播放头位于缓冲区外时 scheduler 重选同一 GOP，并在 pump/onTick 中清掉既有 append 记录。
+- 去掉 pump 与 timeupdate/waiting 恢复路径上的无条件清除；同一 GOP 已追加但双轨 ranges 仍不覆盖时，发出 `mse-gop-buffer-no-progress`，停止循环并记录 MediaElement、视频 SourceBuffer、音频 SourceBuffer 的 ranges。
+- 增加回归单测与静态门禁，版本/资源键更新到 v0.1.61。CI 仍需通过；此修复只阻断重复追加并提供诊断，未宣称真实画面和声音已通过验收。
+
+---
+
 ### 2026-12-10 · v0.1.60 Route B 连续播放审计修复
 
 - Route B 从实际连续缓冲末端推导下一个 GOP，按完整缓冲区间判断已追加内容；回拖时补中间缺口，首帧有正 composition timestamp 时对齐公共缓冲起点。
