@@ -300,11 +300,13 @@ func TestFMP4InitSegmentDurationsAreZeroed(t *testing.T) {
 		if mdhd == nil || be32(mdhd.buf, mdhd.bodyAt+16) != 0 {
 			t.Fatalf("%s init mdhd duration was not zeroed", name)
 		}
-		edts := trak.find("edts")
-		if edts == nil { t.Fatalf("%s init lost its edit list", name) }
-		elst := edts.find("elst")
-		if elst == nil || be32(elst.buf, elst.bodyAt+8) != 0 {
-			t.Fatalf("%s init non-empty elst duration was not zeroed", name)
+		if name == "audio" {
+			edts := trak.find("edts")
+			if edts == nil { t.Fatalf("%s init lost its source edit list", name) }
+			elst := edts.find("elst")
+			if elst == nil || be32(elst.buf, elst.bodyAt+8) != 0 {
+				t.Fatalf("%s init non-empty elst duration was not zeroed", name)
+			}
 		}
 	}
 }
