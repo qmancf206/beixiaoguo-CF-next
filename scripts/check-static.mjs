@@ -31,8 +31,8 @@ const referrerMeta = '<meta name="referrer" content="no-referrer">';
 const staticHeaders = await readFile("public/_headers", "utf8");
 if (!html.includes(referrerMeta) || html.indexOf(referrerMeta) > html.indexOf('<link rel="stylesheet"') ||
     !staticHeaders.includes("Referrer-Policy: no-referrer") ||
-    !staticHeaders.includes("/" + String.fromCharCode(10) + "  Cache-Control: no-cache") ||
-    !staticHeaders.includes("/direct.html" + String.fromCharCode(10) + "  Cache-Control: no-cache") ||
+    !/^\/\r?\n[ \t]+Cache-Control: no-cache/m.test(staticHeaders) ||
+    !/^\/direct\.html\r?\n[ \t]+Cache-Control: no-cache/m.test(staticHeaders) ||
     staticHeaders.includes("Referrer-Policy: strict-origin-when-cross-origin")) {
   throw new Error("Route A must suppress Referer at both the document and static response-header layers.");
 }
