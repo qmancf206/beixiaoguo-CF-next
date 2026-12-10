@@ -465,6 +465,14 @@ export function findNextRouteBGopIndex(gops, bufferedEnd, currentTime, isBuffere
   return index;
 }
 
+export function getRouteBLeaseExpiry(nowMs, mediaExpiresAtMs) {
+  const now = Number(nowMs);
+  const mediaExpiry = Number(mediaExpiresAtMs);
+  if (!Number.isFinite(now) || now <= 0) throw new TypeError("nowMs must be a positive timestamp");
+  if (!Number.isFinite(mediaExpiry) || mediaExpiry <= now) return now;
+  return Math.min(now + 45 * 60 * 1000, mediaExpiry);
+}
+
 function routeBAbortError() {
   const error = routeBError("route-b-start-aborted", "Route B startup was cancelled by a playback change");
   error.name = "AbortError";
@@ -580,10 +588,14 @@ async function withRouteBLayoutLease(state, operation) {
   } catch (error) {
     const message = String(error && error.message || error || "");
     const expired = /CENC layout is not open|CENC layout lease is not active/i.test(message);
+    const nowMs = Date.now();
+    const mediaExpiresAtMs = Number(state.mediaExpiresAtMs);
     if (!expired || state.disposed || !state.keyHex ||
-        !Number.isFinite(state.expiresAtMs) || Date.now() >= state.expiresAtMs - 5000) {
+        !Number.isFinite(mediaExpiresAtMs) || nowMs >= mediaExpiresAtMs - 5000) {
       throw error;
     }
+    // The 45-minute lease is renewable while the signed media URL remains valid.
+    state.expiresAtMs = getRouteBLeaseExpiry(nowMs, mediaExpiresAtMs);
     await state.api.open(state.layoutId, state.totalBytes, state.keyHex, state.expiresAtMs, state.leaseId);
     return await operation();
   }
@@ -1072,9 +1084,11 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
     const nowMs = Date.now();
     const rawExpiry = Number(input && input.expiresAt) || 0;
     const rawExpiryMs = rawExpiry > 1e12 ? rawExpiry : rawExpiry * 1000;
-    state.expiresAtMs = rawExpiryMs > nowMs + 5000
-      ? Math.min(nowMs + 45 * 60 * 1000, rawExpiryMs)
-      : nowMs + 30 * 60 * 1000;
+    if (rawExpiryMs > 0 && rawExpiryMs <= nowMs + 5000) {
+      throw routeBError("media-url-expired", "The upstream media URL has expired or is about to expire");
+    }
+    state.mediaExpiresAtMs = rawExpiryMs > nowMs + 5000 ? rawExpiryMs : nowMs + 30 * 60 * 1000;
+    state.expiresAtMs = getRouteBLeaseExpiry(nowMs, state.mediaExpiresAtMs);
     state.keyHex = keyHex;
 
     const rangeTimeoutMs = options && options.continuousVideo ? 15000 : 8000;

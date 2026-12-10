@@ -8,6 +8,7 @@ import {
   availableMediaSourceConstructor,
   findRouteBGopIndex,
   findNextRouteBGopIndex,
+  getRouteBLeaseExpiry,
   runRouteBContinuous,
   runRouteBFirstGop
 } from "../assets/route-b.js";
@@ -28,6 +29,13 @@ test("Route B refills the first gap after seeking back into an earlier buffered 
   );
   assert.equal(next, 17);
   assert.equal(findNextRouteBGopIndex(gops, null, 41, () => false), 20);
+});
+
+test("Route B renews a 45-minute layout lease while the media URL remains valid", () => {
+  const now = 1_000_000;
+  assert.equal(getRouteBLeaseExpiry(now, now + 60 * 60 * 1000), now + 45 * 60 * 1000);
+  assert.equal(getRouteBLeaseExpiry(now, now + 2 * 60 * 1000), now + 2 * 60 * 1000);
+  assert.equal(getRouteBLeaseExpiry(now, now - 1), now);
 });
 
 test("Route B maps a seek timestamp to the GOP covering that presentation time", () => {
