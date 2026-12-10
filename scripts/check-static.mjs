@@ -70,8 +70,8 @@ const releaseWorkflow = await readFile(".github/workflows/release.yml", "utf8");
 const cencRuntimeLifecycleSource = await readFile("functions/cenc-runtime.js", "utf8");
 if (!worker.includes("context.waitUntil(runWarm().catch(() => {}))") ||
     !worker.includes("runtimeName, 1") ||
-    !/^\\s*workflow_dispatch:/m.test(releaseWorkflow) ||
-    /^\\s*push:/m.test(releaseWorkflow)) {
+    !releaseWorkflow.split(/\r?\n/).some((line) => line.trim() === "workflow_dispatch:") ||
+    releaseWorkflow.split(/\r?\n/).some((line) => line.trim() === "push:")) {
   throw new Error("Protected-media warming must be backgrounded with concurrency 1 and releases must remain manual.");
 }
 const rootGoMod = await readFile("go.mod", "utf8");
