@@ -24,6 +24,7 @@
   let routeBPlaybackDisposer = null;
   let routeBStartupAbortController = null;
   let routeBStartupPromise = null;
+  let routeBStopPromise = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
   const APP_VERSION = "0.1.59";
@@ -1632,7 +1633,10 @@
     setPlaybackActivity(false);
     clearBrowserPreloads();
     const routeBCleanup=routeBPlaybackDisposer;routeBPlaybackDisposer=null;
-    if(routeBCleanup)Promise.resolve().then(()=>routeBCleanup()).catch(error=>debugWrite("warn","playback.cenc.route-b.stop-failed",{errorName:String(error&&error.name||"Error")}));
+    if(routeBCleanup){
+      const stopTask=Promise.resolve().then(()=>routeBCleanup()).catch(error=>debugWrite("warn","playback.cenc.route-b.stop-failed",{errorName:String(error&&error.name||"Error")})).finally(()=>{if(routeBStopPromise===stopTask)routeBStopPromise=null;});
+      routeBStopPromise=stopTask;
+    }
     const cleanup=clearKeyPlaybackDisposer;clearKeyPlaybackDisposer=null;
     if(cleanup)Promise.resolve().then(()=>cleanup()).catch(()=>{});
     const video = $("#web-player");
@@ -2366,6 +2370,10 @@
       try{await previousRouteBStartupPromise;}catch(_){}
       if(requestID!==playback.requestId)return;
     }
+    if(routeBStopPromise){
+      try{await routeBStopPromise;}catch(_){}
+      if(requestID!==playback.requestId)return;
+    }
     const previousRouteBDisposer=routeBPlaybackDisposer;routeBPlaybackDisposer=null;
     if(previousRouteBDisposer){
       try{await previousRouteBDisposer();}catch(error){debugWrite("warn","playback.cenc.route-b.cleanup-failed",{errorName:String(error&&error.name||"Error")});}
@@ -2971,6 +2979,8 @@
         keyPresent:/^[a-fA-F0-9]{32}$/.test(input.keyHex),
         mediaBodyVia:"browser-to-upstream",cfMediaProxy:false,playbackStarted:false
       });
+      if(routeBStopPromise){try{await routeBStopPromise;}catch(_){}}
+      if(routeBPlaybackDisposer){const d=routeBPlaybackDisposer;routeBPlaybackDisposer=null;try{await d();}catch(_){}}
       const module = await import("/assets/route-b.js?v=" + APP_VERSION);
       const result = await module.runRouteBPreflight(input, (event) => {
         if (!event || !event.event) return;
@@ -3020,8 +3030,11 @@
         keyPresent:/^[a-fA-F0-9]{32}$/.test(input.keyHex),
         output:"dual-sourcebuffer-fmp4",requestedGop:0,playbackProven:false
       });
-      const module = await import("/assets/route-b.js?v=" + APP_VERSION);
+      if(routeBStopPromise){try{await routeBStopPromise;}catch(_){}}
+      if(routeBPlaybackDisposer){const d=routeBPlaybackDisposer;routeBPlaybackDisposer=null;try{await d();}catch(_){}}
       const video = $("#web-player");
+      if (!video) throw new Error("请先在剧集详情页点开一集，再运行路线 B 首个 GOP 验证。");
+      const module = await import("/assets/route-b.js?v=" + APP_VERSION);
       const result = await module.runRouteBFirstGop(video,input,(event) => {
         if (!event || !event.event) return;
         debugWrite(event.level || "info",event.event,
