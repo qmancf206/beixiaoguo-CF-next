@@ -41,8 +41,9 @@ try {
     try {
       basicHealth = await requestJson("/api/v1/health", 1500, "Basic Pages health request timed out.\n" + output.slice(-12000));
       break;
-    } catch (error) {
-      if (String(error.message || error).includes("Basic Pages health request timed out")) throw error;
+    } catch (_) {
+      // Wrangler may need more than one poll interval to bind its local server.
+      // Keep retrying readiness probes instead of treating the first 1.5s timeout as fatal.
     }
   }
   if (!basicHealth) throw new Error("Pages Functions did not become ready.\n" + output.slice(-12000));
