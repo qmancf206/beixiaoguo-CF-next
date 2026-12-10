@@ -173,7 +173,7 @@ func TestFMP4FirstGOPCreatesSignedVideoFragmentAndAudioFragment(t *testing.T) {
     if offset<0||count<0||offset>int64(len(fixture.file))||count>int64(len(fixture.file))-offset{return nil,fmt.Errorf("range out of bounds")}
     return append([]byte(nil),fixture.file[offset:offset+count]...),nil
   }); if err!=nil { t.Fatal(err) }
-  if result.VideoSamples!=2 || result.AudioSamples!=3 || result.RangeRequests==0 || result.RangeBytes<=0 { t.Fatalf("unexpected first GOP result: %+v",result) }
+  if result.VideoSamples!=2 || result.AudioSamples!=5 || result.RangeRequests==0 || result.RangeBytes<=0 { t.Fatalf("unexpected first GOP result: %+v",result) }
   for name,data:=range map[string][]byte{"video":result.VideoSegment,"audio":result.AudioSegment} {
     moof:=fmp4FindTopLevel(data,"moof"); mdat:=fmp4FindTopLevel(data,"mdat"); if moof==nil||mdat==nil { t.Fatalf("%s media segment missing moof/mdat",name) }
     traf:=moof.find("traf"); trun:=traf.find("trun"); if trun==nil { t.Fatalf("%s media segment missing trun",name) }
@@ -188,7 +188,7 @@ func TestFMP4FirstGOPCreatesSignedVideoFragmentAndAudioFragment(t *testing.T) {
       expected:=append(append([]byte(nil),fixture.video[0]...),fixture.video[1]...)
       if !bytes.Equal(mdat.buf[mdat.bodyAt:mdat.end],expected) { t.Fatal("video mdat sample bytes differ from original samples") }
     } else {
-      expected:=append(append(append([]byte(nil),fixture.audio[0]...),fixture.audio[1]...),fixture.audio[2]...)
+      expected:=append(append(append(append(append([]byte(nil),fixture.audio[0]...),fixture.audio[1]...),fixture.audio[2]...),fixture.audio[3]...),fixture.audio[4]...)
       if !bytes.Equal(mdat.buf[mdat.bodyAt:mdat.end],expected) { t.Fatal("audio mdat sample bytes differ from selected samples") }
       sbgp:=traf.find("sbgp"); if sbgp==nil || fourCC(sbgp.buf[sbgp.bodyAt+4:sbgp.bodyAt+8])!="roll" { t.Fatal("audio media segment did not retain roll sample-group semantics") }
     }
@@ -236,3 +236,77 @@ func TestFMP4AACCodecStringReadsAudioObjectTypeFromESDS(t *testing.T) {
 	if got != "mp4a.40.5" { t.Fatalf("AAC codec string = %q, want mp4a.40.5", got) }
 }
 
+
+
+func TestFMP4SilentTailGopReturnsEmptyAudioSegment(t *testing.T) {
+	fixture, err := makeFMP4TestFixture()
+	if err != nil { t.Fatal(err) }
+	tracks, err := fixture.layout.parseFMP4Tracks()
+	if err != nil { t.Fatal(err) }
+	_, audio := pickFMP4Tracks(tracks)
+	audio.samples = audio.samples[:2]
+	result, err := fixture.layout.BuildFMP4GopSegments(1, func(offset, count int64) ([]byte, error) {
+		if offset < 0 || count < 0 || offset > int64(len(fixture.file)) || count > int64(len(fixture.file))-offset {
+			return nil, fmt.Errorf("range out of bounds")
+		}
+		return append([]byte(nil), fixture.file[offset:offset+count]...), nil
+	})
+	if err != nil { t.Fatalf("silent tail GOP should not fail: %v", err) }
+	if result.AudioSamples != 0 || len(result.AudioSegment) != 0 {
+		t.Fatalf("expected empty tail audio segment, got samples=%d bytes=%d", result.AudioSamples, len(result.AudioSegment))
+	}
+}
+
+
+func TestParseEditMediaTimeSkipsEmptyEditEntries(t *testing.T) {
+	emptyEntry := make([]byte, 12)
+	binary.BigEndian.PutUint32(emptyEntry[0:4], 1024)
+	binary.BigEndian.PutUint32(emptyEntry[4:8], ^uint32(0)) // media_time == -1
+	binary.BigEndian.PutUint32(emptyEntry[8:12], 0x00010000)
+	mediaEntry := make([]byte, 12)
+	binary.BigEndian.PutUint32(mediaEntry[0:4], 4000)
+	binary.BigEndian.PutUint32(mediaEntry[4:8], 2048)
+	binary.BigEndian.PutUint32(mediaEntry[8:12], 0x00010000)
+	body := append(u32(2), emptyEntry...)
+	body = append(body, mediaEntry...)
+	trakBytes := makeBox("trak", makeBox("edts", fullBox("elst", body)))
+	trak, ok := parseBox(trakBytes, 0, len(trakBytes))
+	if !ok { t.Fatal("failed to parse synthetic edit list") }
+	if got := parseEditMediaTime(trak, 44100); got != 2048 {
+		t.Fatalf("edit offset = %d, want 2048 after skipping empty edit", got)
+	}
+}
+
+func TestFMP4InitSegmentDurationsAreZeroed(t *testing.T) {
+	fixture, err := makeFMP4TestFixture()
+	if err != nil { t.Fatal(err) }
+	init, err := fixture.layout.BuildFMP4InitSegments()
+	if err != nil { t.Fatal(err) }
+	for name, data := range map[string][]byte{"video": init.VideoInit, "audio": init.AudioInit} {
+		moov := fmp4FindTopLevel(data, "moov")
+		if moov == nil { t.Fatalf("%s init is missing moov", name) }
+		mvhd := moov.find("mvhd")
+		if mvhd == nil || be32(mvhd.buf, mvhd.bodyAt+16) != 0 {
+			t.Fatalf("%s init mvhd duration was not zeroed", name)
+		}
+		trak := moov.find("trak")
+		if trak == nil { t.Fatalf("%s init is missing trak", name) }
+		tkhd := trak.find("tkhd")
+		if tkhd == nil || be32(tkhd.buf, tkhd.bodyAt+20) != 0 {
+			t.Fatalf("%s init tkhd duration was not zeroed", name)
+		}
+		mdia := trak.find("mdia")
+		mdhd := mdia.find("mdhd")
+		if mdhd == nil || be32(mdhd.buf, mdhd.bodyAt+16) != 0 {
+			t.Fatalf("%s init mdhd duration was not zeroed", name)
+		}
+		if name == "audio" {
+			edts := trak.find("edts")
+			if edts == nil { t.Fatalf("%s init lost its source edit list", name) }
+			elst := edts.find("elst")
+			if elst == nil || be32(elst.buf, elst.bodyAt+8) != 0 {
+				t.Fatalf("%s init non-empty elst duration was not zeroed", name)
+			}
+		}
+	}
+}

@@ -4,13 +4,13 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端直连分级实验线。目标是完整保留贝小果 CF 版功能，同时以可切换、可诊断的方式探索浏览器直连。它不是要把全部媒体默认改成 CF 代理，也不是只为 CORS 写的诊断器。生产参考仓库 xiaobei206/beixiaoguo-CF 必须保持只读。
 
-## 当前阶段：v0.1.57 — Route B 首个 GOP 双轨 fMP4 原型
+## 当前阶段：v0.1.60 — Route B 连续双轨 MSE 实验已开放
 
-- Go/CENC 已增加样本表解析与双轨分段封装：video/audio 独立 Init Segment 与 GOP Media Segment，Range 合并后原地 CENC 解密；`trun` version 1 signed CTO / sample flags 纳入实现。
-- Init Segment 把 protected `encv/enca` sample entry 清流化为 `hvc1/mp4a`，移除 CENC box；内存 `moov` 复用 DPB-aware HEVC Level 归一化并更新 hvcC/VPS/SPS。
-- CENC WASM 新接口：`fmp4Info`、`buildInitSegments`、`buildGopSegments`。主页 DEBUG 新增“路线 B · 首个 GOP 播放验证”，尝试双 SourceBuffer append 并观察 loadedmetadata/loadeddata/playing。
-- 主页设置中的 Route B 仍 disabled；预检/MSE 原型不能替代真实浏览器的有声验收，且当前只加载一个 GOP，没有连续播放、seek、缓冲回收或跨设备保证。
-- Route A 不出现在主页选项；全直连源码保留独立页面；兼容模式依旧是实际播放基线。本轮不部署独立测试站或生产 CF。
+- 主页播放设置已提供兼容模式、路线 A 与 Route B 的切换入口；Route B 具有连续 GOP 双 SourceBuffer 调度、seek 回补、缓冲回收、Range/WASM CENC 解密及 lease 恢复逻辑。
+- v0.1.60 修复审计确认的 GOP 缺口、AAC edit-list 对齐/静音片尾、2 分钟 lease 失效、首帧 composition offset、切集监听器残留等问题；Go fMP4 轨道表缓存，WASM fMP4 段以原生 Uint8Array 返回。
+- 预热改为后台 waitUntil + 并发 1；内外层模块与 WASM 资源缓存标识统一到 v0.1.60，首页和全直连页 HTML 使用 no-cache。
+- 必须把 Go/native tests、Node tests、WASM build、Pages/Workers smoke、CI 和真实浏览器验收分开记录。Route B 当前仍不能仅凭 CI 声称目标设备已连续有声播放成功；需实际验证首帧、片尾静音、长暂停/切后台、回拖补洞及快速切集。
+- 生产参考仓库 xiaobei206/beixiaoguo-CF 只读，不因 Next 实验自动部署生产。
 
 ## 最新浏览器证据摘要
 

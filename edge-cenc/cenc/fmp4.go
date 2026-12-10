@@ -123,34 +123,22 @@ func (l *Layout) BuildFMP4InitSegments() (FMP4InitSegments, error) {
 // its corresponding audio presentation interval, decrypts the fetched bytes
 // in place, then writes independent single-track MSE media segments.
 func (l *Layout) BuildFMP4GopSegments(gopIndex int, fetch Fetch) (FMP4GopSegments, error) {
-	if l == nil || fetch == nil {
-		return FMP4GopSegments{}, fmt.Errorf("%w: missing layout or Range reader", ErrBadMP4)
-	}
+	if l == nil || fetch == nil { return FMP4GopSegments{}, fmt.Errorf("%w: missing layout or Range reader", ErrBadMP4) }
 	tracks, err := l.parseFMP4Tracks()
-	if err != nil {
-		return FMP4GopSegments{}, err
-	}
+	if err != nil { return FMP4GopSegments{}, err }
 	video, audio := pickFMP4Tracks(tracks)
-	if video == nil || audio == nil {
-		return FMP4GopSegments{}, fmt.Errorf("%w: B1 requires one video and one audio track", ErrBadMP4)
-	}
-	if gopIndex < 0 || gopIndex >= len(video.gopStarts) {
-		return FMP4GopSegments{}, fmt.Errorf("%w: GOP index out of range", ErrBadMP4)
-	}
+	if video == nil || audio == nil { return FMP4GopSegments{}, fmt.Errorf("%w: B1 requires one video and one audio track", ErrBadMP4) }
+	if gopIndex < 0 || gopIndex >= len(video.gopStarts) { return FMP4GopSegments{}, fmt.Errorf("%w: GOP index out of range", ErrBadMP4) }
 	vStart := video.gopStarts[gopIndex]
 	vEnd := len(video.samples)
-	if gopIndex+1 < len(video.gopStarts) {
-		vEnd = video.gopStarts[gopIndex+1]
-	}
-	if vStart < 0 || vStart >= vEnd || vEnd > len(video.samples) {
-		return FMP4GopSegments{}, fmt.Errorf("%w: invalid GOP sample window", ErrBadMP4)
-	}
+	if gopIndex+1 < len(video.gopStarts) { vEnd = video.gopStarts[gopIndex+1] }
+	if vStart < 0 || vStart >= vEnd || vEnd > len(video.samples) { return FMP4GopSegments{}, fmt.Errorf("%w: invalid GOP sample window", ErrBadMP4) }
 	startTicks := presentationTicks(video.samples[vStart])
 	endTicks := int64(0)
 	if vEnd < len(video.samples) {
 		endTicks = presentationTicks(video.samples[vEnd])
 	} else {
-		for i := range video.samples {
+		for i := vStart; i < len(video.samples); i++ {
 			sampleEnd := presentationTicks(video.samples[i]) + int64(video.samples[i].duration)
 			if sampleEnd > endTicks { endTicks = sampleEnd }
 		}
@@ -158,32 +146,31 @@ func (l *Layout) BuildFMP4GopSegments(gopIndex int, fetch Fetch) (FMP4GopSegment
 	if startTicks < 0 { startTicks = 0 }
 	startSec := float64(startTicks) / float64(video.timescale)
 	endSec := float64(endTicks) / float64(video.timescale)
-	if endSec <= startSec {
-		return FMP4GopSegments{}, fmt.Errorf("%w: non-positive GOP duration", ErrBadMP4)
-	}
+	if endSec <= startSec { return FMP4GopSegments{}, fmt.Errorf("%w: non-positive GOP duration", ErrBadMP4) }
 	videoIndices := make([]int, 0, vEnd-vStart)
-	for i := vStart; i < vEnd; i++ {
-		videoIndices = append(videoIndices, i)
-	}
+	for i := vStart; i < vEnd; i++ { videoIndices = append(videoIndices, i) }
 	audioIndices := selectAudioSamples(audio, startSec, endSec, gopIndex, gopIndex == len(video.gopStarts)-1)
 	if len(audioIndices) == 0 {
-		return FMP4GopSegments{}, fmt.Errorf("%w: no audio samples overlap GOP", ErrBadMP4)
+		lastAudio := audio.samples[len(audio.samples)-1]
+		audioEndSec := (float64(lastAudio.decodeTime) + float64(lastAudio.duration) - float64(audio.editOffset)) / float64(audio.timescale)
+		if startSec < audioEndSec-0.05 { return FMP4GopSegments{}, fmt.Errorf("%w: no audio samples overlap GOP", ErrBadMP4) }
 	}
-
 	refs := make([]fmp4SampleRef, 0, len(videoIndices)+len(audioIndices))
-	for _, i := range videoIndices { refs = append(refs, fmp4SampleRef{track:video, index:i}) }
-	for _, i := range audioIndices { refs = append(refs, fmp4SampleRef{track:audio, index:i}) }
-	requests, bytesRead, err := l.fetchAndDecryptSamples(refs, fetch)
+	for _, i := range videoIndices { refs = append(refs, fmp4SampleRef{track:video,index:i}) }
+	for _, i := range audioIndices { refs = append(refs, fmp4SampleRef{track:audio,index:i}) }
+	payloads, requests, bytesRead, err := l.fetchAndDecryptSamples(refs, fetch)
 	if err != nil { return FMP4GopSegments{}, err }
-	videoData, err := buildFMP4TrackFragment(video, videoIndices, uint32(gopIndex+1))
+	defer func() { for _, data := range payloads { for i := range data { data[i] = 0 } } }()
+	videoData, err := buildFMP4TrackFragment(video, videoIndices, payloads, uint32(gopIndex+1))
 	if err != nil { return FMP4GopSegments{}, err }
-	audioData, err := buildFMP4TrackFragment(audio, audioIndices, uint32(gopIndex+1))
-	if err != nil { return FMP4GopSegments{}, err }
+	var audioData []byte
+	if len(audioIndices) > 0 {
+		audioData, err = buildFMP4TrackFragment(audio, audioIndices, payloads, uint32(gopIndex+1))
+		if err != nil { return FMP4GopSegments{}, err }
+	}
 	return FMP4GopSegments{
-		VideoSegment:videoData, AudioSegment:audioData,
-		StartSec:startSec, EndSec:endSec,
-		VideoSamples:len(videoIndices), AudioSamples:len(audioIndices),
-		RangeRequests:requests, RangeBytes:bytesRead,
+		VideoSegment:videoData, AudioSegment:audioData, StartSec:startSec, EndSec:endSec,
+		VideoSamples:len(videoIndices), AudioSamples:len(audioIndices), RangeRequests:requests, RangeBytes:bytesRead,
 	}, nil
 }
 
@@ -198,61 +185,53 @@ type fmp4RangeGroup struct {
 	refs  []fmp4SampleRef
 }
 
-func (l *Layout) fetchAndDecryptSamples(refs []fmp4SampleRef, fetch Fetch) (int, int64, error) {
+func (l *Layout) fetchAndDecryptSamples(refs []fmp4SampleRef, fetch Fetch) (map[fmp4SampleRef][]byte, int, int64, error) {
 	const maxGap = int64(16 << 10)
 	ordered := append([]fmp4SampleRef(nil), refs...)
-	sort.Slice(ordered, func(i,j int) bool {
-		return ordered[i].track.samples[ordered[i].index].offset < ordered[j].track.samples[ordered[j].index].offset
-	})
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].track.samples[ordered[i].index].offset < ordered[j].track.samples[ordered[j].index].offset })
 	groups := make([]fmp4RangeGroup, 0)
 	for _, ref := range ordered {
 		s := ref.track.samples[ref.index]
-		if s.offset < 0 || int64(s.size) <= 0 || int64(s.size) > math.MaxInt64-s.offset {
-			return 0,0,fmt.Errorf("%w: sample offset or size invalid", ErrBadMP4)
-		}
+		if s.offset < 0 || int64(s.size) <= 0 || int64(s.size) > math.MaxInt64-s.offset { return nil, 0, 0, fmt.Errorf("%w: sample offset or size invalid", ErrBadMP4) }
 		end := s.offset + int64(s.size)
-		if len(groups)>0 {
+		if len(groups) > 0 {
 			last := &groups[len(groups)-1]
 			gap := s.offset - last.end
 			if gap >= 0 && gap <= maxGap && end-last.start <= defaultFMP4MaxRange {
-				last.end = end
-				last.refs = append(last.refs, ref)
-				continue
+				last.end = end; last.refs = append(last.refs, ref); continue
 			}
-			if s.offset < last.end {
-				last.end = max64(last.end,end)
-				last.refs = append(last.refs,ref)
-				continue
-			}
+			if s.offset < last.end { last.end = max64(last.end, end); last.refs = append(last.refs, ref); continue }
 		}
-		groups = append(groups,fmp4RangeGroup{start:s.offset,end:end,refs:[]fmp4SampleRef{ref}})
+		groups = append(groups, fmp4RangeGroup{start:s.offset,end:end,refs:[]fmp4SampleRef{ref}})
 	}
-	if len(groups)>maxFMP4Ranges {
-		return 0,0,fmt.Errorf("cenc: GOP requires %d Range requests; limit is %d",len(groups),maxFMP4Ranges)
-	}
+	if len(groups) > maxFMP4Ranges { return nil, 0, 0, fmt.Errorf("cenc: GOP requires %d Range requests; limit is %d", len(groups), maxFMP4Ranges) }
 	var total int64
-	for _, g := range groups {
-		n:=g.end-g.start
-		if n<=0 || n>defaultFMP4MaxRange || n>defaultFMP4MaxBytes-total {
-			return 0,0,errors.New("cenc: GOP Range byte budget exceeded")
-		}
-		total+=n
+	for _, group := range groups {
+		n := group.end-group.start
+		if n <= 0 || n > defaultFMP4MaxRange || n > defaultFMP4MaxBytes-total { return nil, 0, 0, errors.New("cenc: GOP Range byte budget exceeded") }
+		total += n
 	}
-	for _, g := range groups {
-		buf,err:=fetch(g.start,g.end-g.start)
-		if err!=nil{return 0,0,fmt.Errorf("cenc: fetch GOP Range: %w",err)}
-		if int64(len(buf))!=g.end-g.start{return 0,0,fmt.Errorf("%w: short GOP Range response",ErrBadMP4)}
-		l.Decrypt(buf,g.start)
-		for _, ref:=range g.refs {
-			s:=&ref.track.samples[ref.index]
-			at:=s.offset-g.start
-			end:=at+int64(s.size)
-			if at<0||end>int64(len(buf)){return 0,0,fmt.Errorf("%w: sample falls outside fetched Range",ErrBadMP4)}
-			s.data=append([]byte(nil),buf[at:end]...)
+	payloads := make(map[fmp4SampleRef][]byte, len(refs))
+	clearPayloads := func() { for _, data := range payloads { for i := range data { data[i] = 0 } } }
+	for _, group := range groups {
+		buf, err := fetch(group.start, group.end-group.start)
+		if err != nil { clearPayloads(); return nil, 0, 0, fmt.Errorf("cenc: fetch GOP Range: %w", err) }
+		if int64(len(buf)) != group.end-group.start {
+			for i := range buf { buf[i] = 0 }; clearPayloads()
+			return nil, 0, 0, fmt.Errorf("%w: short GOP Range response", ErrBadMP4)
 		}
-		for i:=range buf {buf[i]=0}
+		l.Decrypt(buf, group.start)
+		for _, ref := range group.refs {
+			s := ref.track.samples[ref.index]; at := s.offset-group.start; end := at+int64(s.size)
+			if at < 0 || end > int64(len(buf)) {
+				for i := range buf { buf[i] = 0 }; clearPayloads()
+				return nil, 0, 0, fmt.Errorf("%w: sample falls outside fetched Range", ErrBadMP4)
+			}
+			payloads[ref] = append([]byte(nil), buf[at:end]...)
+		}
+		for i := range buf { buf[i] = 0 }
 	}
-	return len(groups),total,nil
+	return payloads, len(groups), total, nil
 }
 
 func presentationTicks(s fmp4Sample) int64 {
@@ -262,53 +241,47 @@ func presentationTicks(s fmp4Sample) int64 {
 	return base + int64(s.composition)
 }
 
-func selectAudioSamples(track *fmp4Track,startSec,endSec float64,gopIndex int,isLastGop bool) []int {
-	if track==nil||track.timescale==0||len(track.samples)==0{return nil}
-	start:=0
-	for start<len(track.samples) {
-		t:=float64(track.samples[start].decodeTime)/float64(track.timescale)
-		if t>=startSec {break}
-		start++
+func selectAudioSamples(track *fmp4Track, startSec, endSec float64, gopIndex int, isLastGop bool) []int {
+	if track == nil || track.timescale == 0 || len(track.samples) == 0 { return nil }
+	presentationSeconds := func(index int) float64 {
+		return (float64(track.samples[index].decodeTime)-float64(track.editOffset))/float64(track.timescale)
 	}
-	// Respect roll recovery metadata by including the required samples before
-	// the presentation interval. For the first GOP, include priming samples
-	// from sample zero so the source edit list can map the audible start.
-	if gopIndex>0 && start<len(track.samples) {
-		distance:=int(track.rollDistances[track.samples[start].groupIndex])
-		if distance<0 { start=maxInt(0,start+distance) }
+	start := 0
+	for start < len(track.samples) { if presentationSeconds(start) >= startSec { break }; start++ }
+	if gopIndex > 0 && start < len(track.samples) {
+		distance := int(track.rollDistances[track.samples[start].groupIndex])
+		if distance < 0 { start = maxInt(0, start+distance) }
 	}
-	end:=start
-	if isLastGop {
-		end=len(track.samples)
-	} else {
-		for end<len(track.samples) {
-			t:=float64(track.samples[end].decodeTime)/float64(track.timescale)
-			if t>=endSec {break}
-			end++
-		}
+	end := start
+	if isLastGop { end = len(track.samples) } else {
+		for end < len(track.samples) { if presentationSeconds(end) >= endSec { break }; end++ }
 	}
-	if gopIndex==0 { start=0 }
-	if end>len(track.samples){end=len(track.samples)}
-	out:=make([]int,0,maxInt(0,end-start))
-	for i:=start;i<end;i++{out=append(out,i)}
+	if gopIndex == 0 { start = 0 }
+	if end > len(track.samples) { end = len(track.samples) }
+	if end <= start { return nil }
+	out := make([]int, 0, end-start)
+	for i := start; i < end; i++ { out = append(out, i) }
 	return out
 }
 
-func (l *Layout) parseFMP4Tracks() ([]*fmp4Track,error) {
-	if l==nil||len(l.moov)<8{return nil,fmt.Errorf("%w: missing moov",ErrBadMP4)}
-	root,ok:=parseBox(l.moov,0,len(l.moov))
-	if !ok||root.typ!="moov"{return nil,fmt.Errorf("%w: malformed moov",ErrBadMP4)}
-	// Fix an over-declared HEVC level before deriving codec strings or init data.
+func (l *Layout) parseFMP4Tracks() ([]*fmp4Track, error) {
+	if l == nil || len(l.moov) < 8 { return nil, fmt.Errorf("%w: missing moov", ErrBadMP4) }
+	l.fmp4Mu.Lock()
+	defer l.fmp4Mu.Unlock()
+	if len(l.fmp4Tracks) > 0 { return l.fmp4Tracks, nil }
+	root, ok := parseBox(l.moov, 0, len(l.moov))
+	if !ok || root.typ != "moov" { return nil, fmt.Errorf("%w: malformed moov", ErrBadMP4) }
 	normalizeHEVCLevels(l.moov)
-	out:=make([]*fmp4Track,0,2)
-	for _,trak:=range root.children(0){
-		if trak.typ!="trak"{continue}
-		track,err:=parseFMP4Track(trak)
-		if err!=nil{return nil,err}
-		if track!=nil{out=append(out,track)}
+	out := make([]*fmp4Track, 0, 2)
+	for _, trak := range root.children(0) {
+		if trak.typ != "trak" { continue }
+		track, err := parseFMP4Track(trak)
+		if err != nil { return nil, err }
+		if track != nil { out = append(out, track) }
 	}
-	if len(out)==0{return nil,fmt.Errorf("%w: no supported audio/video tracks in moov",ErrBadMP4)}
-	return out,nil
+	if len(out) == 0 { return nil, fmt.Errorf("%w: no supported audio/video tracks in moov", ErrBadMP4) }
+	l.fmp4Tracks = out
+	return out, nil
 }
 
 func parseFMP4Track(trak *box) (*fmp4Track,error) {
@@ -789,19 +762,57 @@ func findEntryChild(entry *box, childStart int, kind string) *box {
 	return nil
 }
 
-func buildFMP4Init(moov []byte,track *fmp4Track)([]byte,error){
-	root,ok:=parseBox(moov,0,len(moov));if !ok||root.typ!="moov"{return nil,fmt.Errorf("%w: invalid moov for init segment",ErrBadMP4)}
-	children:=make([][]byte,0)
-	found:=false
-	for _,child:=range root.children(0){
-		switch child.typ{
+func zeroFullBoxDuration(raw []byte, version0Offset, version1Offset int) []byte {
+	out := append([]byte(nil), raw...)
+	b, ok := parseBox(out, 0, len(out))
+	if !ok || b.bodyCount() < 4 { return out }
+	if out[b.bodyAt] == 1 {
+		at := b.bodyAt+version1Offset
+		if at >= b.bodyAt && at+8 <= b.end { for i:=at; i<at+8; i++ { out[i]=0 } }
+	} else {
+		at := b.bodyAt+version0Offset
+		if at >= b.bodyAt && at+4 <= b.end { for i:=at; i<at+4; i++ { out[i]=0 } }
+	}
+	return out
+}
+
+func zeroElstSegmentDuration(raw []byte) []byte {
+	out := append([]byte(nil), raw...)
+	edts, ok := parseBox(out, 0, len(out))
+	if !ok { return out }
+	elst := edts.find("elst")
+	if elst == nil || elst.bodyCount() < 8 { return out }
+	version := elst.buf[elst.bodyAt]
+	count := be32(elst.buf, elst.bodyAt+4)
+	entrySize := 12
+	if version == 1 { entrySize=20 } else if version != 0 { return out }
+	if count < 1 || count > 1024 || int64(elst.bodyAt+8)+count*int64(entrySize)>int64(elst.end) { return out }
+	for i:=int64(0); i<count; i++ {
+		at := elst.bodyAt+8+int(i)*entrySize
+		var mediaTime int64
+		if version==1 { mediaTime=int64(binary.BigEndian.Uint64(out[at+8:at+16])) } else { mediaTime=int64(int32(binary.BigEndian.Uint32(out[at+4:at+8]))) }
+		if mediaTime < 0 { continue }
+		width:=4; if version==1 { width=8 }
+		for j:=at; j<at+width; j++ { out[j]=0 }
+	}
+	return out
+}
+
+func buildFMP4Init(moov []byte, track *fmp4Track) ([]byte, error) {
+	root, ok := parseBox(moov,0,len(moov))
+	if !ok || root.typ!="moov" { return nil,fmt.Errorf("%w: invalid moov for init segment",ErrBadMP4) }
+	children:=make([][]byte,0); found:=false
+	for _,child:=range root.children(0) {
+		switch child.typ {
 		case "trak":
-			if child.at==track.trakAt{
-				raw,err:=rebuildFMP4Track(child);if err!=nil{return nil,err};children=append(children,raw);found=true
+			if child.at==track.trakAt {
+				raw,err:=rebuildFMP4Track(child); if err!=nil{return nil,err}
+				children=append(children,raw); found=true
 			}
+		case "mvhd":
+			children=append(children,zeroFullBoxDuration(child.buf[child.at:child.end],16,24))
 		case "mvex","pssh":
-			// mvex is rebuilt for one track; global protection signaling is not
-			// part of a clear ISO BMFF MSE initialization segment.
+			// Rebuild mvex for one track and omit global CENC signaling.
 		default:
 			children=append(children,append([]byte(nil),child.buf[child.at:child.end]...))
 		}
@@ -814,31 +825,44 @@ func buildFMP4Init(moov []byte,track *fmp4Track)([]byte,error){
 	ftyp:=makeFMP4Box("ftyp",append(append([]byte("iso6"),fmp4U32(1)...),append([]byte("iso6"),[]byte("mp41dash")...)...))
 	return append(ftyp,makeFMP4Box("moov",joinFMP4(children))...),nil
 }
-func rebuildFMP4Track(trak *box)([]byte,error){
+
+func rebuildFMP4Track(trak *box) ([]byte, error) {
 	children:=make([][]byte,0)
-	for _,child:=range trak.children(0){
-		if child.typ=="mdia"{
+	for _,child:=range trak.children(0) {
+		switch child.typ {
+		case "tkhd":
+			children=append(children,zeroFullBoxDuration(child.buf[child.at:child.end],20,28))
+		case "edts":
+			children=append(children,zeroElstSegmentDuration(child.buf[child.at:child.end]))
+		case "mdia":
 			mdiaChildren:=make([][]byte,0)
-			for _,mc:=range child.children(0){
-				if mc.typ=="minf"{
+			for _,mc:=range child.children(0) {
+				switch mc.typ {
+				case "mdhd":
+					mdiaChildren=append(mdiaChildren,zeroFullBoxDuration(mc.buf[mc.at:mc.end],16,24))
+				case "minf":
 					minfChildren:=make([][]byte,0)
-					for _,mic:=range mc.children(0){
-						if mic.typ=="stbl"{
-							raw,err:=rebuildFMP4Stbl(mic);if err!=nil{return nil,err};minfChildren=append(minfChildren,raw)
+					for _,mic:=range mc.children(0) {
+						if mic.typ=="stbl" {
+							raw,err:=rebuildFMP4Stbl(mic);if err!=nil{return nil,err}
+							minfChildren=append(minfChildren,raw)
 						}else{minfChildren=append(minfChildren,append([]byte(nil),mic.buf[mic.at:mic.end]...))}
 					}
-					minfChildrenRaw:=makeFMP4Box("minf",joinFMP4(minfChildren))
-					minfChildrenRaw=copyMP4Header(mc,minfChildrenRaw)
-					minfChildren= nil
-					mdiaChildren=append(mdiaChildren,minfChildrenRaw)
-				}else{mdiaChildren=append(mdiaChildren,append([]byte(nil),mc.buf[mc.at:mc.end]...))}
+					minfRaw:=copyMP4Header(mc,makeFMP4Box("minf",joinFMP4(minfChildren)))
+					mdiaChildren=append(mdiaChildren,minfRaw)
+				default:
+					mdiaChildren=append(mdiaChildren,append([]byte(nil),mc.buf[mc.at:mc.end]...))
+				}
 			}
-			mdiaRaw:=makeFMP4Box("mdia",joinFMP4(mdiaChildren));mdiaRaw=copyMP4Header(child,mdiaRaw)
+			mdiaRaw:=copyMP4Header(child,makeFMP4Box("mdia",joinFMP4(mdiaChildren)))
 			children=append(children,mdiaRaw)
-		}else{children=append(children,append([]byte(nil),child.buf[child.at:child.end]...))}
+		default:
+			children=append(children,append([]byte(nil),child.buf[child.at:child.end]...))
+		}
 	}
-	out:=makeFMP4Box("trak",joinFMP4(children));return copyMP4Header(trak,out),nil
+	return copyMP4Header(trak,makeFMP4Box("trak",joinFMP4(children))),nil
 }
+
 func rebuildFMP4Stbl(stbl *box)([]byte,error){
 	children:=make([][]byte,0)
 	for _,child:=range stbl.children(0){
@@ -932,15 +956,16 @@ func fmp4U64(value uint64)[]byte{out:=make([]byte,8);binary.BigEndian.PutUint64(
 func fmp4I32(value int32)[]byte{out:=make([]byte,4);binary.BigEndian.PutUint32(out,uint32(value));return out}
 func joinFMP4(parts [][]byte)[]byte{var out []byte;for _,part:=range parts{out=append(out,part...)};return out}
 
-func buildFMP4TrackFragment(track *fmp4Track,indices []int,sequence uint32)([]byte,error){
+func buildFMP4TrackFragment(track *fmp4Track, indices []int, payloads map[fmp4SampleRef][]byte, sequence uint32) ([]byte, error) {
 	if len(indices)==0{return nil,fmt.Errorf("%w: empty media segment",ErrBadMP4)}
 	first:=track.samples[indices[0]]
 	if track.kind=="vide"&&!first.sync{return nil,fmt.Errorf("%w: media segment does not start at a random access sample",ErrBadMP4)}
 	var media []byte
 	for _,i:=range indices{
 		if i<0||i>=len(track.samples){return nil,fmt.Errorf("%w: media sample index out of range",ErrBadMP4)}
-		s:=track.samples[i];if len(s.data)!=int(s.size){return nil,fmt.Errorf("%w: clear sample bytes not fetched",ErrBadMP4)}
-		media=append(media,s.data...)
+		s:=track.samples[i];data:=payloads[fmp4SampleRef{track:track,index:i}]
+		if len(data)!=int(s.size){return nil,fmt.Errorf("%w: clear sample bytes not fetched",ErrBadMP4)}
+		media=append(media,data...)
 	}
 	mfhd:=makeFMP4FullBox("mfhd",0,0,fmp4U32(sequence))
 	tfhd:=makeFMP4FullBox("tfhd",0,0x020000,fmp4U32(track.id))
@@ -948,18 +973,13 @@ func buildFMP4TrackFragment(track *fmp4Track,indices []int,sequence uint32)([]by
 	trunBody:=append(fmp4U32(uint32(len(indices))),fmp4I32(0)...)
 	for _,i:=range indices{
 		s:=track.samples[i]
-		trunBody=append(trunBody,fmp4U32(s.duration)...)
-		trunBody=append(trunBody,fmp4U32(s.size)...)
-		flags:=uint32(0x02000000)
-		if track.kind=="vide"&&!s.sync{flags=0x01010000}
-		trunBody=append(trunBody,fmp4U32(flags)...)
-		trunBody=append(trunBody,fmp4I32(s.composition)...)
+		trunBody=append(trunBody,fmp4U32(s.duration)...);trunBody=append(trunBody,fmp4U32(s.size)...)
+		flags:=uint32(0x02000000);if track.kind=="vide"&&!s.sync{flags=0x01010000}
+		trunBody=append(trunBody,fmp4U32(flags)...);trunBody=append(trunBody,fmp4I32(s.composition)...)
 	}
 	trun:=makeFMP4FullBox("trun",1,0x000f01,trunBody)
 	trafChildren:=[][]byte{tfhd,tfdt,trun}
-	if track.kind=="soun" {
-		if sbgp:=buildRollSampleGroup(track,indices);len(sbgp)>0 { trafChildren=append(trafChildren,sbgp) }
-	}
+	if track.kind=="soun"{if sbgp:=buildRollSampleGroup(track,indices);len(sbgp)>0{trafChildren=append(trafChildren,sbgp)}}
 	traf:=makeFMP4Box("traf",joinFMP4(trafChildren))
 	moof:=makeFMP4Box("moof",append(mfhd,traf...))
 	dataOffset:=int32(len(moof)+8)
@@ -1083,9 +1103,22 @@ func patchHEVCParameterSets(hvcc []byte,level byte)bool{
 	return changed
 }
 
-func parseEditMediaTime(trak *box,timescale int64) int64 { // source edit list is preserved in the init segment
+func parseEditMediaTime(trak *box, timescale int64) int64 {
 	_ = timescale
-	edts:=trak.find("edts");if edts==nil{return 0};elst:=edts.find("elst");if elst==nil||elst.bodyCount()<8{return 0}
-	if elst.buf[elst.bodyAt]==1{if elst.bodyCount()<28{return 0};v:=binary.BigEndian.Uint64(elst.buf[elst.bodyAt+16:elst.bodyAt+24]);if v>math.MaxInt64{return 0};return int64(v)}
-	if elst.bodyCount()<20{return 0};return int64(int32(binary.BigEndian.Uint32(elst.buf[elst.bodyAt+12:elst.bodyAt+16])))
+	if trak==nil{return 0}
+	edts:=trak.find("edts");if edts==nil{return 0}
+	elst:=edts.find("elst");if elst==nil||elst.bodyCount()<8{return 0}
+	version:=elst.buf[elst.bodyAt]
+	count:=be32(elst.buf,elst.bodyAt+4)
+	entrySize:=12
+	if version==1{entrySize=20}else if version!=0{return 0}
+	if count<1||count>1024||int64(elst.bodyAt+8)+count*int64(entrySize)>int64(elst.end){return 0}
+	for i:=int64(0);i<count;i++{
+		at:=elst.bodyAt+8+int(i)*entrySize
+		var mediaTime int64
+		if version==1{mediaTime=int64(binary.BigEndian.Uint64(elst.buf[at+8:at+16]))}else{mediaTime=int64(int32(binary.BigEndian.Uint32(elst.buf[at+4:at+8])))}
+		if mediaTime>=0{return mediaTime}
+	}
+	return 0
 }
+

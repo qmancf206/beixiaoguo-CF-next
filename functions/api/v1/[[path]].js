@@ -9,7 +9,7 @@ import { resolveMediaSourceForDiagnostic } from "../../media-source-diagnostic.j
 import { normalizePlaybackPrefetchOptions } from "../../playback-prefetch-options.js";
 import { buildEmeDirectPlaybackInfo, EME_DIRECT_NO_STORE_HEADERS, normalizePlaybackMediaMode } from "../../playback-mode.js";
 
-const VERSION = "0.1.59";
+const VERSION = "0.1.60";
 const MAX_CLIENTS = 128;
 const MAX_PROFILES = 256;
 const clients = new Map();
@@ -919,10 +919,18 @@ export async function onRequest(context) {
       const warmItems = warmable.slice(0, mediaWarmCount);
       const cacheWarm = {requested:mediaWarmCount,stored:0,skipped:0,failed:0,scheduled:0};
       if (warmItems.length) {
-        const warmResult = await prewarmProtectedMediaBatch(warmItems, request, context.env, session, requestTrace, runtimeName, 2);
-        cacheWarm.stored += warmResult.stored;
-        cacheWarm.skipped += warmResult.skipped;
-        cacheWarm.failed += warmResult.failed;
+        const runWarm = () => prewarmProtectedMediaBatch(
+          warmItems, request, context.env, session, requestTrace, runtimeName, 1
+        );
+        if (typeof context.waitUntil === "function") {
+          cacheWarm.scheduled = warmItems.length;
+          context.waitUntil(runWarm().catch(() => {}));
+        } else {
+          const warmResult = await runWarm();
+          cacheWarm.stored += warmResult.stored;
+          cacheWarm.skipped += warmResult.skipped;
+          cacheWarm.failed += warmResult.failed;
+        }
       }
       debugRecord(session, "info", "playback.prefetch.completed", {
         requested:episodeIds.length,ready,edgePrefetchCount,mediaMode,mediaWarmRequested:mediaWarmCount,

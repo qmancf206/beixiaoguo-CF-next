@@ -1,5 +1,5 @@
-import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.59";
-import { watchGoRuntimeExit } from "./wasm-runtime-lifecycle.js";
+import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.60";
+import { watchGoRuntimeExit } from "./wasm-runtime-lifecycle.js?v=0.1.60";
 
 export const ROUTE_B_LIMITS = Object.freeze({
   maxRequests: 32,
@@ -20,6 +20,36 @@ let wasmRuntimeGeneration = 0;
 let wasmScriptPromise = null;
 let diagnosticInFlight = false;
 let activeRouteBSessionStop = null;
+const routeBFetchers = new Map();
+let routeBFetchRouter = null;
+
+function installRouteBFetchRouter() {
+  if (routeBFetchRouter && globalThis.__BXG_CENC_FETCH_RANGE === routeBFetchRouter) return;
+  const previous = typeof globalThis.__BXG_CENC_FETCH_RANGE === "function"
+    ? globalThis.__BXG_CENC_FETCH_RANGE : null;
+  const router = async (id, offset, count) => {
+    const key = String(id || "");
+    const fetcher = routeBFetchers.get(key);
+    if (fetcher) return fetcher(offset, count);
+    if (!key && previous) return previous(id, offset, count);
+    throw routeBError("cenc-fetch-router-missing", "No active Route B fetcher for layout " + key);
+  };
+  router.__bxgRouteBRouter = true;
+  router.__bxgPrevious = previous;
+  routeBFetchRouter = router;
+  globalThis.__BXG_CENC_FETCH_RANGE = router;
+}
+
+function restoreRouteBFetchRouterIfIdle() {
+  if (routeBFetchers.size !== 0 || !routeBFetchRouter ||
+      globalThis.__BXG_CENC_FETCH_RANGE !== routeBFetchRouter) return;
+  if (typeof routeBFetchRouter.__bxgPrevious === "function") {
+    globalThis.__BXG_CENC_FETCH_RANGE = routeBFetchRouter.__bxgPrevious;
+  } else {
+    delete globalThis.__BXG_CENC_FETCH_RANGE;
+  }
+  routeBFetchRouter = null;
+}
 
 function routeBError(failureClass, message, httpStatus) {
   const error = new Error(message);
@@ -109,7 +139,7 @@ async function ensureWasmScript() {
   if (!wasmScriptPromise) {
     wasmScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/assets/wasm_exec.js?v=0.1.59";
+      script.src = "/assets/wasm_exec.js?v=0.1.60";
       script.async = true;
       script.onload = () => typeof globalThis.Go === "function"
         ? resolve()
@@ -130,7 +160,7 @@ async function ensureCencWasm() {
     let generationPromise;
     const startupPromise = (async () => {
       await ensureWasmScript();
-      const response = await fetch("/assets/cenc-range.wasm?v=0.1.59", {
+      const response = await fetch("/assets/cenc-range.wasm?v=0.1.60", {
         method: "GET", mode: "same-origin", credentials: "same-origin", cache: "force-cache", referrerPolicy: "no-referrer"
       });
       if (!response.ok) throw routeBError("cenc-wasm-http-error", "CENC WASM asset request failed", response.status);
@@ -232,8 +262,16 @@ function parseWasmJSON(raw, label) {
   catch { throw routeBError("cenc-wasm-json-invalid", label + " returned invalid JSON"); }
 }
 
-function decodeWasmBytes(value, label) {
-  if (typeof value !== "string" || !value) throw routeBError("fmp4-segment-empty", label + " is empty");
+function decodeWasmBytes(value, label, allowEmpty = false) {
+  if (value instanceof Uint8Array) {
+    if (value.byteLength === 0 && !allowEmpty) throw routeBError("fmp4-segment-empty", label + " is empty");
+    return value;
+  }
+  if (value == null || value === "") {
+    if (allowEmpty) return new Uint8Array(0);
+    throw routeBError("fmp4-segment-empty", label + " is empty");
+  }
+  if (typeof value !== "string") throw routeBError("fmp4-segment-empty", label + " has unsupported type");
   let binary;
   try { binary = atob(value); } catch { throw routeBError("fmp4-segment-base64-invalid", label + " is not valid base64"); }
   const out = new Uint8Array(binary.length);
@@ -418,6 +456,23 @@ export function findRouteBGopIndex(gops, seconds) {
   return answer;
 }
 
+export function findNextRouteBGopIndex(gops, bufferedEnd, currentTime, isBuffered = () => false) {
+  if (!Array.isArray(gops) || gops.length === 0) return 0;
+  const end = bufferedEnd === null || bufferedEnd === undefined ? NaN : Number(bufferedEnd);
+  const target = Number.isFinite(end) ? end + 0.05 : currentTime;
+  let index = findRouteBGopIndex(gops, target);
+  while (index < gops.length && isBuffered(gops[index])) index++;
+  return index;
+}
+
+export function getRouteBLeaseExpiry(nowMs, mediaExpiresAtMs) {
+  const now = Number(nowMs);
+  const mediaExpiry = Number(mediaExpiresAtMs);
+  if (!Number.isFinite(now) || now <= 0) throw new TypeError("nowMs must be a positive timestamp");
+  if (!Number.isFinite(mediaExpiry) || mediaExpiry <= now) return now;
+  return Math.min(now + 45 * 60 * 1000, mediaExpiry);
+}
+
 function routeBAbortError() {
   const error = routeBError("route-b-start-aborted", "Route B startup was cancelled by a playback change");
   error.name = "AbortError";
@@ -449,16 +504,33 @@ async function awaitRouteBOperation(operation, signal, state) {
   }
 }
 
-function bufferedRangeEndAt(buffer, seconds) {
+function bufferedRangeEndAt(buffer, seconds, tolerance = 0.2) {
   if (!buffer || !buffer.buffered) return null;
   try {
     const ranges = buffer.buffered;
     for (let i = 0; i < ranges.length; i++) {
       const start = ranges.start(i), end = ranges.end(i);
-      if (start <= seconds + 0.2 && end >= seconds - 0.2) return end;
+      if (start <= seconds + tolerance && end >= seconds - tolerance) return end;
     }
   } catch {}
   return null;
+}
+
+function firstBufferedStart(buffer) {
+  if (!buffer || !buffer.buffered) return null;
+  try { return buffer.buffered.length > 0 ? buffer.buffered.start(0) : null; }
+  catch { return null; }
+}
+
+function bufferedRangeCovers(buffer, startSec, endSec, tolerance = 0.02) {
+  if (!buffer || !buffer.buffered || !Number.isFinite(startSec) || !Number.isFinite(endSec) || endSec < startSec) return false;
+  try {
+    const ranges = buffer.buffered;
+    for (let i = 0; i < ranges.length; i++) {
+      if (ranges.start(i) <= startSec + tolerance && ranges.end(i) >= endSec - tolerance) return true;
+    }
+  } catch {}
+  return false;
 }
 
 async function removeBeforeTime(buffer, seconds) {
@@ -490,16 +562,15 @@ async function removeBeforeTime(buffer, seconds) {
 function cleanupRouteBState(state) {
   if (!state || state.disposed) return;
   state.disposed = true;
+  state.keyHex = "";
   for (const controller of state.abortControllers || []) {
     try { controller.abort(); } catch {}
   }
   if (state.api && state.layoutId && state.leaseId) {
     try { state.api.release(state.layoutId, state.leaseId); } catch {}
   }
-  if (globalThis.__BXG_CENC_FETCH_RANGE === state.fetchCallback) {
-    if (typeof state.previousFetchCallback === "function") globalThis.__BXG_CENC_FETCH_RANGE = state.previousFetchCallback;
-    else delete globalThis.__BXG_CENC_FETCH_RANGE;
-  }
+  if (state.layoutId) routeBFetchers.delete(state.layoutId);
+  restoreRouteBFetchRouterIfIdle();
   for (const bytes of state.touchedBuffers || []) {
     try { bytes.fill(0); } catch {}
   }
@@ -509,6 +580,25 @@ function cleanupRouteBState(state) {
   state.rangeCache.clear();
   state.keepAlive = false;
   diagnosticInFlight = false;
+}
+
+async function withRouteBLayoutLease(state, operation) {
+  try {
+    return await operation();
+  } catch (error) {
+    const message = String(error && error.message || error || "");
+    const expired = /CENC layout is not open|CENC layout lease is not active/i.test(message);
+    const nowMs = Date.now();
+    const mediaExpiresAtMs = Number(state.mediaExpiresAtMs);
+    if (!expired || state.disposed || !state.keyHex ||
+        !Number.isFinite(mediaExpiresAtMs) || nowMs >= mediaExpiresAtMs - 5000) {
+      throw error;
+    }
+    // The 45-minute lease is renewable while the signed media URL remains valid.
+    state.expiresAtMs = getRouteBLeaseExpiry(nowMs, mediaExpiresAtMs);
+    await state.api.open(state.layoutId, state.totalBytes, state.keyHex, state.expiresAtMs, state.leaseId);
+    return await operation();
+  }
 }
 
 async function startContinuousFMP4Playback(video, state, emit, options = {}) {
@@ -581,20 +671,36 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     listeners.push(() => target.removeEventListener(name, handler));
   };
   const currentTime = () => Math.max(0, Number(video.currentTime) || 0);
+  const audioTrackInfo = Array.isArray(info.tracks) ? info.tracks.find((track) => track && track.kind === "soun") : null;
+  let audioEndedAtSec = Number(audioTrackInfo && audioTrackInfo.durationSeconds) || 0;
   const currentBufferedEnd = () => {
     const time = currentTime();
-    const videoEnd = bufferedRangeEndAt(videoBuffer, time);
-    const audioEnd = bufferedRangeEndAt(audioBuffer, time);
-    if (videoEnd === null || audioEnd === null) return null;
+    const videoEnd = bufferedRangeEndAt(videoBuffer, time, 0.2);
+    if (videoEnd === null) return null;
+    if (audioEndedAtSec > 0 && time >= audioEndedAtSec - 0.15) return videoEnd;
+    const audioEnd = bufferedRangeEndAt(audioBuffer, time, 0.2);
+    if (audioEnd === null) return null;
+    if (audioEndedAtSec > 0 && audioEnd >= audioEndedAtSec - 0.15) return videoEnd;
     return Math.min(videoEnd, audioEnd);
   };
   const hasCurrentTime = () => currentBufferedEnd() !== null;
   const isGopBuffered = (gop) => {
     if (!gop) return false;
-    const probe = (Number(gop.startSec) + Number(gop.endSec)) / 2;
-    return bufferedRangeEndAt(videoBuffer, probe) !== null && bufferedRangeEndAt(audioBuffer, probe) !== null;
+    const start = Number(gop.startSec), end = Number(gop.endSec);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return false;
+    const margin = Math.min(0.05, (end - start) * 0.1);
+    const probeStart = start + margin;
+    const probeEnd = Math.max(probeStart, end - margin);
+    if (!bufferedRangeCovers(videoBuffer, probeStart, probeEnd, 0.02)) return false;
+    const record = appended.get(gop.index);
+    if ((record && record.audioEmpty) ||
+        (audioEndedAtSec > 0 && probeStart >= audioEndedAtSec - 0.15)) return true;
+    return bufferedRangeCovers(audioBuffer, probeStart, probeEnd, 0.02);
   };
   let recoveryTarget = -1;
+
+
+
   const emitFailure = (error) => {
     if (fatal || stopped) return;
     fatal = true;
@@ -611,7 +717,8 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
   const appendGop = async (index, expectedGeneration) => {
     if (signal && signal.aborted) throw routeBAbortError();
     const raw = parseWasmJSON(await awaitRouteBOperation(
-      state.api.buildGopSegments(state.layoutId, index, state.leaseId), signal, state
+      withRouteBLayoutLease(state, () => state.api.buildGopSegments(state.layoutId, index, state.leaseId)),
+      signal, state
     ), "buildGopSegments");
     const actualStart = Number(raw && raw.startSec), actualEnd = Number(raw && raw.endSec);
     const expected = gops[index];
@@ -622,29 +729,23 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
       throw routeBError("fmp4-gop-timeline-mismatch", "Decoded GOP segment timestamps do not match the parsed seek timeline");
     }
     const v = decodeWasmBytes(raw && raw.videoSegment, "videoSegment");
-    const a = decodeWasmBytes(raw && raw.audioSegment, "audioSegment");
+    const a = decodeWasmBytes(raw && raw.audioSegment, "audioSegment", true);
+    const audioEmpty = a.byteLength === 0;
+    if (audioEmpty && actualStart < audioEndedAtSec) audioEndedAtSec = actualStart;
     if (!active || stopped || expectedGeneration !== generation) {
       v.fill(0); a.fill(0);
       return false;
     }
     try {
       await appendTrackWithQuotaRetry(videoBuffer, v);
-      if (!active || stopped) {
-        a.fill(0);
-        return false;
-      }
-      // Keep the two track timelines atomic. A seek during the video append
-      // must not leave the matching audio fragment out of the SourceBuffers.
-      await appendTrackWithQuotaRetry(audioBuffer, a);
+      if (!active || stopped) { a.fill(0); return false; }
+      if (!audioEmpty) await appendTrackWithQuotaRetry(audioBuffer, a);
     } finally {
       try { v.fill(0); } catch {}
       try { a.fill(0); } catch {}
     }
     if (!active || stopped) return false;
-    // The matching video and audio segments have both been appended. Record
-    // them even when a seek changed the pump generation mid-append so the
-    // new generation does not append the same pair twice.
-    appended.set(index, { startSec: actualStart, endSec: actualEnd });
+    appended.set(index, { startSec: actualStart, endSec: actualEnd, audioEmpty });
     emit("playback.cenc.route-b.continuous.gop-appended", "info", {
       gopIndex: index, startSec: actualStart, endSec: actualEnd,
       videoSamples: Number(raw.videoSamples) || 0,
@@ -654,6 +755,8 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     });
     return true;
   };
+
+
 
   const pruneBackBuffer = async (keepSeconds = ROUTE_B_LIMITS.backBufferSeconds) => {
     const cut = currentTime() - keepSeconds;
@@ -686,16 +789,15 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
       const end = currentBufferedEnd();
       const ahead = end === null ? 0 : Math.max(0, end - time);
       if (ahead >= ROUTE_B_LIMITS.bufferAheadSeconds) break;
-      if (nextGopIndex >= gops.length) {
+      const index = findNextRouteBGopIndex(
+        gops, end, time,
+        (gop) => appended.has(gop.index) && isGopBuffered(gop)
+      );
+      if (index >= gops.length) {
         if (mediaSource.readyState === "open" && !videoBuffer.updating && !audioBuffer.updating) {
           try { mediaSource.endOfStream(); } catch {}
         }
         break;
-      }
-      const index = nextGopIndex;
-      if (appended.has(index) && isGopBuffered(gops[index])) {
-        nextGopIndex++;
-        continue;
       }
       appended.delete(index);
       const appendGeneration = generation;
@@ -705,28 +807,31 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
       if (appendedOk) {
         nextGopIndex = index + 1;
         await pruneBackBuffer();
-      } else {
-        continue;
       }
     }
   };
+
+
 
   const schedulePump = () => {
     if (!active || stopped || fatal || pumpPromise) return pumpPromise || Promise.resolve();
     pumpPromise = Promise.resolve().then(pump).catch(emitFailure).finally(() => {
       pumpPromise = null;
-      if (stopped) cleanupRouteBState(state);
+      if (stopped) {
+        cleanupRouteBState(state);
+        if (activeRouteBSessionStop === stopSession) activeRouteBSessionStop = null;
+      }
     });
     return pumpPromise;
   };
 
   const onSeeking = () => {
     const targetIndex = findRouteBGopIndex(gops, currentTime());
-    if (!hasCurrentTime()) {
-      generation++;
-      if (appended.has(targetIndex)) appended.delete(targetIndex);
-      nextGopIndex = targetIndex;
-    }
+    generation++;
+    recoveryTarget = hasCurrentTime() ? -1 : targetIndex;
+    if (!isGopBuffered(gops[targetIndex])) appended.delete(targetIndex);
+    nextGopIndex = targetIndex;
+    void keepLeaseAlive();
     void schedulePump();
   };
   const onTick = () => {
@@ -745,6 +850,9 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     }
     void schedulePump();
   };
+
+
+
   const onVideoError = () => {
     const mediaError = video.error;
     emitFailure(routeBError("mse-video-element-error",
@@ -791,16 +899,36 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     if (!metadataResult.ok) throw metadataResult.error;
     if (requestedStart > 0) {
       try { video.currentTime = Math.min(requestedStart, Math.max(0, video.duration - 0.25)); } catch {}
+    } else {
+      const vStart = firstBufferedStart(videoBuffer);
+      const aStart = firstBufferedStart(audioBuffer);
+      const commonStart = vStart !== null && aStart !== null ? Math.max(vStart, aStart) : (vStart ?? aStart);
+      if (commonStart !== null && commonStart > 0.05 && commonStart < 1.5 && currentTime() < commonStart) {
+        try { video.currentTime = commonStart; } catch {}
+      }
     }
     const frameResult = await awaitRouteBOperation(frameWait, signal, state);
     if (!frameResult.ok) throw frameResult.error;
     checkAbort();
+    const keepLeaseAlive = () => {
+      if (!active || stopped) return;
+      void withRouteBLayoutLease(state, () => state.api.touch(state.layoutId, state.leaseId)).catch((error) => {
+        emit("playback.cenc.route-b.continuous.lease-touch-failed", "warn", {
+          errorName: String(error && error.name || "Error")
+        });
+      });
+    };
+    const onVisibilityChange = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") keepLeaseAlive();
+    };
     listen(video, "timeupdate", onTick);
     listen(video, "playing", onTick);
+    listen(video, "play", keepLeaseAlive);
     listen(video, "waiting", onTick);
     listen(video, "seeking", onSeeking);
     listen(video, "seeked", onTick);
     listen(video, "error", onVideoError);
+    if (typeof document !== "undefined") listen(document, "visibilitychange", onVisibilityChange);
     const onSignalAbort = () => {
       for (const controller of state.abortControllers || []) {
         try { controller.abort(); } catch {}
@@ -814,14 +942,7 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
       checkAbort();
       if (stopped) throw routeBAbortError();
     }
-    leaseTimer = setInterval(() => {
-      if (!active || stopped) return;
-      Promise.resolve(state.api.touch(state.layoutId, state.leaseId)).catch((error) => {
-        emit("playback.cenc.route-b.continuous.lease-touch-failed", "warn", {
-          errorName: String(error && error.name || "Error")
-        });
-      });
-    }, 30000);
+    leaseTimer = setInterval(keepLeaseAlive, 30000);
     emit("playback.cenc.route-b.continuous.ready", "info", {
       durationSeconds: Number(info.durationSeconds) || null,
       gopCount: gops.length, startupGops: startupCount,
@@ -840,7 +961,6 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
           stopped = true;
           active = false;
           generation++;
-          if (activeRouteBSessionStop === stopSession) activeRouteBSessionStop = null;
           if (leaseTimer) clearInterval(leaseTimer);
           leaseTimer = 0;
           for (const remove of listeners.splice(0)) {
@@ -878,7 +998,10 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
       if (pumpPromise && !stopOptions.fromPump) {
         try { await pumpPromise; } catch {}
       }
-      if (!pumpPromise) cleanupRouteBState(state);
+      if (!pumpPromise) {
+        cleanupRouteBState(state);
+        if (activeRouteBSessionStop === stopSession) activeRouteBSessionStop = null;
+      }
       return stopPromise;
     }
 
@@ -929,8 +1052,8 @@ export async function runRouteBFirstGop(video, input, onDiagnostic = () => {}, o
 export async function runRouteBPreflight(input, onDiagnostic = () => {}, options = {}) {
   if (activeRouteBSessionStop) {
     const previousStop = activeRouteBSessionStop;
-    activeRouteBSessionStop = null;
     try { await previousStop({ restoreOriginal: false }); } catch {}
+    if (activeRouteBSessionStop === previousStop) activeRouteBSessionStop = null;
   }
   if (diagnosticInFlight) throw routeBError("preflight-busy", "A Route B preflight is already running");
   diagnosticInFlight = true;
@@ -963,6 +1086,15 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
     if (!/^[a-fA-F0-9]{32}$/.test(keyHex)) {
       throw routeBError("clear-key-unavailable", "The current playback does not hold a valid 16-byte ClearKey");
     }
+    const nowMs = Date.now();
+    const rawExpiry = Number(input && input.expiresAt) || 0;
+    const rawExpiryMs = rawExpiry > 1e12 ? rawExpiry : rawExpiry * 1000;
+    if (rawExpiryMs > 0 && rawExpiryMs <= nowMs + 5000) {
+      throw routeBError("media-url-expired", "The upstream media URL has expired or is about to expire");
+    }
+    state.mediaExpiresAtMs = rawExpiryMs > nowMs + 5000 ? rawExpiryMs : nowMs + 30 * 60 * 1000;
+    state.expiresAtMs = getRouteBLeaseExpiry(nowMs, state.mediaExpiresAtMs);
+    state.keyHex = keyHex;
 
     const rangeTimeoutMs = options && options.continuousVideo ? 15000 : 8000;
     const fetchRange = async (offsetValue, countValue) => {
@@ -1046,49 +1178,47 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
       maxRangeRequests: ROUTE_B_LIMITS.maxRequests, maxRangeBytes: ROUTE_B_LIMITS.maxRangeBytes
     });
 
-    let metadata = null;
-    try {
-      metadata = await probeDirectMediaMetadata(url.href, {
-        timeoutMs: 4500, maxMoovBytes: ROUTE_B_LIMITS.maxMetadataMoovBytes
-      });
-    } catch (error) {
-      metadata = { ok: false, failureClass: "metadata-probe-exception", errorName: String(error && error.name || "Error") };
+    let mseSupport = null;
+    if (!(options && options.continuousVideo)) {
+      let metadata = null;
+      try {
+        metadata = await probeDirectMediaMetadata(url.href, {
+          timeoutMs: 4500, maxMoovBytes: ROUTE_B_LIMITS.maxMetadataMoovBytes
+        });
+      } catch (error) {
+        metadata = { ok: false, failureClass: "metadata-probe-exception", errorName: String(error && error.name || "Error") };
+      }
+      const videoCodec = metadata && metadata.ok && metadata.videoCodecString ? String(metadata.videoCodecString) : "";
+      const audioCodec = metadata && metadata.ok && metadata.audioCodecString ? String(metadata.audioCodecString) : "";
+      emit(metadata && metadata.ok ? "playback.cenc.route-b.metadata" : "playback.cenc.route-b.metadata-incomplete",
+        metadata && metadata.ok ? "info" : "warn", {
+          mediaHost, ok: !!(metadata && metadata.ok),
+          failureClass: String(metadata && metadata.failureClass || ""),
+          totalBytesMatches: Number(metadata && metadata.totalBytes || 0) === state.totalBytes,
+          moovSize: Number(metadata && metadata.moovSize || 0) || null,
+          hvcCValid: !!(metadata && metadata.hvcCValid),
+          videoCodec: videoCodec.slice(0, 80), audioCodec: audioCodec.slice(0, 40),
+          audioProtectionState: String(metadata && metadata.audioProtectionState || "unknown")
+        });
+      mseSupport = summarizeMseSupport(availableMediaSourceConstructor(), videoCodec, audioCodec);
+      emit("playback.cenc.route-b.mse-capability", "info", Object.assign({ mediaHost }, mseSupport));
     }
-    const videoCodec = metadata && metadata.ok && metadata.videoCodecString
-      ? String(metadata.videoCodecString) : "";
-    const audioCodec = metadata && metadata.ok && metadata.audioCodecString
-      ? String(metadata.audioCodecString) : "";
-    emit(metadata && metadata.ok ? "playback.cenc.route-b.metadata" : "playback.cenc.route-b.metadata-incomplete",
-      metadata && metadata.ok ? "info" : "warn", {
-        mediaHost, ok: !!(metadata && metadata.ok),
-        failureClass: String(metadata && metadata.failureClass || ""),
-        totalBytesMatches: Number(metadata && metadata.totalBytes || 0) === state.totalBytes,
-        moovSize: Number(metadata && metadata.moovSize || 0) || null,
-        hvcCValid: !!(metadata && metadata.hvcCValid),
-        videoCodec: videoCodec.slice(0, 80), audioCodec: audioCodec.slice(0, 40),
-        audioProtectionState: String(metadata && metadata.audioProtectionState || "unknown")
-      });
-
-    const mseSupport = summarizeMseSupport(
-      availableMediaSourceConstructor(), videoCodec, audioCodec
-    );
-    emit("playback.cenc.route-b.mse-capability", "info", Object.assign({ mediaHost }, mseSupport));
 
     state.api = await ensureCencWasm();
-    state.previousFetchCallback = globalThis.__BXG_CENC_FETCH_RANGE;
-    state.fetchCallback = async (_id, offset, count) => fetchRange(Number(offset), Number(count));
-    globalThis.__BXG_CENC_FETCH_RANGE = state.fetchCallback;
     state.layoutId = "route-b-" + (typeof crypto !== "undefined" && crypto.randomUUID
       ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
     state.leaseId = "lease-" + (typeof crypto !== "undefined" && crypto.randomUUID
       ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+    installRouteBFetchRouter();
+    routeBFetchers.set(state.layoutId, (offset, count) => fetchRange(Number(offset), Number(count)));
     emit("playback.cenc.route-b.wasm-start", "info", {
       mediaHost, cencWasmReady: true, cencRangeApiReady: true,
       maxSingleRangeBytes: ROUTE_B_LIMITS.maxSingleRange
     });
     const openedRaw = await state.api.open(
-      state.layoutId, state.totalBytes, keyHex, Date.now() + 120000, state.leaseId
+      state.layoutId, state.totalBytes, keyHex, state.expiresAtMs, state.leaseId
     );
+
     const opened = typeof openedRaw === "string" ? JSON.parse(openedRaw) : openedRaw;
     if (!opened || opened.protected !== true) {
       throw routeBError("cenc-layout-not-protected", "CENC parser did not find a protected layout");

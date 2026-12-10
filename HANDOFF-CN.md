@@ -1,3 +1,13 @@
+### 2026-12-10 · v0.1.60 Route B 连续播放审计修复
+
+- Route B 从实际连续缓冲末端推导下一个 GOP，按完整缓冲区间判断已追加内容；回拖时补中间缺口，首帧有正 composition timestamp 时对齐公共缓冲起点。
+- fMP4 track 索引按 Layout 缓存，音频样本切窗计入 elst.media_time，支持片尾静音；Init Segment 清除 mvhd/tkhd/mdhd 的满时长。WASM fMP4 二进制接口返回 Uint8Array，避免 Base64 中间副本。
+- Route B CENC Range fetchers 按 layoutId 路由；lease 使用真实媒体过期时间、前台 touch 与失效 layout 重开。连续播放跳过重复的独立 metadata/moov 探测。
+- 受保护媒体预热进入 waitUntil 并串行执行；静态模块导入补版本参数，/ 与 /direct.html 设置 no-cache。主播放器切集监听器、设置恢复、全屏对话框和临时 2× 指示已修复。
+- 目前 CI/运行时 smoke 只能证明代码与模拟运行路径；真实浏览器在目标设备上的画面、声音、长暂停恢复和跨 GOP seek 仍需实际播放验收。
+
+---
+
 ### 2026-12-08 · v0.1.58 Route B DEBUG 入口修复
 
 - 修复两个 Route B DEBUG 按钮对播放器内部 `activeRouteBContext.protected` 的硬依赖。现在按当前播放/选中分集发起独立 `mediaMode=eme-direct` no-store 凭据请求；是否为受支持 CENC 由 API 返回决定。

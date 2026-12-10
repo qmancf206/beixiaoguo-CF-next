@@ -30,7 +30,10 @@ if (js.includes("按需 Range 解密尚未迁移到边缘函数") || js.includes
 const referrerMeta = '<meta name="referrer" content="no-referrer">';
 const staticHeaders = await readFile("public/_headers", "utf8");
 if (!html.includes(referrerMeta) || html.indexOf(referrerMeta) > html.indexOf('<link rel="stylesheet"') ||
-    !staticHeaders.includes("Referrer-Policy: no-referrer") || staticHeaders.includes("Referrer-Policy: strict-origin-when-cross-origin")) {
+    !staticHeaders.includes("Referrer-Policy: no-referrer") ||
+    !/^\/\r?\n[ \t]+Cache-Control: no-cache/m.test(staticHeaders) ||
+    !/^\/direct\.html\r?\n[ \t]+Cache-Control: no-cache/m.test(staticHeaders) ||
+    staticHeaders.includes("Referrer-Policy: strict-origin-when-cross-origin")) {
   throw new Error("Route A must suppress Referer at both the document and static response-header layers.");
 }
 if (!js.includes("当前后端返回了受保护标记，但没有返回媒体地址")) throw new Error("播放器必须为缺少边缘媒体地址的旧后端提供明确部署诊断。");
@@ -56,12 +59,35 @@ const cencProbe = await readFile("assets/cenc-probe.js", "utf8");
 const publicCencProbe = await readFile("public/assets/cenc-probe.js", "utf8");
 const routeBSource = await readFile("assets/route-b.js", "utf8");
 const publicRouteB = await readFile("public/assets/route-b.js", "utf8");
+const directAppSource = await readFile("assets/app.js", "utf8");
+const publicDirectApp = await readFile("public/assets/direct-app.js", "utf8");
+const directRuntimeSource = await readFile("assets/openhongguo-runtime.js", "utf8");
+const publicDirectRuntime = await readFile("public/assets/openhongguo-runtime.js", "utf8");
 const lifecycleSource = await readFile("assets/wasm-runtime-lifecycle.js", "utf8");
 const publicLifecycle = await readFile("public/assets/wasm-runtime-lifecycle.js", "utf8");
 const directBuildScript = await readFile("scripts/build-direct-client.mjs", "utf8");
+const releaseWorkflow = await readFile(".github/workflows/release.yml", "utf8");
 const cencRuntimeLifecycleSource = await readFile("functions/cenc-runtime.js", "utf8");
+if (!worker.includes("context.waitUntil(runWarm().catch(() => {}))") ||
+    !worker.includes("runtimeName, 1") ||
+    !releaseWorkflow.split(/\r?\n/).some((line) => line.trim() === "workflow_dispatch:") ||
+    releaseWorkflow.split(/\r?\n/).some((line) => line.trim() === "push:")) {
+  throw new Error("Protected-media warming must be backgrounded with concurrency 1 and releases must remain manual.");
+}
 const rootGoMod = await readFile("go.mod", "utf8");
 if (routeBSource !== publicRouteB ||
+    directAppSource !== publicDirectApp ||
+    directRuntimeSource !== publicDirectRuntime ||
+    !directAppSource.includes('openhongguo-runtime.js?v=' + version) ||
+    !directAppSource.includes('local-data.js?v=' + version) ||
+    !directAppSource.includes('clear-key.js?v=' + version) ||
+    !directRuntimeSource.includes('const RUNTIME_ASSET_VERSION = "' + version + '"') ||
+    !directRuntimeSource.includes('wasm_exec.js?v=" + RUNTIME_ASSET_VERSION') ||
+    !directRuntimeSource.includes('openhongguo.wasm?v=" + RUNTIME_ASSET_VERSION') ||
+    !routeBSource.includes("findNextRouteBGopIndex") ||
+    !routeBSource.includes("bufferedRangeCovers") ||
+    !routeBSource.includes("routeBFetchers = new Map()") ||
+    !routeBSource.includes("expiresAtMs") ||
     lifecycleSource !== publicLifecycle ||
     !routeBSource.includes("cenc-probe.js?v=" + version) ||
     !routeBSource.includes("/assets/wasm_exec.js?v=" + version) ||
@@ -294,7 +320,7 @@ const prefetchStart = worker.indexOf('if (parts[0] === "prefetch") {');
 const prefetchEnd = worker.indexOf('if (parts[0] === "play" && parts[1]) {', prefetchStart);
 const prefetchBranch = prefetchStart >= 0 && prefetchEnd > prefetchStart ? worker.slice(prefetchStart, prefetchEnd) : "";
 if (!prefetchBranch.includes("normalizePlaybackPrefetchOptions") ||
-    !prefetchBranch.includes("mediaWarmCount") || !prefetchBranch.includes("prewarmProtectedMediaBatch(warmItems") ||
+    !prefetchBranch.includes("mediaWarmCount") || !prefetchBranch.includes("prewarmProtectedMediaBatch") ||
     prefetchBranch.includes('"PREFETCH_DISABLED"')) {
   throw new Error("The edge prefetch API must validate user-selected parse/warm counts and cap full-media warming separately.");
 }

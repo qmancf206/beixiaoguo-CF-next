@@ -1,3 +1,16 @@
+## [0.1.60] - 2026-12-10
+
+### Route B 连续播放与边缘资源稳定性修复
+- 调度按当前播放位置所在连续缓冲区的末端选择下一个 GOP；回拖到旧缓冲段时优先补齐中间缺口，并用严格区间覆盖检测避免把相邻短 GOP 误判为已缓冲。
+- CENC fMP4 轨道表缓存于 Layout；音频切窗计入 elst.media_time；允许音轨先结束的静音片尾 GOP 只追加视频，不因此终止播放。Init Segment 中 mvhd/tkhd/mdhd 时长归零。
+- CENC WASM 的 fMP4 段直接返回 Uint8Array，降低 JSON/Base64 往返和瞬时内存放大；Range 回调按 layout ID 隔离。Route B 预热跳过重复的独立 moov 探测。
+- 租约按上游真实 expiresAt 计算、上限 45 分钟，恢复前台/继续播放/seek 时主动 touch，并对失效 layout 尝试在 URL 未过期时重开。
+- 受保护媒体预热移至 context.waitUntil，串行度降为 1；补齐模块缓存版本参数与首页/全直连页 no-cache。
+- 修正切集 loadedmetadata 监听器、设置重置/日志、全屏弹窗、收起播放器状态与临时 2× UI；文档基线同步到 v0.1.60。
+
+### 验证边界
+- 回归测试覆盖 GOP 缺口调度、AAC priming 与静音片尾；实际验收仍需区分 Node/Go/WASM、Pages/Workers smoke 和真实浏览器画面/音频。CI 通过本身不代表真实 CDN 上的连续有声播放已人工确认。
+
 ## [0.1.58] - 2026-12-08
 
 ### 修复 Route B DEBUG 两个入口无有效反馈

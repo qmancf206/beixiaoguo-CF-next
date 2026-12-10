@@ -23,11 +23,12 @@
   let activeRouteBContext = null;
   let routeBPlaybackDisposer = null;
   let routeBStartupAbortController = null;
+  let playbackListenersController = null;
   let routeBStartupPromise = null;
   let routeBStopPromise = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.59";
+  const APP_VERSION = "0.1.60";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -487,8 +488,12 @@
     $("#playback-settings-browser-count").value=String(playbackSettings.browserPreloadCount);
     $("#playback-settings-media-mode").value=playbackSettings.mediaMode;
   }
-  function openPlaybackSettings() {
-    renderPlaybackSettings();const dialog=$("#playback-settings-dialog");if(!dialog.open)dialog.showModal();
+  async function openPlaybackSettings() {
+    const panel = $("#playback-panel"), video = $("#web-player");
+    if (isPlayerSystemFullscreen(panel, video)) await exitPlayerSystemFullscreen(video).catch(() => {});
+    renderPlaybackSettings();
+    const dialog = $("#playback-settings-dialog");
+    if (!dialog.open) dialog.showModal();
   }
   function applyPlaybackSettingsToCurrentPlayback(previous,next) {
     const playback=state.playback;
@@ -527,8 +532,8 @@
     try{window.localStorage.setItem(PLAYBACK_SETTINGS_STORAGE_KEY,JSON.stringify(next));}
     catch(_){showToast("浏览器未允许本地存储，设置只在当前页面暂时生效");}
     applyPlaybackSettingsToCurrentPlayback(previous,next);
-    debugWrite("info","playback.settings.saved",{deviceClass:playbackDeviceClass(),edgePrefetchCount:next.edgePrefetchCount,
-      edgeMediaWarmCount:next.edgeMediaWarmCount,browserPreloadCount:next.browserPreloadCount});
+    debugWrite("info","playback.settings.saved",{deviceClass:playbackDeviceClass(),mediaMode:next.mediaMode,
+      edgePrefetchCount:next.edgePrefetchCount,edgeMediaWarmCount:next.edgeMediaWarmCount,browserPreloadCount:next.browserPreloadCount});
     $("#playback-settings-dialog").close();showToast("播放缓存设置已保存并应用");
   }
   function resetPlaybackSettings() {
@@ -536,6 +541,7 @@
     $("#playback-settings-edge-count").value=String(defaults.edgePrefetchCount);
     $("#playback-settings-media-warm").value=String(defaults.edgeMediaWarmCount);
     $("#playback-settings-browser-count").value=String(defaults.browserPreloadCount);
+    $("#playback-settings-media-mode").value=defaults.mediaMode;
     savePlaybackSettings();
   }
   function debugBundle() {
@@ -558,7 +564,9 @@
     };
   }
 
-  function openDebugPanel() {
+  async function openDebugPanel() {
+    const panel = $("#playback-panel"), video = $("#web-player");
+    if (isPlayerSystemFullscreen(panel, video)) await exitPlayerSystemFullscreen(video).catch(() => {});
     const dialog = $("#debug-dialog");
     if (!dialog.open) dialog.showModal();
     renderDebugPanel();
@@ -1624,6 +1632,10 @@
 
   function stopPlayback() {
     state.playback.requestId = (Number(state.playback.requestId) || 0) + 1;
+    if (playbackListenersController) {
+      try { playbackListenersController.abort(); } catch {}
+      playbackListenersController = null;
+    }
     if (routeBStartupAbortController) {
       try { routeBStartupAbortController.abort(); } catch {}
       routeBStartupAbortController = null;
@@ -1915,7 +1927,7 @@
         '<option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option>' +
         '<option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>' +
         '<option value="2.5">2.5×</option><option value="3">3×</option></select></label>' +
-        '' +
+        '<button id="player-hold-speed" class="player-action hold-speed-button" type="button" aria-label="按住临时 2 倍速">按住 2×</button>' +
         '<button id="player-cast" class="player-action" type="button" title="投屏到 hongguoTV">投屏</button>' +
         '<button id="player-pip" class="player-action" type="button" hidden>画中画</button>' +
         '<button id="player-web-fullscreen" class="player-action" type="button" aria-pressed="false">网页全屏</button>' +
@@ -1924,7 +1936,7 @@
         '<button id="player-debug" class="player-action" type="button" title="打开 DEBUG 日志与 Route B 诊断">DEBUG</button>' +
         '<button id="player-close" class="player-close" type="button">收起</button></div>' +
         '<div id="player-stage" class="player-stage"><video id="web-player" controls playsinline webkit-playsinline disableRemotePlayback x-webkit-airplay="deny" preload="auto"></video><div id="player-preload-container" class="player-preload-container" aria-hidden="true"></div>' +
-        '' +
+        '<div id="player-speed-indicator" class="player-speed-indicator" aria-live="polite" hidden>临时 2×</div>' +
         '</div>' +
         '<div class="player-nav"><button id="player-prev" type="button">上一集</button><button id="player-next" type="button">下一集</button></div>' +
         '<div id="playback-status" class="playback-status" role="status">选择集数开始播放</div></section>' +
@@ -1959,6 +1971,7 @@
           return;
         }
         stopPlayback();
+        state.playback.index = -1;
         panel.hidden = true;
       });
       $("#player-prev").addEventListener("click", () => changeEpisode(-1));
@@ -2361,6 +2374,11 @@
     updateMediaSessionMetadata();
     setMediaSessionPlaybackState("paused");
     const requestID = ++playback.requestId;
+    if (playbackListenersController) {
+      try { playbackListenersController.abort(); } catch {}
+    }
+    playbackListenersController = new AbortController();
+    const playbackEventSignal = playbackListenersController.signal;
     const previousRouteBStartupPromise=routeBStartupPromise;
     if(routeBStartupAbortController){
       try{routeBStartupAbortController.abort();}catch{}
@@ -2421,7 +2439,7 @@
           : "路线 A 未收到有效的直连媒体地址或 ClearKey；本次不会静默回退到 CF 兼容模式。");
       }
       if(info.protected&&!info.src){
-        status.textContent="当前后端返回了受保护标记，但没有返回媒体地址。请确认部署版本为 0.1.53；如果是路线 A，请在 DEBUG 检查 playback.cenc.eme-direct.* 事件。";
+        status.textContent="当前后端返回了受保护标记，但没有返回媒体地址。请确认部署版本为 " + APP_VERSION + "；如果是路线 A，请在 DEBUG 检查 playback.cenc.eme-direct.* 事件。";
         return;
       }
       playback.quality = info.quality || chosen;
@@ -2435,10 +2453,11 @@
       status.textContent = "已取得 " + (info.quality || "自动") + " 播放流" +
         (info.protected ? (playbackSettings.mediaMode==="eme-direct"?" · 原生 EME 直连":playbackSettings.mediaMode==="route-b"?" · Route B 浏览器连续 MSE":" · CF 兼容解密") : " · 直接视频流") + "。正在连接视频…";
       const target = Math.max(0, Number(resumeAt) || 0);
-      if (target > 0) {
+      if (target > 0 && !(info.protected && playbackSettings.mediaMode === "route-b")) {
         video.addEventListener("loadedmetadata", () => {
+          if (requestID !== playback.requestId) return;
           try { video.currentTime = Math.min(target, Math.max(0, video.duration - 1)); } catch (_) {}
-        }, {once:true});
+        }, { once: true, signal: playbackEventSignal });
       }
       let routeBMediaHost = "";
       video.onerror = () => {
@@ -2475,13 +2494,14 @@
         }else status.textContent="浏览器无法播放此视频（媒体错误 "+code+"）。可尝试切换画质或使用其他浏览器。";
       };
       video.addEventListener("loadedmetadata", () => {
+        if (requestID !== playback.requestId) return;
         removeBrowserPreload(episode.id);
         syncBrowserPreloads(index);
         if(emeDirectState){
           emeDirectState.loadedMetadataSeen=true;
           debugWrite("info","playback.cenc.eme-direct.media-opened",{episodeNumber,mediaHost:emeDirectState.mediaHost,...mediaElementDiagnostics(video)});
         }
-      }, {once:true});
+      }, { once: true, signal: playbackEventSignal });
       video.preload="auto";
       if(info.protected&&playbackSettings.mediaMode==="eme-direct"){
         const mediaURL=new URL(info.src,window.location.origin);

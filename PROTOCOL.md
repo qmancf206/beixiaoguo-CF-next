@@ -2,7 +2,7 @@
 
 ## 1. 默认架构
 
-Next 保留完整 CF 应用和全直连实验；混合模式内有两条 CENC 路径。默认是 CF Range 解密兼容模式，用户可在「⚙ 设置」切换到路线 A（原生 EME、视频正文直连）。主页 DEBUG 仍可独立打开 /direct.html；全直连页 DEBUG 也可返回主页。任何路径失败都不静默切换到另一条路径。
+Next 保留完整 CF 应用和全直连实验；混合模式默认是 CF Range 解密兼容模式，主页播放设置提供路线 A（原生 EME、视频正文直连）与 Route B（浏览器 Range/WASM CENC 连续双轨 MSE）实验选项。Route B 的代码路径已开放，但首帧、音频、片尾静音、长暂停恢复与跨 GOP seek 仍必须在真实浏览器中分别验收；CI、WASM build 与 runtime smoke 不等于真实媒体播放证明。主页 DEBUG 仍可独立打开 /direct.html；全直连页会自动初始化 SDK 并尝试加载推荐，不能再把“初始请求保持关闭”作为当前实现规则。任何路径失败都不静默切换到另一条路径。
 
 ## 2. 两种真实链路
 
@@ -10,9 +10,9 @@ Next 保留完整 CF 应用和全直连实验；混合模式内有两条 CENC �
 
 浏览器 → 同站 `/api/v1/*` → Cloudflare Pages Functions/Worker → openhongguo SDK/上游 API。普通非保护媒体由 HTMLVideoElement 直连上游；CENC 受保护媒体由 CF 按 Range 逐段读取、解密并返回浏览器。
 
-### 混合路线 A（主页可选）
+### 混合路线 A（主页实验选项）
 
-API 和播放模型仍由 CF 处理，播放信息通过 no-store 响应把短时上游地址及 ClearKey 临时交给当前页面；HTMLVideoElement + EME ClearKey 直接向上游请求视频正文，绕过 `/api/v1/media/*`。密钥不得进入 DEBUG、localStorage、观看历史或服务器日志。此模式失败不自动回退；路线 B 另行试验。
+API 和播放模型仍由 CF 处理，播放信息通过 no-store 响应把短时上游地址及 ClearKey 临时交给当前页面；HTMLVideoElement + EME ClearKey 直接向上游请求视频正文，绕过 `/api/v1/media/*`。密钥不得进入 DEBUG、localStorage、观看历史或服务器日志。此模式失败不自动回退；Route B 是另一条独立实验路径，二者必须分别验证，不得把任一模式的播放事件等同于有声验收。
 
 ### 全直连实验（/direct.html）
 
