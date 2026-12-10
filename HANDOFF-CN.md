@@ -1,3 +1,10 @@
+### 2026-12-11 · v0.1.63 Route B 默认与 DEBUG opt-in
+
+- 主页受保护 CENC 视频默认选 Route B，兼容模式作为手动备选；通过迁移标记将旧版 edge 默认值迁到 Route B 一次，保留其他缓存/预取数值。
+- DEBUG 总开关位于播放设置，默认关闭；关闭时主页面/播放器 DEBUG 按钮隐藏、前端 debugWrite 与 X-BXG-Debug header 停用，服务端请求 trace 与会话日志也不记录。重新开启后才加载本地历史并恢复诊断收集。
+- 版本更新到 v0.1.63；必须验证 Linux/Windows npm test、Pages/Workers smoke、默认值迁移以及 DEBUG header/logging 门禁。不发布 Release，不部署生产 CF。
+
+---
 ### 2026-12-10 · v0.1.62 GOP PTS 边界与缓存命中修复
 
 - 根因进一步收敛为 GOP end 使用下一 GOP 同步样本 PTS：正 composition offset 的 HEVC IDR 会使当前 GOP 结束时间虚高；`gopPresentationWindow` 现只基于 GOP 自有样本计算 min PTS 与 max(PTS+duration)，并同时用于 `BuildFMP4GopSegments` 与元数据 GOP 时间表。

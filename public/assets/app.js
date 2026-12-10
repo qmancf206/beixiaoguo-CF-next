@@ -28,8 +28,10 @@
   let routeBStopPromise = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.62";
+  const DEBUG_ENABLED_STORAGE_KEY = "beixiaoguo.cf.debug-enabled.v1";
+  const APP_VERSION = "0.1.63";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
+  const PLAYBACK_MODE_DEFAULT_MIGRATION_KEY = "beixiaoguo.cf.route-b-default.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
     const ua = String(navigator.userAgent || "");
@@ -42,8 +44,8 @@
   }
   function recommendedPlaybackSettings() {
     return playbackDeviceClass() === "desktop"
-      ? {edgePrefetchCount:3,edgeMediaWarmCount:1,browserPreloadCount:1,mediaMode:"edge"}
-      : {edgePrefetchCount:2,edgeMediaWarmCount:1,browserPreloadCount:0,mediaMode:"edge"};
+      ? {edgePrefetchCount:3,edgeMediaWarmCount:1,browserPreloadCount:1,mediaMode:"route-b"}
+      : {edgePrefetchCount:2,edgeMediaWarmCount:1,browserPreloadCount:0,mediaMode:"route-b"};
   }
   function clampPlaybackSetting(value,max,fallback) {
     const number=Number(value);
@@ -55,19 +57,40 @@
       edgePrefetchCount:clampPlaybackSetting(source.edgePrefetchCount,MAX_EDGE_PREFETCH_COUNT,fallback.edgePrefetchCount),
       edgeMediaWarmCount:clampPlaybackSetting(source.edgeMediaWarmCount,MAX_EDGE_MEDIA_WARM_COUNT,fallback.edgeMediaWarmCount),
       browserPreloadCount:clampPlaybackSetting(source.browserPreloadCount,MAX_BROWSER_PRELOAD_COUNT,fallback.browserPreloadCount),
-      mediaMode:source.mediaMode==="route-b"?"route-b":"edge"
+      mediaMode:source.mediaMode==="route-b"?"route-b":source.mediaMode==="edge"?"edge":fallback.mediaMode
     };
   }
   function loadPlaybackSettings() {
     const fallback=recommendedPlaybackSettings();
     try {
       const saved=JSON.parse(window.localStorage.getItem(PLAYBACK_SETTINGS_STORAGE_KEY)||"null");
-      return saved?normalizePlaybackSettings(saved,fallback):fallback;
+      if (!saved) {
+        try { window.localStorage.setItem(PLAYBACK_MODE_DEFAULT_MIGRATION_KEY,"1"); } catch (_) {}
+        return fallback;
+      }
+      const settings=normalizePlaybackSettings(saved,fallback);
+      let migrated=false;
+      try { migrated=window.localStorage.getItem(PLAYBACK_MODE_DEFAULT_MIGRATION_KEY)==="1"; } catch (_) {}
+      if (!migrated) {
+        // The previous app defaulted to CF compatibility mode. Move old installs
+        // to Route B once while preserving the other per-device cache settings.
+        settings.mediaMode="route-b";
+        try {
+          window.localStorage.setItem(PLAYBACK_SETTINGS_STORAGE_KEY,JSON.stringify(settings));
+          window.localStorage.setItem(PLAYBACK_MODE_DEFAULT_MIGRATION_KEY,"1");
+        } catch (_) {}
+      }
+      return settings;
     } catch(_){return fallback;}
   }
+  function loadDebugModeEnabled() {
+    try { return window.localStorage.getItem(DEBUG_ENABLED_STORAGE_KEY)==="1"; }
+    catch (_) { return false; }
+  }
   let playbackSettings=loadPlaybackSettings();
+  let debugEnabled=loadDebugModeEnabled();
   const MAX_DEBUG_ENTRIES = 180;
-  let debugEntries = loadDebugEntries();
+  let debugEntries = debugEnabled ? loadDebugEntries() : [];
   let serverDebugEntries = [];
   let serverDebugRuntime = null;
   let imageHeadDiagnosticStarted = false;
@@ -270,7 +293,42 @@
     return "[unsupported]";
   }
 
+  function syncDebugModeUI() {
+    const button=$("#debug-log-button");
+    if(button)button.hidden=!debugEnabled;
+    const playerButton=$("#player-debug");
+    if(playerButton)playerButton.hidden=!debugEnabled;
+    const count=$("#debug-log-count");
+    if(count)count.textContent=debugEnabled?String(debugEntries.length+serverDebugEntries.length):"";
+    const toggle=$("#playback-settings-debug-mode");
+    if(toggle)toggle.checked=debugEnabled;
+    if(!debugEnabled){
+      const dialog=$("#debug-dialog");
+      if(dialog&&dialog.open)dialog.close();
+    }
+  }
+
+  function setDebugMode(enabled) {
+    const wasEnabled=debugEnabled;
+    debugEnabled=Boolean(enabled);
+    try{window.localStorage.setItem(DEBUG_ENABLED_STORAGE_KEY,debugEnabled?"1":"0");}catch(_){}
+    if(debugEnabled&&!wasEnabled){
+      debugEntries=loadDebugEntries();
+      serverDebugEntries=[];
+      serverDebugRuntime=null;
+    }else if(!debugEnabled){
+      // Keep existing localStorage history for an explicit future opt-in, but
+      // stop collecting and release the in-memory copy immediately.
+      debugEntries=[];
+      serverDebugEntries=[];
+      serverDebugRuntime=null;
+    }
+    syncDebugModeUI();
+    if(debugEnabled&&!wasEnabled)debugWrite("info","debug.mode.enabled",{localStorageOnly:true});
+  }
+
   function debugWrite(level, event, detail) {
+    if(!debugEnabled)return;
     const entry = {time:new Date().toISOString(),level,event};
     if (detail && typeof detail === "object") {
       Object.entries(detail).slice(0,80).forEach(([key,value]) => {
@@ -286,6 +344,7 @@
   }
 
   function captureEdgeTrace(response) {
+    if(!debugEnabled)return;
     const raw = response && response.headers ? response.headers.get("X-BXG-Debug") : "";
     const traceId = response && response.headers ? (response.headers.get("X-BXG-Trace-ID") || "") : "";
     if (!raw) {
@@ -351,6 +410,7 @@
   }
 
   function renderDebugPanel() {
+    if(!debugEnabled)return;
     const count = $("#debug-log-count");
     if (count) count.textContent = String(debugEntries.length + serverDebugEntries.length);
     const runtime = serverDebugRuntime || {};
@@ -487,6 +547,7 @@
     $("#playback-settings-media-warm").value=String(playbackSettings.edgeMediaWarmCount);
     $("#playback-settings-browser-count").value=String(playbackSettings.browserPreloadCount);
     $("#playback-settings-media-mode").value=playbackSettings.mediaMode;
+    $("#playback-settings-debug-mode").checked=debugEnabled;
   }
   async function openPlaybackSettings() {
     const panel = $("#playback-panel"), video = $("#web-player");
@@ -528,9 +589,11 @@
       browserPreloadCount:$("#playback-settings-browser-count").value,
       mediaMode:$("#playback-settings-media-mode").value
     });
+    const nextDebugEnabled=$("#playback-settings-debug-mode").checked;
     playbackSettings=next;
     try{window.localStorage.setItem(PLAYBACK_SETTINGS_STORAGE_KEY,JSON.stringify(next));}
     catch(_){showToast("浏览器未允许本地存储，设置只在当前页面暂时生效");}
+    setDebugMode(nextDebugEnabled);
     applyPlaybackSettingsToCurrentPlayback(previous,next);
     debugWrite("info","playback.settings.saved",{deviceClass:playbackDeviceClass(),mediaMode:next.mediaMode,
       edgePrefetchCount:next.edgePrefetchCount,edgeMediaWarmCount:next.edgeMediaWarmCount,browserPreloadCount:next.browserPreloadCount});
@@ -542,6 +605,7 @@
     $("#playback-settings-media-warm").value=String(defaults.edgeMediaWarmCount);
     $("#playback-settings-browser-count").value=String(defaults.browserPreloadCount);
     $("#playback-settings-media-mode").value=defaults.mediaMode;
+    $("#playback-settings-debug-mode").checked=false;
     savePlaybackSettings();
   }
   function debugBundle() {
@@ -565,6 +629,7 @@
   }
 
   async function openDebugPanel() {
+    if(!debugEnabled){showToast("DEBUG 默认关闭，请在设置中开启诊断模式。");return;}
     const panel = $("#playback-panel"), video = $("#web-player");
     if (isPlayerSystemFullscreen(panel, video)) await exitPlayerSystemFullscreen(video).catch(() => {});
     const dialog = $("#debug-dialog");
@@ -576,6 +641,8 @@
   async function request(path, options) {
     options = options || {};
     const headers = Object.assign({"Accept":"application/json","X-BXG-Session":playbackClientId}, options.headers || {});
+    if(debugEnabled)headers["X-BXG-Debug"]="1";
+    else delete headers["X-BXG-Debug"];
     const endpoint = safeEndpoint(path);
     const method = String(options.method || "GET").toUpperCase();
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -1942,8 +2009,9 @@
         '<div id="playback-status" class="playback-status" role="status">选择集数开始播放</div></section>' +
         '<h3 class="episode-heading">选集</h3><div class="episode-grid">' +
         episodes.map((ep) => '<button class="episode-chip" type="button" data-episode-id="' + escapeHTML(ep.id) + '" data-episode-number="' + escapeHTML(ep.number || "") + '"' + (ep.playable === false ? ' disabled title="当前分集不可播放"' : '') + '>' + escapeHTML("第 " + (ep.number || "") + " 集") + '</button>').join("") +
-        '</div><div class="player-note">支持 0.5–3 倍速、按住临时 2×、上下滑切集和自动连播。可直接播放的非受保护流由浏览器尝试播放；渐进式 MP4 CENC 受保护流由 Cloudflare 边缘函数按需 Range 解密。若播放失败，可打开 DEBUG 面板复制诊断包。电视接力需要家庭局域网内的 N1 或本地助手。</div>';
+        '</div><div class="player-note">支持 0.5–3 倍速、按住临时 2×、上下滑切集和自动连播。受保护 CENC 视频默认优先使用 Route B 浏览器直连连续播放；若当前分集或设备不兼容，可在设置中切换 CF 兼容模式。需要排障时可在设置里开启 DEBUG 诊断。电视接力需要家庭局域网内的 N1 或本地助手。</div>';
 
+      syncDebugModeUI();
       const detailCoverImage = body.querySelector(".detail-hero img");
       if (detailCoverImage) {
         detailCoverImage.addEventListener("load", () => {
@@ -3139,5 +3207,6 @@
   });
   window.addEventListener("pagehide", () => setPlaybackActivity(false));
 
+  syncDebugModeUI();
   loadView("discover", false);
 })();

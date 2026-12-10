@@ -4,11 +4,12 @@
 
 xiaobei206/beixiaoguo-CF-next 是匿名浏览器客户端直连分级实验线。目标是完整保留贝小果 CF 版功能，同时以可切换、可诊断的方式探索浏览器直连。它不是要把全部媒体默认改成 CF 代理，也不是只为 CORS 写的诊断器。生产参考仓库 xiaobei206/beixiaoguo-CF 必须保持只读。
 
-## 当前阶段：v0.1.62 — Route B 连续双轨 MSE 处于真实播放验收阶段
+## 当前阶段：v0.1.63 — Route B 默认播放与 DEBUG opt-in
 
-- 主页混合模式提供 Route B 连续 GOP 双 SourceBuffer 实验选项；路线 A 不在主页播放选项内，全直连路径保留在独立 `/direct.html`。
-- v0.1.62 按 GOP 自有样本的 min PTS / max(PTS+duration) 计算 fMP4 展示区间，避免下一 GOP IDR 的 composition offset 虚高当前 GOP 的 end；缓冲缺口有 generation-aware 防重复追加护栏，追加事件记录视频/音频 SourceBuffer ranges，Range cache 命中不再长期保留副本。
-- Go/Node/WASM 及 Pages/Workers smoke 通过后，仍须在测试站验证到 12 秒附近 GOP 连续推进、有声播放、音画同步、seek 和长暂停恢复；CI 通过不等于真实播放器验收通过。
+- 主页受保护 CENC 视频默认使用 Route B 连续双轨 MSE，CF 兼容模式作为手动备选；旧的兼容模式默认值迁移到 Route B 一次，预取/预加载数量保留。路线 A 不在主页播放选项内，全直连路径保留在独立 `/direct.html`。
+- v0.1.62 的 GOP 自有 PTS 窗口、generation-aware 防重复追加护栏、视频/音频 SourceBuffer 诊断与 Range cache 副本处理继续保留。
+- DEBUG 诊断开关位于播放设置，默认关闭；关闭时不增加前端日志、不发送 X-BXG-Debug、不保存服务端该会话日志。需要排障时手动开启。
+- CI/Pages/Workers smoke 不等于真实有声播放验收；仍须验证 GOP 连续推进、画面/声音、音画同步、seek 和长暂停恢复。
 - 预热改为后台 waitUntil + 并发 1；内外层模块与 WASM 资源缓存标识统一到 v0.1.60，首页和全直连页 HTML 使用 no-cache。
 - 必须把 Go/native tests、Node tests、WASM build、Pages/Workers smoke、CI 和真实浏览器验收分开记录。Route B 当前仍不能仅凭 CI 声称目标设备已连续有声播放成功；需实际验证首帧、片尾静音、长暂停/切后台、回拖补洞及快速切集。
 - 生产参考仓库 xiaobei206/beixiaoguo-CF 只读，不因 Next 实验自动部署生产。

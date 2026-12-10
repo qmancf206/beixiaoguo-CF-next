@@ -1,6 +1,8 @@
-## 当前版本：v0.1.62（2026-12-10）
+## 当前版本：v0.1.63（2026-12-11）
 
-- Route B 连续双轨 MSE 仍是实验路线；GOP 展示时间窗现在按 GOP 自有样本的 min PTS / max PTS+duration 计算，不再受下一 GOP IDR 的 composition offset 虚高影响。重复追加被拦截，每条 GOP 日志包含视频/音频缓冲区间；真实画面、声音、缓冲恢复与跨 GOP seek 仍待浏览器验收。
+- 受保护 CENC 视频默认使用 Route B 连续双轨 MSE，CF 兼容模式作为手动备选；旧设置会迁移到 Route B 一次，其他预取/预加载数值保留。
+- DEBUG 诊断总开关默认关闭：不加载/新增诊断日志、不显示 DEBUG 入口，也不发送服务端 DEBUG 请求头；需要排障时在播放设置里开启。
+- GOP 展示时间窗按 GOP 自有样本的 min PTS / max PTS+duration 计算；重复追加保护、双轨缓冲范围诊断和 Range cache 命中副本处理均已覆盖自动化回归。真实画面、声音、缓冲恢复与跨 GOP seek 仍需浏览器验收。
 - 连续缓冲/seek 回补、AAC edit-list 与静音片尾、lease 恢复、按 layout 隔离 Range callback 已纳入实现。
 - CENC fMP4 track 索引缓存，WASM fMP4 二进制输出改为 Uint8Array；受保护媒体预热通过 waitUntil 后台串行执行，静态资源的版本参数及 HTML 缓存策略已同步。
 - 完整 CI 和 Pages/Workers smoke 不等价于目标浏览器上的真实有声播放验证；版本迭代不自动部署生产 CF，也不自动创建 Release。

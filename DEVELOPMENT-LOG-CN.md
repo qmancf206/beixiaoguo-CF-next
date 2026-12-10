@@ -1,3 +1,10 @@
+## [0.1.63] - 2026-12-11
+
+- 受保护 CENC 视频默认路线改为 Route B，兼容模式变为手动备选；新增一次性迁移标记，把旧的 edge 默认偏好迁到 Route B，同时保留用户的预取/预加载数量。
+- 播放设置新增 DEBUG 诊断总开关，默认关闭。关闭时不读取本地历史到内存、不产生前端新日志、隐藏两个 DEBUG 入口、不发 X-BXG-Debug；服务端 trace/debug bucket 仅在显式请求头存在时记录，并在关停请求中清理会话桶。
+- 版本与 HTML/JS/API/cache query 同步到 v0.1.63；新增 Route B 默认和 DEBUG opt-in 自动化门禁，完整 CI 与真实播放验收继续分开记录。不创建 Release、不部署生产 CF。
+
+---
 ## [0.1.62] - 2026-12-10
 
 - 真实浏览器诊断发现 GOP 2 被重复追加 162 次，播放头约 11.5 秒但缓冲末端停在 8.27 秒。进一步核对 fMP4 源码后，发现 GOP end 曾取下一 GOP IDR 的 presentation timestamp，正 CTTS/B 帧重排可让其虚高。

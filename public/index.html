@@ -13,8 +13,8 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <title>贝小果 Lite · 短剧时间</title>
-  <link rel="stylesheet" href="/assets/app.css?v=0.1.62">
-  <script defer src="/assets/app.js?v=0.1.62"></script>
+  <link rel="stylesheet" href="/assets/app.css?v=0.1.63">
+  <script defer src="/assets/app.js?v=0.1.63"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -32,7 +32,7 @@
         <span class="lan-pill"><span></span> Cloudflare 边缘版</span>
         <button id="install-app-button" class="install-button" type="button" aria-label="添加贝小果到桌面">⇧ 添加到桌面</button>
         <button id="playback-settings-open" class="playback-settings-trigger" type="button" aria-label="播放缓存设置">⚙ 设置</button>
-        <button id="debug-log-button" class="debug-button" type="button" aria-label="打开 DEBUG 运行日志">☷ DEBUG <span id="debug-log-count">0</span></button>
+        <button id="debug-log-button" class="debug-button" type="button" aria-label="打开 DEBUG 运行日志" hidden>☷ DEBUG <span id="debug-log-count">0</span></button>
       </div>
     </header>
 
@@ -80,7 +80,7 @@
     </main>
 
     <footer class="footer">
-      <span>贝小果 <b>0.1.62</b></span>
+      <span>贝小果 <b>0.1.63</b></span>
       <span>通过 Cloudflare 边缘网络提供服务 · 收藏与会话标识保存在当前浏览器</span>
     </footer>
   </div>
@@ -109,14 +109,14 @@
     <div class="detail-content">
       <div class="section-kicker">PLAYBACK CACHE CONTROL</div>
       <h2>播放与缓存设置</h2>
-      <p class="detail-meta">分别控制播放模式、CF 边缘预取和浏览器预加载。设置仅保存在当前浏览器，不需要账号，也不会影响其他设备。</p>
+      <p class="detail-meta">路线 B 默认优先播放；遇到个别分集或设备兼容问题时，可切回 CF 兼容模式。DEBUG 诊断模式默认关闭，需要排障时再打开。设置仅保存在当前浏览器，不需要账号，也不会影响其他设备。</p>
       <div id="playback-settings-device" class="playback-settings-device">正在识别设备…</div>
       <div class="playback-settings-list">
         <section class="playback-setting-row">
-          <div><label for="playback-settings-media-mode">受保护 CENC 视频路线</label><p>路线 B 使用浏览器直连 Range/WASM 解密和双轨 MSE，按 GOP 连续追加、前向预缓冲并支持 seek；仍属实验模式。</p></div>
+          <div><label for="playback-settings-media-mode">受保护 CENC 视频路线</label><p>路线 B 默认使用浏览器直连 Range/WASM 解密和双轨 MSE，按 GOP 连续追加、前向预缓冲并支持 seek；若个别分集或设备不兼容，可切换下方兼容模式。</p></div>
           <select id="playback-settings-media-mode">
-            <option value="edge">兼容模式 · CF 按 Range 解密（当前可用）</option>
-            <option value="route-b" title="实验功能：双轨 MSE 连续 GOP、前向预缓冲与 seek">路线 B · 浏览器直连 Range/WASM 连续播放（实验）</option>
+            <option value="route-b" selected title="默认路线：双轨 MSE 连续 GOP、前向预缓冲与 seek">路线 B · 浏览器直连 Range/WASM 连续播放（默认）</option>
+            <option value="edge">兼容模式 · CF 按 Range 解密（备选）</option>
           </select>
         </section>
         <section class="playback-setting-row">
@@ -131,8 +131,12 @@
           <div><label for="playback-settings-browser-count">浏览器后台预加载</label><p>通过隐藏 video 提示浏览器缓冲后续媒体。可能占用设备内存和网络；Safari/iOS 可以自行忽略预加载提示，不能保证完整缓存。</p></div>
           <select id="playback-settings-browser-count"><option value="0">0 集 · 关闭</option><option value="1">1 集</option><option value="2">2 集</option></select>
         </section>
+        <section class="playback-setting-row debug-setting-row">
+          <div><label for="playback-settings-debug-mode">DEBUG 诊断模式</label><p>默认关闭。关闭时不写入新的诊断日志，也不显示 DEBUG 入口；遇到播放问题时再手动开启。</p></div>
+          <label class="debug-mode-toggle"><input id="playback-settings-debug-mode" type="checkbox"> 开启诊断</label>
+        </section>
       </div>
-      <p class="playback-settings-note">路线 A 已从主页播放选项移除；全直连源码仍独立保留在 /direct.html 作为回滚取证材料。路线 B 现可作为实验播放模式：浏览器从上游按 Range 读取受保护 MP4，用 Go/WASM 解密并通过独立视频/音频 SourceBuffer 按 GOP 连续追加；播放时会前向预缓冲、回收旧缓冲，seek 时定位目标 GOP 并按需补载。它不经过 CF 媒体代理。DEBUG 的首个 GOP 按钮仍是单段诊断，不代表连续播放或人工声音验收。</p>
+      <p class="playback-settings-note">路线 A 已从主页播放选项移除；全直连源码仍独立保留在 /direct.html 作为回滚取证材料。路线 B 现为默认路线：浏览器从上游按 Range 读取受保护 MP4，用 Go/WASM 解密并通过独立视频/音频 SourceBuffer 按 GOP 连续追加；播放时会前向预缓冲、回收旧缓冲，seek 时定位目标 GOP 并按需补载。它不经过 CF 媒体代理；若当前设备或分集不兼容，可切换为 CF 兼容模式。DEBUG 默认关闭，关闭时不采集前端/服务端诊断日志；需要排障时可在此开启。首个 GOP 按钮仍是单段诊断，不代表连续播放或人工声音验收。</p>
       <div class="playback-settings-actions"><button id="playback-settings-reset" class="settings-secondary" type="button">恢复本设备推荐值</button><button id="playback-settings-save" class="settings-primary" type="button">保存并应用</button></div>
     </div>
   </dialog>

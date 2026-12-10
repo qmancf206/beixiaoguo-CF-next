@@ -9,7 +9,7 @@ import { resolveMediaSourceForDiagnostic } from "../../media-source-diagnostic.j
 import { normalizePlaybackPrefetchOptions } from "../../playback-prefetch-options.js";
 import { buildEmeDirectPlaybackInfo, EME_DIRECT_NO_STORE_HEADERS, normalizePlaybackMediaMode } from "../../playback-mode.js";
 
-const VERSION = "0.1.62";
+const VERSION = "0.1.63";
 const MAX_CLIENTS = 128;
 const MAX_PROFILES = 256;
 const clients = new Map();
@@ -53,6 +53,9 @@ function sanitizeDebugDetail(key, value, depth = 0) {
   return "[object]";
 }
 function debugRecord(session, level, event, detail = {}, trace = null) {
+  // Server-side traces are opt-in per request. With DEBUG disabled, don't
+  // sanitize, retain or return event details to the browser.
+  if (!Array.isArray(trace) || trace.debugEnabled !== true) return;
   const now = Date.now();
   const cleanDetail = {};
   for (const [key, value] of Object.entries(detail || {})) cleanDetail[key] = sanitizeDebugDetail(key, value);
@@ -664,24 +667,32 @@ export async function onRequest(context) {
   const parts = path.split("/").filter(Boolean).map((part) => {
     try { return decodeURIComponent(part); } catch (_) { return part; }
   });
+  const debugModeEnabled = request.headers.get("X-BXG-Debug") === "1";
+  const sessionHeader = request.headers.get("X-BXG-Session") || "";
+  if (!debugModeEnabled && /^[a-zA-Z0-9._:-]{8,128}$/.test(sessionHeader)) debugLogs.delete(sessionHeader);
   let requestSession = "";
   const requestTrace = [];
+  requestTrace.debugEnabled = debugModeEnabled;
   const traceId = crypto.randomUUID();
   const requestStartedAt = Date.now();
   function traced(response) {
-    const events = requestTrace.slice(-10);
-    let value = encodeURIComponent(JSON.stringify({ traceId, events }));
-    while (value.length > 5200 && events.length > 1) {
-      events.shift();
-      value = encodeURIComponent(JSON.stringify({ traceId, events }));
-    }
-    if (value.length > 5200) {
-      value = encodeURIComponent(JSON.stringify({ traceId, events: events.map(e => ({
-        time:e.time, level:e.level, event:e.event
-      })) }));
+    if (debugModeEnabled) {
+      const events = requestTrace.slice(-10);
+      let value = encodeURIComponent(JSON.stringify({ traceId, events }));
+      while (value.length > 5200 && events.length > 1) {
+        events.shift();
+        value = encodeURIComponent(JSON.stringify({ traceId, events }));
+      }
+      if (value.length > 5200) {
+        value = encodeURIComponent(JSON.stringify({ traceId, events: events.map(e => ({
+          time:e.time, level:e.level, event:e.event
+        })) }));
+      }
+      response.headers.set("X-BXG-Debug", value);
+    } else {
+      response.headers.delete("X-BXG-Debug");
     }
     response.headers.set("X-BXG-Trace-ID", traceId);
-    response.headers.set("X-BXG-Debug", value);
     response.headers.set("Server-Timing", "bxg;dur=" + (Date.now() - requestStartedAt));
     return response;
   }

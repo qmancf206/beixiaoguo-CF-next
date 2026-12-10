@@ -2,11 +2,12 @@
 
 本文件是项目执行规则，不是建议清单。以用户最新明确要求、仓库当前源码、真实日志和测试为准。
 
-## 当前实现基线：v0.1.62
+## 当前实现基线：v0.1.63
 
-- 主页混合模式当前提供 Route B 连续双轨 MSE 选项。它仍是实验路线：自动化测试不代表目标浏览器/设备上已确认画面、声音、长暂停恢复和跨 GOP seek。
+- 受保护 CENC 视频默认走 Route B 连续双轨 MSE，CF 兼容模式保留为手动备选；升级旧设置时迁移默认模式，但保留用户的预取/预加载数量。CI 不代表目标浏览器的画面、声音、长暂停恢复和跨 GOP seek 已验收。
 - Route B 的 GOP 展示时间窗必须由该 GOP 自有样本的 min PTS / max(PTS+duration) 计算；不得使用下一 GOP IDR PTS 作为当前 GOP 结束。已追加 GOP 若仍未覆盖目标区间，必须按 generation 判断是否允许重试；同一 generation 不得无界重复 append，且必须记录双轨 ranges。lease 以服务端媒体 expiresAt 为上限并在恢复前台时续租。
 - CENC fMP4 的 track 索引缓存于 Layout；明文 sample payload 只在一次 GOP 构造期间存在，并在输出 fragment 后清零。WASM fMP4 二进制采用 Uint8Array 返回，避免 JSON/Base64 中间放大。
+- DEBUG 诊断必须 opt-in、默认关闭；关停时本地 debugWrite 不新增日志，前端不发送 X-BXG-Debug，服务端不记录/返回该请求的 DEBUG trace。启用开关放在播放设置中，并同步控制主界面与播放器 DEBUG 入口。
 - 受保护媒体预热通过 waitUntil 后台执行并发度 1；静态资源使用版本参数配合 HTML no-cache。修改源文件后必须同步 direct bundle 与 Route B 镜像并运行完整 npm test。
 - 每轮都应记录 Node/Go/WASM 测试、Pages/Workers smoke 与真实浏览器验收的不同证据；除用户明确要求外不发布 Release，也不部署生产 CF。
 

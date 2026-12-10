@@ -407,6 +407,9 @@ body { padding-top:env(safe-area-inset-top); }
 .playback-setting-row label {color:#f0d7ad;font-size:13px;font-weight:750;}
 .playback-setting-row p {margin:6px 0 0;color:#a9a2af;font-size:11px;line-height:1.6;}
 .playback-setting-row select {width:100%;min-width:0;padding:10px 11px;border:1px solid #48444f;border-radius:8px;color:#eeece8;background:#24232b;font:inherit;font-size:12px;}
+.debug-mode-toggle {display:flex;align-items:center;gap:9px;white-space:nowrap;color:#d6ccd7;font-size:12px;cursor:pointer;}
+.debug-mode-toggle input {width:17px;height:17px;margin:0;accent-color:var(--berry);}
+.debug-button[hidden],.player-action[hidden] {display:none!important;}
 .playback-settings-note {margin:13px 0;color:#9d99a4;font-size:11px;line-height:1.65;}
 .playback-settings-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:15px;}
 @media(max-width:760px){.playback-settings-trigger{padding:7px 8px;font-size:10px}.playback-settings-dialog .detail-content{padding:20px 15px}.playback-setting-row{grid-template-columns:1fr;gap:10px;padding:12px}.playback-settings-actions{justify-content:stretch}.playback-settings-actions button{flex:1}}

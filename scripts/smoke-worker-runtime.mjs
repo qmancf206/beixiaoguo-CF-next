@@ -26,8 +26,8 @@ function withTimeout(promise, milliseconds, label) {
   });
 }
 
-async function fetchResponse(path, milliseconds, label) {
-  return withTimeout(fetch(base + path), milliseconds, label);
+async function fetchResponse(path, milliseconds, label, init = {}) {
+  return withTimeout(fetch(base + path, init), milliseconds, label);
 }
 
 try {
@@ -54,10 +54,25 @@ try {
   assert.equal(basicBody.status, "ok");
   assert.equal(basicBody.runtime, "Cloudflare Workers");
   const healthTraceId = basicHealth.headers.get("X-BXG-Trace-ID");
-  const healthTrace = basicHealth.headers.get("X-BXG-Debug");
   assert.ok(healthTraceId, "API response did not expose a per-request trace ID");
-  assert.ok(healthTrace, "API response did not expose a per-request edge trace");
-  assert.equal(JSON.parse(decodeURIComponent(healthTrace)).traceId, healthTraceId);
+  assert.equal(
+    basicHealth.headers.get("X-BXG-Debug"),
+    null,
+    "DEBUG trace must be absent when the request has not opted in"
+  );
+
+  const debugHealth = await fetchResponse(
+    "/api/v1/health",
+    2500,
+    "Worker opt-in DEBUG health request timed out.\n" + output.slice(-12000),
+    { headers: { "X-BXG-Debug": "1", "X-BXG-Session": "bxg-worker-smoke-debug-12345" } }
+  );
+  const debugTraceId = debugHealth.headers.get("X-BXG-Trace-ID");
+  const debugTrace = debugHealth.headers.get("X-BXG-Debug");
+  assert.equal(debugHealth.status, 200);
+  assert.ok(debugTraceId, "Opt-in DEBUG response did not expose a per-request trace ID");
+  assert.ok(debugTrace, "Opt-in DEBUG response did not expose its edge trace");
+  assert.equal(JSON.parse(decodeURIComponent(debugTrace)).traceId, debugTraceId);
 
   const unsafeImageUrl = encodeURIComponent("http://127.0.0.1/private");
   const imageReject = await fetchResponse(

@@ -253,16 +253,29 @@ if (html.includes('id="route-button"') || html.includes('id="route-dialog"') || 
 if (js.includes("beixiaoguo.cf.alt-routes") || js.includes("/api/v1/route?alt_ip=") || js.includes("/api/v1/debug/image-probe") || js.includes("function openSettings") || js.includes("readSettingsForm") || js.includes('$("#image-probe-button")') || js.includes("openImageProbePanel") || js.includes("copyImageProbeResults")) throw new Error("Retired route, image probe and no-op settings UI must not return.");
 if (worker.includes('parts[0] === "route"') || worker.includes('parts[1] === "image-probe"') || worker.includes('parts[0] === "settings"') || worker.includes('parts[0] === "preheat"')) throw new Error("Retired route, probe and no-op settings endpoints must not return.");
 if (styles.includes(".route-option") || styles.includes(".image-probe-dialog") || styles.includes(".deployment-guide") || styles.includes(".settings-button")) throw new Error("Retired route, deployment and probe styles must not return.");
-if (!html.includes('id="debug-log-button"') || !html.includes('id="debug-dialog"') || !js.includes("DEBUG_STORAGE_KEY") || !js.includes("debugBundle()")) throw new Error("DEBUG viewer and diagnostic collection must remain available.");
+if (!html.includes('id="debug-log-button"') || !html.includes('id="debug-dialog"') ||
+    !html.includes('id="playback-settings-debug-mode"') ||
+    !js.includes("DEBUG_STORAGE_KEY") || !js.includes("DEBUG_ENABLED_STORAGE_KEY") ||
+    !js.includes("debugBundle()") || !js.includes("setDebugMode(nextDebugEnabled)")) {
+  throw new Error("DEBUG viewer must remain available behind the user-controlled opt-in switch.");
+}
 if (html.includes('id="debug-connection-mode"') || html.includes('value="full-direct"') || js.includes('window.location.href = "/direct.html"')) {
   throw new Error("The homepage must not surface full-direct as a primary connection choice.");
 }
-if (!html.includes('<option value="route-b" title=') ||
+if (!html.includes('<option value="route-b" selected title=') ||
+    !html.includes('<option value="edge">') ||
     html.includes('<option value="route-b" disabled') ||
     html.includes('<option value="eme-direct">') ||
     !html.includes('id="debug-route-b-first-gop"') ||
     !html.includes("双轨 MSE") ||
-    !js.includes('mediaMode:"edge"') ||
+    !js.includes('mediaMode:"route-b"') ||
+    !js.includes('PLAYBACK_MODE_DEFAULT_MIGRATION_KEY') ||
+    !js.includes('source.mediaMode==="edge"?"edge":fallback.mediaMode') ||
+    !js.includes('headers["X-BXG-Debug"]="1"') ||
+    !worker.includes('request.headers.get("X-BXG-Debug") === "1"') ||
+    !worker.includes('requestTrace.debugEnabled = debugModeEnabled') ||
+    !worker.includes('trace.debugEnabled !== true') ||
+    !html.includes('id="playback-settings-debug-mode"') ||
     !js.includes("activeRouteBContext") ||
     !js.includes('mediaMode:"eme-direct"') ||
     !js.includes("playback.cenc.route-b.preflight.start") ||
@@ -425,7 +438,11 @@ if (!html.includes("Cloudflare 边缘版") || html.includes("家庭局域网") |
 if (!html.includes('id="debug-log-button"') || !html.includes('id="debug-dialog"') || !html.includes('id="debug-copy"')) throw new Error("Homepage must expose the DEBUG log viewer and copy action");
 if (!js.includes("DEBUG_STORAGE_KEY") || !js.includes("api.response.error") || !js.includes("window.unhandledrejection") || !js.includes("image.url.rejected")) throw new Error("Frontend DEBUG logging must capture API, runtime and image failures");
 if (!worker.includes('parts[0] === "debug" && parts[1] === "logs"') || !worker.includes('debugRecord(session, "debug", "upstream.request"') || !worker.includes('runtimeDiagnostics()')) throw new Error("Edge DEBUG endpoint must expose session-scoped request and WASM diagnostics");
-if (!worker.includes('response.headers.set("X-BXG-Trace-ID", traceId)') || !worker.includes('response.headers.set("X-BXG-Debug", value)')) throw new Error("Every API response must carry its own edge trace, independent of isolate memory");
+if (!worker.includes('response.headers.set("X-BXG-Trace-ID", traceId)') ||
+    !worker.includes('response.headers.set("X-BXG-Debug", value)') ||
+    !worker.includes('response.headers.delete("X-BXG-Debug")')) {
+  throw new Error("API responses must keep trace IDs while exposing debug payloads only for opted-in requests.");
+}
 if (!worker.includes('async function proxyCoverImage') || !worker.includes('host.endsWith(".fqnovelpic.com")') || !worker.includes('parts[0] === "images"')) throw new Error("FQ Novel poster images must use the restricted Cloudflare proxy");
 const imageProxyOptions = await readFile("functions/image-proxy-options.js", "utf8");
 if (!imageProxyOptions.includes("browserSupportsNativeHeic") || !imageProxyOptions.includes("imageProxyFetchOptions") || imageProxyOptions.includes("imageCacheKeyUrl") || imageProxyOptions.includes("stableImageIdentity")) throw new Error("Image proxy options must forward only original image bytes.");
