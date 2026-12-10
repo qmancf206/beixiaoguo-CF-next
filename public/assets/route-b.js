@@ -817,7 +817,10 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     if (!active || stopped || fatal || pumpPromise) return pumpPromise || Promise.resolve();
     pumpPromise = Promise.resolve().then(pump).catch(emitFailure).finally(() => {
       pumpPromise = null;
-      if (stopped) cleanupRouteBState(state);
+      if (stopped) {
+        cleanupRouteBState(state);
+        if (activeRouteBSessionStop === stopSession) activeRouteBSessionStop = null;
+      }
     });
     return pumpPromise;
   };
@@ -958,7 +961,6 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
           stopped = true;
           active = false;
           generation++;
-          if (activeRouteBSessionStop === stopSession) activeRouteBSessionStop = null;
           if (leaseTimer) clearInterval(leaseTimer);
           leaseTimer = 0;
           for (const remove of listeners.splice(0)) {
@@ -996,7 +998,10 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
       if (pumpPromise && !stopOptions.fromPump) {
         try { await pumpPromise; } catch {}
       }
-      if (!pumpPromise) cleanupRouteBState(state);
+      if (!pumpPromise) {
+        cleanupRouteBState(state);
+        if (activeRouteBSessionStop === stopSession) activeRouteBSessionStop = null;
+      }
       return stopPromise;
     }
 
