@@ -1,11 +1,7 @@
 name: Experimental Release
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - VERSION
-      - CHANGELOG.md
+  # Releases are maintainer-triggered only; merging a version bump must not publish.
   workflow_dispatch:
 
 permissions:
