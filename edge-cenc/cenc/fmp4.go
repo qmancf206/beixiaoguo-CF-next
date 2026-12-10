@@ -2,10 +2,10 @@ package cenc
 
 import (
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
+	"math/bits"
 	"sort"
 	"strings"
 )
@@ -165,7 +165,7 @@ func (l *Layout) BuildFMP4GopSegments(gopIndex int, fetch Fetch) (FMP4GopSegment
 	for i := vStart; i < vEnd; i++ {
 		videoIndices = append(videoIndices, i)
 	}
-	audioIndices := selectAudioSamples(audio, startSec, endSec, gopIndex)
+	audioIndices := selectAudioSamples(audio, startSec, endSec, gopIndex, gopIndex == len(video.gopStarts)-1)
 	if len(audioIndices) == 0 {
 		return FMP4GopSegments{}, fmt.Errorf("%w: no audio samples overlap GOP", ErrBadMP4)
 	}
@@ -262,7 +262,7 @@ func presentationTicks(s fmp4Sample) int64 {
 	return base + int64(s.composition)
 }
 
-func selectAudioSamples(track *fmp4Track,startSec,endSec float64,gopIndex int) []int {
+func selectAudioSamples(track *fmp4Track,startSec,endSec float64,gopIndex int,isLastGop bool) []int {
 	if track==nil||track.timescale==0||len(track.samples)==0{return nil}
 	start:=0
 	for start<len(track.samples) {
@@ -278,10 +278,14 @@ func selectAudioSamples(track *fmp4Track,startSec,endSec float64,gopIndex int) [
 		if distance<0 { start=maxInt(0,start+distance) }
 	}
 	end:=start
-	for end<len(track.samples) {
-		t:=float64(track.samples[end].decodeTime)/float64(track.timescale)
-		if t>=endSec {break}
-		end++
+	if isLastGop {
+		end=len(track.samples)
+	} else {
+		for end<len(track.samples) {
+			t:=float64(track.samples[end].decodeTime)/float64(track.timescale)
+			if t>=endSec {break}
+			end++
+		}
 	}
 	if gopIndex==0 { start=0 }
 	if end>len(track.samples){end=len(track.samples)}
@@ -616,42 +620,172 @@ func sampleEntryChildOffset(entry *box) int {
 	}
 }
 
-func fmp4CodecString(entry *box)(string,error){
-	kind:=entry.typ
-	childStart:=sampleEntryChildOffset(entry)
-	if kind=="encv"||kind=="enca" {
-		sinf:=findEntryChild(entry,childStart,"sinf")
-		if sinf==nil{return "",fmt.Errorf("%w: protected sample entry lacks sinf",ErrBadMP4)}
-		frma:=sinf.find("frma");if frma==nil||frma.bodyCount()<4{return "",fmt.Errorf("%w: protected sample entry lacks frma",ErrBadMP4)}
-		kind=fourCC(frma.buf[frma.bodyAt:frma.bodyAt+4])
+func fmp4CodecString(entry *box) (string, error) {
+	kind := entry.typ
+	childStart := sampleEntryChildOffset(entry)
+	if kind == "encv" || kind == "enca" {
+		sinf := findEntryChild(entry, childStart, "sinf")
+		if sinf == nil {
+			return "", fmt.Errorf("%w: protected sample entry lacks sinf", ErrBadMP4)
+		}
+		frma := sinf.find("frma")
+		if frma == nil || frma.bodyCount() < 4 {
+			return "", fmt.Errorf("%w: protected sample entry lacks frma", ErrBadMP4)
+		}
+		kind = fourCC(frma.buf[frma.bodyAt : frma.bodyAt+4])
 	}
-	switch kind{
-	case "hvc1","hev1":
-		hvcc:=findEntryChild(entry,78,"hvcC")
-		if hvcc==nil||hvcc.bodyCount()<23{return "",fmt.Errorf("%w: HEVC sample entry lacks valid hvcC",ErrBadMP4)}
-		b:=hvcc.buf[hvcc.bodyAt:hvcc.end]
-		profileByte:=b[1];profile:=int(profileByte&0x1f);space:=profileByte>>6
-		profileName:=fmt.Sprintf("%d",profile);if space>0{profileName=string(rune('A'+space-1))+profileName}
-		compat:=strings.TrimRight(strings.ToUpper(fmt.Sprintf("%08X",binary.BigEndian.Uint32(b[2:6]))),"0");if compat==""{compat="0"}
-		tier:="L";if profileByte&0x20!=0{tier="H"}
-		codec:=fmt.Sprintf("%s.%s.%s.%s%d",kind,profileName,compat,tier,b[12])
-		constraints:=strings.ToUpper(hex.EncodeToString(b[6:12]))
-		for strings.HasSuffix(constraints,"00"){constraints=strings.TrimSuffix(constraints,"00")}
-		if constraints!=""{codec+="."+constraints}
-		return codec,nil
-	case "avc1","avc3":
-		avcc:=findEntryChild(entry,78,"avcC")
-		if avcc==nil||avcc.bodyCount()<4{return "",fmt.Errorf("%w: AVC sample entry lacks avcC",ErrBadMP4)}
-		b:=avcc.buf[avcc.bodyAt:avcc.end]
-		return fmt.Sprintf("%s.%02X%02X%02X",kind,b[1],b[2],b[3]),nil
+	switch kind {
+	case "hvc1", "hev1":
+		hvcc := findEntryChild(entry, 78, "hvcC")
+		if hvcc == nil || hvcc.bodyCount() < 23 {
+			return "", fmt.Errorf("%w: HEVC sample entry lacks valid hvcC", ErrBadMP4)
+		}
+		b := hvcc.buf[hvcc.bodyAt:hvcc.end]
+		profileByte := b[1]
+		profile := int(profileByte & 0x1f)
+		space := profileByte >> 6
+		profileName := fmt.Sprintf("%d", profile)
+		if space > 0 && space <= 3 {
+			profileName = string(rune('A'+space-1)) + profileName
+		}
+		compat := fmt.Sprintf("%X", bits.Reverse32(binary.BigEndian.Uint32(b[2:6])))
+		tier := "L"
+		if profileByte&0x20 != 0 {
+			tier = "H"
+		}
+		codec := fmt.Sprintf("%s.%s.%s.%s%d", kind, profileName, compat, tier, b[12])
+		lastConstraint := 11
+		for lastConstraint >= 6 && b[lastConstraint] == 0 {
+			lastConstraint--
+		}
+		if lastConstraint >= 6 {
+			parts := make([]string, 0, lastConstraint-5)
+			for i := 6; i <= lastConstraint; i++ {
+				parts = append(parts, fmt.Sprintf("%02X", b[i]))
+			}
+			codec += "." + strings.Join(parts, ".")
+		}
+		return codec, nil
+	case "avc1", "avc3":
+		avcc := findEntryChild(entry, 78, "avcC")
+		if avcc == nil || avcc.bodyCount() < 4 {
+			return "", fmt.Errorf("%w: AVC sample entry lacks avcC", ErrBadMP4)
+		}
+		b := avcc.buf[avcc.bodyAt:avcc.end]
+		return fmt.Sprintf("%s.%02X%02X%02X", kind, b[1], b[2], b[3]), nil
 	case "mp4a":
-		return "mp4a.40.2",nil
+		if esds := findEntryChild(entry, childStart, "esds"); esds != nil {
+			if objectType := parseFMP4AACObjectType(esds); objectType > 0 {
+				return fmt.Sprintf("mp4a.40.%d", objectType), nil
+			}
+		}
+		return "mp4a.40.2", nil
 	default:
-		return kind,nil
+		return kind, nil
 	}
 }
-func findEntryChild(entry *box,childStart int,kind string)*box{
-	for _,child:=range entry.children(childStart){if child.typ==kind{return child}}
+
+func parseFMP4Descriptor(data []byte, offset, end int) (tag, bodyStart, bodyEnd, next int, ok bool) {
+	if offset < 0 || end > len(data) || offset >= end {
+		return 0, 0, 0, 0, false
+	}
+	tag = int(data[offset])
+	p := offset + 1
+	length := 0
+	foundLength := false
+	for i := 0; i < 4; i++ {
+		if p >= end {
+			return 0, 0, 0, 0, false
+		}
+		value := data[p]
+		p++
+		length = (length << 7) | int(value&0x7f)
+		if value&0x80 == 0 {
+			foundLength = true
+			break
+		}
+	}
+	if !foundLength || length < 0 || length > end-p {
+		return 0, 0, 0, 0, false
+	}
+	return tag, p, p + length, p + length, true
+}
+
+func parseFMP4AudioObjectType(config []byte) int {
+	if len(config) == 0 {
+		return 0
+	}
+	objectType := int(config[0] >> 3)
+	if objectType == 31 {
+		if len(config) < 2 {
+			return 0
+		}
+		objectType = 32 + ((int(config[0]) & 0x07) << 3) + int(config[1]>>5)
+	}
+	if objectType <= 0 || objectType > 63 {
+		return 0
+	}
+	return objectType
+}
+
+func parseFMP4AACObjectType(esds *box) int {
+	if esds == nil || esds.bodyCount() < 4 {
+		return 0
+	}
+	data := esds.buf
+	tag, esStart, esEnd, _, ok := parseFMP4Descriptor(data, esds.bodyAt+4, esds.end)
+	if !ok || tag != 3 || esEnd-esStart < 3 {
+		return 0
+	}
+	flags := data[esStart+2]
+	p := esStart + 3
+	if flags&0x80 != 0 {
+		p += 2
+	}
+	if flags&0x40 != 0 {
+		if p >= esEnd {
+			return 0
+		}
+		p += 1 + int(data[p])
+	}
+	if flags&0x20 != 0 {
+		p += 2
+	}
+	if p > esEnd {
+		return 0
+	}
+	for p < esEnd {
+		descriptorTag, descriptorStart, descriptorEnd, next, valid := parseFMP4Descriptor(data, p, esEnd)
+		if !valid {
+			return 0
+		}
+		if descriptorTag == 4 {
+			if descriptorEnd-descriptorStart < 13 {
+				return 0
+			}
+			child := descriptorStart + 13
+			for child < descriptorEnd {
+				childTag, childStart, childEnd, childNext, childOK := parseFMP4Descriptor(data, child, descriptorEnd)
+				if !childOK {
+					return 0
+				}
+				if childTag == 5 {
+					return parseFMP4AudioObjectType(data[childStart:childEnd])
+				}
+				child = childNext
+			}
+		}
+		p = next
+	}
+	return 0
+}
+
+func findEntryChild(entry *box, childStart int, kind string) *box {
+	for _, child := range entry.children(childStart) {
+		if child.typ == kind {
+			return child
+		}
+	}
 	return nil
 }
 
@@ -716,6 +850,9 @@ func rebuildFMP4Stbl(stbl *box)([]byte,error){
 		case "sbgp","senc","saiz","saio","free","sinf","pssh":
 			// Source-to-sample groups and CENC auxiliary/protection boxes are
 			// rebuilt or omitted from the clear init segment.
+		case "sgpd":
+			if child.bodyCount() >= 8 && fourCC(child.buf[child.bodyAt+4:child.bodyAt+8]) == "seig" { continue }
+			children = append(children, append([]byte(nil), child.buf[child.at:child.end]...))
 		default:
 			children=append(children,append([]byte(nil),child.buf[child.at:child.end]...))
 		}
@@ -750,7 +887,7 @@ func rebuildFMP4SampleEntry(entry *box)([]byte,error){
 	if entry.bodyCount()<childStart{return nil,fmt.Errorf("%w: short fixed sample-entry header",ErrBadMP4)}
 	children:=make([][]byte,0)
 	for _,child:=range entry.children(childStart){
-		if child.typ=="sinf"||child.typ=="senc"||child.typ=="saiz"||child.typ=="saio"||child.typ=="pssh"{continue}
+		if child.typ=="sinf"||child.typ=="free"||child.typ=="senc"||child.typ=="saiz"||child.typ=="saio"||child.typ=="pssh"{continue}
 		children=append(children,append([]byte(nil),child.buf[child.at:child.end]...))
 	}
 	body:=append([]byte(nil),entry.buf[entry.bodyAt:entry.bodyAt+childStart]...)

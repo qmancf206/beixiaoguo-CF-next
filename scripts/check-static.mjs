@@ -437,4 +437,18 @@ for (const file of ["functions/cenc-context-registry.js","functions/decrypted-me
   const result = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
   if (result.status !== 0) throw new Error("Syntax check failed: " + file + "\n" + result.stderr);
 }
+if (!routeBSource.includes("globalThis.__BXG_CENC_READY_CALLBACK = readyCallback;") ||
+    !routeBSource.includes("async function appendAndPlayFirstGop(video, state, input, emit, options = {})") ||
+    !routeBSource.includes("const signal = options && options.signal || null;") ||
+    !routeBSource.includes("activeRouteBSessionStop = stopSession") ||
+    !routeBSource.includes("mse-quota-exceeded") ||
+    !routeBSource.includes("const isGopBuffered = (gop) =>") ||
+    !routeBSource.includes("rangeTimeoutMs = options && options.continuousVideo ? 15000 : 8000")) {
+  throw new Error("Route B readiness, AbortSignal, MSE eviction/Quota recovery or Range timeout guard is missing.");
+}
+if (!js.includes('id="player-settings"') || !js.includes('id="player-debug"') ||
+    !js.includes('$("#player-settings").addEventListener("click", openPlaybackSettings)') ||
+    !js.includes('$("#player-debug").addEventListener("click", openDebugPanel)')) {
+  throw new Error("In-player Settings/DEBUG controls must remain reachable while the detail modal is open.");
+}
 console.log("贝小果 Cloudflare 静态检查通过。版本：" + version);

@@ -26,7 +26,7 @@
   let routeBStartupPromise = null;
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
-  const APP_VERSION = "0.1.58";
+  const APP_VERSION = "0.1.59";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const MAX_EDGE_PREFETCH_COUNT = 6, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 2;
   function playbackDeviceClass() {
@@ -1916,6 +1916,8 @@
         '<button id="player-pip" class="player-action" type="button" hidden>画中画</button>' +
         '<button id="player-web-fullscreen" class="player-action" type="button" aria-pressed="false">网页全屏</button>' +
         '<button id="player-fullscreen" class="player-action" type="button">系统全屏</button>' +
+        '<button id="player-settings" class="player-action" type="button" title="切换兼容模式 / 路线 B">⚙ 设置</button>' +
+        '<button id="player-debug" class="player-action" type="button" title="打开 DEBUG 日志与 Route B 诊断">DEBUG</button>' +
         '<button id="player-close" class="player-close" type="button">收起</button></div>' +
         '<div id="player-stage" class="player-stage"><video id="web-player" controls playsinline webkit-playsinline disableRemotePlayback x-webkit-airplay="deny" preload="auto"></video><div id="player-preload-container" class="player-preload-container" aria-hidden="true"></div>' +
         '' +
@@ -2099,6 +2101,8 @@
       fullscreenVideo.addEventListener("webkitbeginfullscreen", syncSystemFullscreenButton);
       fullscreenVideo.addEventListener("webkitendfullscreen", syncSystemFullscreenButton);
       $("#player-fullscreen").addEventListener("click", togglePlayerSystemFullscreen);
+      $("#player-settings").addEventListener("click", openPlaybackSettings);
+      $("#player-debug").addEventListener("click", openDebugPanel);
       syncSystemFullscreenButton();
     } catch (error) {
       if (detailRequestID !== state.detailRequestId) return;
