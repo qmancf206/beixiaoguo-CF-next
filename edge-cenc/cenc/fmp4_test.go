@@ -13,7 +13,7 @@ type fmp4TestFixture struct { layout *Layout; file []byte; video [][]byte; audio
 
 func makeFMP4TestFixture() (fmp4TestFixture, error) {
   video := [][]byte{{0x10,0x11,0x12,0x13},{0x20,0x21,0x22,0x23},{0x30,0x31,0x32,0x33},{0x40,0x41,0x42,0x43}}
-  audio := [][]byte{{0xa0,0xa1},{0xb0,0xb1},{0xc0,0xc1},{0xd0,0xd1}}
+  audio := [][]byte{{0xa0,0xa1},{0xb0,0xb1},{0xc0,0xc1},{0xd0,0xd1},{0xe0,0xe1},{0xf0,0xf1},{0x70,0x71}}
   ftyp := makeBox("ftyp", append(append([]byte("iso6"), u32(1)...), []byte("iso6mp41dash")...))
   zerosV := make([]int64,len(video)); zerosA := make([]int64,len(audio))
   makeMovie := func(vo, ao []int64) []byte {
@@ -159,6 +159,12 @@ func TestFMP4SecondGOPUsesItsOwnPresentationWindow(t *testing.T) {
   if !bytes.Equal(videoMdat.buf[videoMdat.bodyAt:videoMdat.end], want) {
     t.Fatal("second GOP video samples do not match source samples")
   }
+  audioMdat := fmp4FindTopLevel(result.AudioSegment, "mdat")
+  if audioMdat == nil { t.Fatal("last GOP audio mdat is missing") }
+  audioPayload := audioMdat.buf[audioMdat.bodyAt:audioMdat.end]
+  if !bytes.HasSuffix(audioPayload, fixture.audio[len(fixture.audio)-1]) {
+    t.Fatal("last GOP audio segment omitted the final source audio sample")
+  }
 }
 
 func TestFMP4FirstGOPCreatesSignedVideoFragmentAndAudioFragment(t *testing.T) {
@@ -188,3 +194,45 @@ func TestFMP4FirstGOPCreatesSignedVideoFragmentAndAudioFragment(t *testing.T) {
     }
   }
 }
+
+func TestFMP4HEVCCodecStringUsesReversedCompatibilityAndDottedConstraints(t *testing.T) {
+	entryBytes := makeHEVCTestSampleEntry()
+	entry, ok := parseBox(entryBytes, 0, len(entryBytes))
+	if !ok { t.Fatal("failed to parse synthetic HEVC sample entry") }
+	hvcc := findEntryChild(entry, 78, "hvcC")
+	if hvcc == nil || hvcc.bodyCount() < 23 { t.Fatal("synthetic HEVC entry lacks hvcC") }
+	b := hvcc.buf[hvcc.bodyAt:hvcc.end]
+	b[1] = 1
+	binary.BigEndian.PutUint32(b[2:6], 0x40000000)
+	copy(b[6:12], []byte{0xB0,0x00,0x00,0x00,0x00,0x01})
+	b[12] = 93
+	got, err := fmp4CodecString(entry)
+	if err != nil { t.Fatal(err) }
+	want := "hvc1.1.2.L93.B0.00.00.00.00.01"
+	if got != want { t.Fatalf("HEVC codec string = %q, want %q", got, want) }
+}
+
+func TestFMP4AACCodecStringReadsAudioObjectTypeFromESDS(t *testing.T) {
+	entryHeader := make([]byte, 28)
+	binary.BigEndian.PutUint16(entryHeader[6:8], 1)
+	binary.BigEndian.PutUint16(entryHeader[16:18], 2)
+	binary.BigEndian.PutUint16(entryHeader[18:20], 16)
+	binary.BigEndian.PutUint32(entryHeader[24:28], 44100<<16)
+	decoderConfig := make([]byte, 13)
+	decoderConfig[0], decoderConfig[1] = 0x40, 0x15
+	decoderSpecific := []byte{0x05,0x02,0x28,0x10}
+	decoderConfig = append(decoderConfig, decoderSpecific...)
+	decoderDescriptor := append([]byte{0x04,byte(len(decoderConfig))}, decoderConfig...)
+	esBody := append([]byte{0x00,0x01,0x00}, decoderDescriptor...)
+	esBody = append(esBody, []byte{0x06,0x01,0x02}...)
+	esDescriptor := append([]byte{0x03,byte(len(esBody))}, esBody...)
+	esds := fullBox("esds", esDescriptor)
+	sinf := makeBox("sinf", makeBox("frma", []byte("mp4a")))
+	entryBytes := makeBox("enca", append(append(entryHeader, esds...), sinf...))
+	entry, ok := parseBox(entryBytes, 0, len(entryBytes))
+	if !ok { t.Fatal("failed to parse synthetic AAC sample entry") }
+	got, err := fmp4CodecString(entry)
+	if err != nil { t.Fatal(err) }
+	if got != "mp4a.40.5" { t.Fatalf("AAC codec string = %q, want mp4a.40.5", got) }
+}
+
