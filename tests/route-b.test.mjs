@@ -38,6 +38,20 @@ test("Route B does not repeatedly append a GOP that failed to become fully buffe
   assert.equal(getRouteBGopAppendDisposition(gop, appended, () => false), "buffer-gap");
   assert.equal(getRouteBGopAppendDisposition(gop, appended, () => true), "already-buffered");
   assert.equal(getRouteBGopAppendDisposition({ ...gop, index: 3 }, appended, () => false), "append");
+  const sameGeneration = new Map([[2, { ...gop, generation: 4 }]]);
+  assert.equal(getRouteBGopAppendDisposition(gop, sameGeneration, () => false, 4), "buffer-gap");
+  assert.equal(getRouteBGopAppendDisposition(gop, sameGeneration, () => false, 5), "append");
+});
+
+test("Route B advances past an already-buffered GOP at a short GOP boundary", () => {
+  const gops = [
+    { index: 0, startSec: 0, endSec: 3.65 },
+    { index: 1, startSec: 3.65, endSec: 7.3 },
+    { index: 2, startSec: 7.3, endSec: 11.5 },
+    { index: 3, startSec: 11.5666667, endSec: 15.8 }
+  ];
+  const next = findNextRouteBGopIndex(gops, 11.5, 11.5, (gop) => gop.index <= 2);
+  assert.equal(next, 3);
 });
 
 test("Route B renews a 45-minute layout lease while the media URL remains valid", () => {

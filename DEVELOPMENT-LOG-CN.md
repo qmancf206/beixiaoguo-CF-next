@@ -1,3 +1,11 @@
+## [0.1.62] - 2026-12-10
+
+- 真实浏览器诊断发现 GOP 2 被重复追加 162 次，播放头约 11.5 秒但缓冲末端停在 8.27 秒。进一步核对 fMP4 源码后，发现 GOP end 曾取下一 GOP IDR 的 presentation timestamp，正 CTTS/B 帧重排可让其虚高。
+- 新增 `gopPresentationWindow`，以当前 GOP 自身样本的 min PTS 和 max(PTS+duration) 计算窗口；`FMP4Info` 与 `BuildFMP4GopSegments` 统一使用该算法，并新增正/负 composition offset 回归。
+- Route B 的 `isGopBuffered` 边界容差调整；append record 记录 generation，旧 generation 允许恢复性重试，同 generation 缺口 fail-fast。每条 append 事件增加视频/音频 buffered range，cache hit 不再长期保留副本。
+- 版本与资源缓存键更新到 v0.1.62。Route B 仍属实验路线；待 CI 和真实测试站播放验收，不创建 Release、不触碰生产部署。
+
+---
 ## [0.1.57] - 2026-12-08
 
 - 统一 VERSION/package/API/主页和直连页资源 cache query 到 0.1.57，准备从已通过测试的 Go/CENC 双轨 fMP4 原型发布候选。

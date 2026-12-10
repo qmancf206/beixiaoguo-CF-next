@@ -1,3 +1,11 @@
+### 2026-12-10 · v0.1.62 GOP PTS 边界与缓存命中修复
+
+- 根因进一步收敛为 GOP end 使用下一 GOP 同步样本 PTS：正 composition offset 的 HEVC IDR 会使当前 GOP 结束时间虚高；`gopPresentationWindow` 现只基于 GOP 自有样本计算 min PTS 与 max(PTS+duration)，并同时用于 `BuildFMP4GopSegments` 与元数据 GOP 时间表。
+- Route B 的 `isGopBuffered` 使用更合理的两端边距；追加记录绑定 generation，旧 seek/recovery generation 可重试，同 generation 的缺口仍 fail-fast。追加日志附带 `videoBuffered` / `audioBuffered` 区间。
+- Range cache 命中不再把每次 `.slice()` 副本保留在 `touchedBuffers` 直到会话结束；新增 Go/Node 回归与静态门禁。版本更新到 v0.1.62。
+- 完整 CI 通过前不合并；合并后须在测试站重播原分集到 12 秒附近，确认 GOP 顺序继续推进并检查画面、声音、缓冲恢复和 seek。不发布 Release、不部署生产 CF。
+
+---
 ### 2026-12-10 · v0.1.61 Route B 真实播放日志修复
 
 - 真实浏览器日志显示同一个 GOP 在约 2.8 秒内产生 162 条 append 事件，但媒体缓冲末端未覆盖播放头；根因是播放头位于缓冲区外时 scheduler 重选同一 GOP，并在 pump/onTick 中清掉既有 append 记录。

@@ -1,5 +1,5 @@
-import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.61";
-import { watchGoRuntimeExit } from "./wasm-runtime-lifecycle.js?v=0.1.61";
+import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.62";
+import { watchGoRuntimeExit } from "./wasm-runtime-lifecycle.js?v=0.1.62";
 
 export const ROUTE_B_LIMITS = Object.freeze({
   maxRequests: 32,
@@ -139,7 +139,7 @@ async function ensureWasmScript() {
   if (!wasmScriptPromise) {
     wasmScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/assets/wasm_exec.js?v=0.1.61";
+      script.src = "/assets/wasm_exec.js?v=0.1.62";
       script.async = true;
       script.onload = () => typeof globalThis.Go === "function"
         ? resolve()
@@ -160,7 +160,7 @@ async function ensureCencWasm() {
     let generationPromise;
     const startupPromise = (async () => {
       await ensureWasmScript();
-      const response = await fetch("/assets/cenc-range.wasm?v=0.1.61", {
+      const response = await fetch("/assets/cenc-range.wasm?v=0.1.62", {
         method: "GET", mode: "same-origin", credentials: "same-origin", cache: "force-cache", referrerPolicy: "no-referrer"
       });
       if (!response.ok) throw routeBError("cenc-wasm-http-error", "CENC WASM asset request failed", response.status);
@@ -465,9 +465,13 @@ export function findNextRouteBGopIndex(gops, bufferedEnd, currentTime, isBuffere
   return index;
 }
 
-export function getRouteBGopAppendDisposition(gop, appended, isBuffered = () => false) {
+export function getRouteBGopAppendDisposition(gop, appended, isBuffered = () => false, currentGeneration) {
   if (!gop || !appended || typeof appended.has !== "function" || !appended.has(gop.index)) return "append";
-  return isBuffered(gop) ? "already-buffered" : "buffer-gap";
+  const record = typeof appended.get === "function" ? appended.get(gop.index) : null;
+  if (isBuffered(gop)) return "already-buffered";
+  // An append from an older seek/recovery generation may be retried once.
+  if (record && record.generation !== currentGeneration) return "append";
+  return "buffer-gap";
 }
 
 export function getRouteBLeaseExpiry(nowMs, mediaExpiresAtMs) {
@@ -553,6 +557,12 @@ function summarizeBufferedRanges(buffer, limit = 8) {
   } catch {
     return [];
   }
+}
+
+function formatBufferedRanges(buffer, limit = 6) {
+  return summarizeBufferedRanges(buffer, limit)
+    .map((range) => range.startSec.toFixed(2) + "-" + range.endSec.toFixed(2))
+    .join(",");
 }
 
 async function removeBeforeTime(buffer, seconds) {
@@ -710,14 +720,15 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     if (!gop) return false;
     const start = Number(gop.startSec), end = Number(gop.endSec);
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return false;
-    const margin = Math.min(0.05, (end - start) * 0.1);
-    const probeStart = start + margin;
-    const probeEnd = Math.max(probeStart, end - margin);
-    if (!bufferedRangeCovers(videoBuffer, probeStart, probeEnd, 0.02)) return false;
+    const span = end - start;
+    const edgeMargin = Math.min(0.15, span * 0.25);
+    const probeStart = start + edgeMargin;
+    const probeEnd = Math.max(probeStart, end - edgeMargin);
+    if (!bufferedRangeCovers(videoBuffer, probeStart, probeEnd, 0.05)) return false;
     const record = appended.get(gop.index);
     if ((record && record.audioEmpty) ||
         (audioEndedAtSec > 0 && probeStart >= audioEndedAtSec - 0.15)) return true;
-    return bufferedRangeCovers(audioBuffer, probeStart, probeEnd, 0.02);
+    return bufferedRangeCovers(audioBuffer, probeStart, probeEnd, 0.05);
   };
   let recoveryTarget = -1;
 
@@ -781,13 +792,15 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
       try { a.fill(0); } catch {}
     }
     if (!active || stopped) return false;
-    appended.set(index, { startSec: actualStart, endSec: actualEnd, audioEmpty });
+    appended.set(index, { startSec: actualStart, endSec: actualEnd, audioEmpty, generation: expectedGeneration });
     emit("playback.cenc.route-b.continuous.gop-appended", "info", {
       gopIndex: index, startSec: actualStart, endSec: actualEnd,
       videoSamples: Number(raw.videoSamples) || 0,
       audioSamples: Number(raw.audioSamples) || 0,
       rangeRequests: Number(raw.rangeRequests) || 0,
-      rangeBytes: Number(raw.rangeBytes) || 0
+      rangeBytes: Number(raw.rangeBytes) || 0,
+      videoBuffered: formatBufferedRanges(videoBuffer),
+      audioBuffered: formatBufferedRanges(audioBuffer)
     });
     return true;
   };
@@ -835,7 +848,7 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
         }
         break;
       }
-      const appendDisposition = getRouteBGopAppendDisposition(gops[index], appended, isGopBuffered);
+      const appendDisposition = getRouteBGopAppendDisposition(gops[index], appended, isGopBuffered, generation);
       if (appendDisposition === "already-buffered") {
         nextGopIndex = index + 1;
         continue;
@@ -1159,7 +1172,7 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
         throw routeBError("range-request-out-of-bounds", "Range request exceeds the reported media length");
       }
       const cacheKey = String(offset) + ":" + String(count);
-      if (state.rangeCache.has(cacheKey)) { const cached = state.rangeCache.get(cacheKey).slice(); state.touchedBuffers.push(cached); return cached; }
+      if (state.rangeCache.has(cacheKey)) return state.rangeCache.get(cacheKey).slice();
       const requestLimit = options && options.continuousVideo ? ROUTE_B_LIMITS.maxSessionRequests : ROUTE_B_LIMITS.maxRequests;
       const byteLimit = options && options.continuousVideo ? ROUTE_B_LIMITS.maxSessionRangeBytes : ROUTE_B_LIMITS.maxRangeBytes;
       if (state.rangeRequests >= requestLimit) {

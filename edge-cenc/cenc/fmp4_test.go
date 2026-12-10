@@ -134,6 +134,23 @@ func TestFMP4MetadataAndDualTrackInitSegments(t *testing.T) {
   hvcc:=moovBoxEntryHVCC(fixture.layout.moov); if hvcc==nil { t.Fatal("missing hvcC in normalized moov") }; if hvcc.bodyCount()<13 || hvcc.buf[hvcc.bodyAt+12]>=186 { t.Fatalf("HEVC level was not normalized: %d",hvcc.buf[hvcc.bodyAt+12]) }
 }
 
+func TestFMP4GopEndUsesOwnSamplesNotNextIDRCTTS(t *testing.T) {
+	samples := []fmp4Sample{
+		{decodeTime: 0, duration: 3000, composition: 0, sync: true},
+		{decodeTime: 3000, duration: 3000, composition: 0, sync: false},
+		{decodeTime: 6000, duration: 3000, composition: 6000, sync: true},
+		{decodeTime: 9000, duration: 3000, composition: -3000, sync: false},
+	}
+	start0, end0 := gopPresentationWindow(samples, 0, 2)
+	start1, end1 := gopPresentationWindow(samples, 2, 4)
+	if start0 != 0 || end0 != 6000 {
+		t.Fatalf("GOP 0 window = [%d,%d], want [0,6000]", start0, end0)
+	}
+	if start1 != 6000 || end1 != 15000 {
+		t.Fatalf("GOP 1 window = [%d,%d], want [6000,15000]", start1, end1)
+	}
+}
+
 func TestFMP4SecondGOPUsesItsOwnPresentationWindow(t *testing.T) {
   fixture, err := makeFMP4TestFixture()
   if err != nil { t.Fatal(err) }
