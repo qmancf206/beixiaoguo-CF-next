@@ -88,6 +88,11 @@ if (routeBSource !== publicRouteB ||
     !routeBSource.includes("getRouteBGopAppendDisposition") ||
     !routeBSource.includes("mse-gop-buffer-no-progress") ||
     !routeBSource.includes("videoSourceBufferRanges") ||
+    !routeBSource.includes("formatBufferedRanges") ||
+    !routeBSource.includes("videoBuffered: formatBufferedRanges(videoBuffer)") ||
+    !routeBSource.includes("audioBuffered: formatBufferedRanges(audioBuffer)") ||
+    !routeBSource.includes("generation: expectedGeneration") ||
+    routeBSource.includes("state.touchedBuffers.push(cached)") ||
     !routeBSource.includes("bufferedRangeCovers") ||
     !routeBSource.includes("routeBFetchers = new Map()") ||
     !routeBSource.includes("expiresAtMs") ||
@@ -435,6 +440,10 @@ if (!patcher.includes("__BXG_OPENHONGGUO_GO") || !patcher.includes("Go runtime r
 if (!worker.includes("sdkBuildDiagnostics()") || !workerRuntime.includes("bxg-build-info.js")) throw new Error("Cloudflare health diagnostics must identify the self-built SDK revision.");
 if (cencBuildWasm.byteLength < 100000 || !cencRuntime.includes("cenc.wasm") || !cencRuntime.includes("ensureCencRuntime")) throw new Error("CENC Go/WASM helper is missing or too small.");
 if (!fmp4Source.includes("BuildFMP4InitSegments") || !fmp4Source.includes("BuildFMP4GopSegments") || !fmp4Source.includes("normalizeHEVCLevels") ||
+    !fmp4Source.includes("func gopPresentationWindow") ||
+    !fmp4Source.includes("gopPresentationWindow(video.samples, vStart, vEnd)") ||
+    !fmp4Source.includes("gopPresentationWindow(video.samples, sampleStart, sampleEnd)") ||
+    !fmp4Tests.includes("TestFMP4GopEndUsesOwnSamplesNotNextIDRCTTS") ||
     !fmp4Tests.includes("TestFMP4MetadataAndDualTrackInitSegments") || !fmp4Tests.includes("TestFMP4FirstGOPCreatesSignedVideoFragmentAndAudioFragment") ||
     !cencWasmEntry.includes('"fmp4Info"') || !cencWasmEntry.includes('"buildInitSegments"') || !cencWasmEntry.includes('"buildGopSegments"')) {
   throw new Error("The Route B B1 fMP4 packager, native regression fixtures and WASM interface must be present.");

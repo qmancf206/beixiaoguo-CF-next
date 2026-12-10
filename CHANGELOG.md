@@ -1,3 +1,16 @@
+## [0.1.62] - 2026-12-10
+
+### Route B GOP 展示时间窗与缓冲推进修复
+- fMP4 GOP 的展示时间窗改为只扫描该 GOP 自己的样本，以 min(PTS) 和 max(PTS+duration) 确定起止；不再用下一 GOP IDR 的 PTS 作为当前 GOP 结束时间，避免下一 GOP 正 composition offset 把时间边界虚高。
+- 已追加 GOP 记录 generation；旧 seek/recovery generation 可以重试一次，同 generation 内若缓冲仍不覆盖则明确停止重复追加。每条 GOP 追加诊断直接记录视频/音频 SourceBuffer 区间。
+- Range cache 命中时不再把每次复制追加到 touchedBuffers，避免重复副本被整个播放会话长期持有。
+- 新增正/负 composition offset 的 GOP 时间窗回归测试、短边界 GOP 调度测试，并将这些不变量加入静态门禁。应用/资源缓存版本同步为 v0.1.62。
+
+### 验收边界
+- 需要重新在真实浏览器播放到约 12 秒，确认 GOP 追加顺序继续推进且声音、画面、音画同步和跨 GOP seek 正常。CI 通过不等于真实播放验收完成；不自动创建 Release、不触碰生产 CF。
+
+---
+
 ## [0.1.61] - 2026-12-10
 
 ### Route B 缓冲缺口无进展保护

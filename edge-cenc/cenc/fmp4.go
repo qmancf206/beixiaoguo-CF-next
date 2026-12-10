@@ -133,17 +133,7 @@ func (l *Layout) BuildFMP4GopSegments(gopIndex int, fetch Fetch) (FMP4GopSegment
 	vEnd := len(video.samples)
 	if gopIndex+1 < len(video.gopStarts) { vEnd = video.gopStarts[gopIndex+1] }
 	if vStart < 0 || vStart >= vEnd || vEnd > len(video.samples) { return FMP4GopSegments{}, fmt.Errorf("%w: invalid GOP sample window", ErrBadMP4) }
-	startTicks := presentationTicks(video.samples[vStart])
-	endTicks := int64(0)
-	if vEnd < len(video.samples) {
-		endTicks = presentationTicks(video.samples[vEnd])
-	} else {
-		for i := vStart; i < len(video.samples); i++ {
-			sampleEnd := presentationTicks(video.samples[i]) + int64(video.samples[i].duration)
-			if sampleEnd > endTicks { endTicks = sampleEnd }
-		}
-	}
-	if startTicks < 0 { startTicks = 0 }
+	startTicks, endTicks := gopPresentationWindow(video.samples, vStart, vEnd)
 	startSec := float64(startTicks) / float64(video.timescale)
 	endSec := float64(endTicks) / float64(video.timescale)
 	if endSec <= startSec { return FMP4GopSegments{}, fmt.Errorf("%w: non-positive GOP duration", ErrBadMP4) }
@@ -239,6 +229,42 @@ func presentationTicks(s fmp4Sample) int64 {
 	base := int64(s.decodeTime)
 	if s.composition > 0 && base > math.MaxInt64-int64(s.composition) { return math.MaxInt64 }
 	return base + int64(s.composition)
+}
+
+func presentationEndTicks(s fmp4Sample) int64 {
+	pts := presentationTicks(s)
+	duration := int64(s.duration)
+	if pts > math.MaxInt64-duration {
+		return math.MaxInt64
+	}
+	return pts + duration
+}
+
+// gopPresentationWindow is derived only from samples owned by [vStart, vEnd).
+// The next GOP's sync-sample PTS can be later than its following reordered B
+// frames, so it is not a valid end timestamp for the preceding GOP.
+func gopPresentationWindow(samples []fmp4Sample, vStart, vEnd int) (int64, int64) {
+	if vStart < 0 || vStart >= vEnd || vEnd > len(samples) {
+		return 0, 0
+	}
+	minStart := presentationTicks(samples[vStart])
+	maxEnd := presentationEndTicks(samples[vStart])
+	for i := vStart + 1; i < vEnd; i++ {
+		pts := presentationTicks(samples[i])
+		if pts < minStart {
+			minStart = pts
+		}
+		if sampleEnd := presentationEndTicks(samples[i]); sampleEnd > maxEnd {
+			maxEnd = sampleEnd
+		}
+	}
+	if minStart < 0 {
+		minStart = 0
+	}
+	if maxEnd < minStart {
+		maxEnd = minStart
+	}
+	return minStart, maxEnd
 }
 
 func selectAudioSamples(track *fmp4Track, startSec, endSec float64, gopIndex int, isLastGop bool) []int {
@@ -545,22 +571,23 @@ func buildFMP4Info(tracks []*fmp4Track) FMP4Info {
 		out.GOPCount = len(video.gopStarts)
 		out.GOPs = make([]FMP4GOPInfo, 0, len(video.gopStarts))
 		for index, sampleStart := range video.gopStarts {
-			startTicks := presentationTicks(video.samples[sampleStart])
-			endTicks := int64(0)
+			sampleEnd := len(video.samples)
 			if index+1 < len(video.gopStarts) {
-				endTicks = presentationTicks(video.samples[video.gopStarts[index+1]])
-			} else {
-				for _, sample := range video.samples {
-					sampleEnd := presentationTicks(sample) + int64(sample.duration)
-					if sampleEnd > endTicks { endTicks = sampleEnd }
-				}
+				sampleEnd = video.gopStarts[index+1]
 			}
-			if startTicks < 0 { startTicks = 0 }
-			if endTicks < startTicks { endTicks = startTicks }
+			startTicks, endTicks := gopPresentationWindow(video.samples, sampleStart, sampleEnd)
+			startSec := float64(startTicks) / float64(video.timescale)
+			endSec := float64(endTicks) / float64(video.timescale)
+			if index > 0 && startSec < out.GOPs[index-1].StartSec {
+				startSec = out.GOPs[index-1].StartSec
+			}
+			if endSec < startSec {
+				endSec = startSec
+			}
 			out.GOPs = append(out.GOPs, FMP4GOPInfo{
 				Index: index,
-				StartSec: float64(startTicks) / float64(video.timescale),
-				EndSec: float64(endTicks) / float64(video.timescale),
+				StartSec: startSec,
+				EndSec: endSec,
 			})
 		}
 	}
