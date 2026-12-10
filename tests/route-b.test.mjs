@@ -7,6 +7,7 @@ import {
   summarizeMseSupport,
   availableMediaSourceConstructor,
   findRouteBGopIndex,
+  findNextRouteBGopIndex,
   runRouteBContinuous,
   runRouteBFirstGop
 } from "../assets/route-b.js";
@@ -14,6 +15,19 @@ import {
 test("Route B exposes continuous GOP playback and a separate first-GOP diagnostic", () => {
   assert.equal(typeof runRouteBContinuous, "function");
   assert.equal(typeof runRouteBFirstGop, "function");
+});
+
+test("Route B refills the first gap after seeking back into an earlier buffered range", () => {
+  const gops = Array.from({length: 32}, (_, index) => ({
+    index, startSec: index * 2, endSec: (index + 1) * 2
+  }));
+  // Previously appended ranges are [0..34] and [40..64], while the playhead
+  // has returned to 20 seconds. The scheduler must refill GOP 17 at 34s.
+  const next = findNextRouteBGopIndex(gops, 34, 20, (gop) =>
+    gop.index <= 16 || gop.index >= 20
+  );
+  assert.equal(next, 17);
+  assert.equal(findNextRouteBGopIndex(gops, null, 41, () => false), 20);
 });
 
 test("Route B maps a seek timestamp to the GOP covering that presentation time", () => {

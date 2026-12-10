@@ -3,6 +3,7 @@ const PROFILE_STORE = "sdk";
 const PROFILE_KEY = "anonymous-profile";
 const COOKIE_SENTINEL = "__bxg_browser_managed_cookie__";
 const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
+const RUNTIME_ASSET_VERSION = "0.1.60";
 
 let runtimePromise = null;
 let transportRequestSequence = 0;
@@ -227,7 +228,7 @@ async function ensureWasmRuntime() {
       if (typeof globalThis.Go !== "function") {
         await new Promise((resolve, reject) => {
           const script = document.createElement("script");
-          script.src = new URL("./wasm_exec.js", import.meta.url).href;
+          script.src = new URL("./wasm_exec.js?v=" + RUNTIME_ASSET_VERSION, import.meta.url).href;
           script.async = true;
           script.onload = resolve;
           script.onerror = () => reject(new Error("加载 Go WebAssembly 运行时失败。"));
@@ -235,7 +236,7 @@ async function ensureWasmRuntime() {
         });
       }
       if (typeof globalThis.Go !== "function") throw new Error("Go WebAssembly 运行时没有初始化。");
-      const response = await fetch(new URL("./openhongguo.wasm", import.meta.url), { credentials: "omit", cache: "no-store" });
+      const response = await fetch(new URL("./openhongguo.wasm?v=" + RUNTIME_ASSET_VERSION, import.meta.url), { credentials: "omit", cache: "no-store" });
       if (!response.ok) throw new Error("SDK WASM 资源加载失败（HTTP " + response.status + "）。");
       const bytes = await response.arrayBuffer();
       let readyResolve;

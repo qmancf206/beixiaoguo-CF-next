@@ -17,7 +17,7 @@ import (
 const (
 	targetIdleLayoutCount  = 8
 	maxLayoutCount         = 64
-	leaseIdleTimeoutMillis = int64(120000)
+	leaseIdleTimeoutMillis = int64(45 * 60 * 1000)
 )
 
 type layoutLease struct { lastDecryptAt int64 }
@@ -168,24 +168,87 @@ func fmp4InfoCENC(_ js.Value,args []js.Value) any {
 	})
 }
 
-func buildFMP4InitCENC(_ js.Value,args []js.Value) any {
-	if len(args)<2 { return promise(func()(any,error){return nil,errors.New("cenc.buildInitSegments needs layout id and lease id")}) }
-	id,leaseID:=args[0].String(),args[1].String()
-	return promise(func()(any,error){
-		layout,_,mu,err:=layoutWithLease(id,leaseID); if err!=nil{return nil,err}
-		mu.Lock(); defer mu.Unlock()
-		return layout.BuildFMP4InitSegments()
+func bytesToJS(data []byte) js.Value {
+	arr := js.Global().Get("Uint8Array").New(len(data))
+	if len(data) > 0 { js.CopyBytesToJS(arr, data) }
+	return arr
+}
+
+func promiseJS(f func() (js.Value, error)) js.Value {
+	var executor js.Func
+	executor = js.FuncOf(func(_ js.Value, args []js.Value) any {
+		resolve, reject := args[0], args[1]
+		go func() {
+			defer executor.Release()
+			value, err := f()
+			if err != nil {
+				reject.Invoke(js.Global().Get("Error").New(err.Error()))
+				return
+			}
+			resolve.Invoke(value)
+		}()
+		return nil
+	})
+	return js.Global().Get("Promise").New(executor)
+}
+
+func buildFMP4InitCENC(_ js.Value, args []js.Value) any {
+	if len(args) < 2 {
+		return promise(func() (any, error) { return nil, errors.New("cenc.buildInitSegments needs layout id and lease id") })
+	}
+	id, leaseID := args[0].String(), args[1].String()
+	return promiseJS(func() (js.Value, error) {
+		layout, _, mu, err := layoutWithLease(id, leaseID)
+		if err != nil { return js.Undefined(), err }
+		mu.Lock()
+		defer mu.Unlock()
+		res, err := layout.BuildFMP4InitSegments()
+		if err != nil { return js.Undefined(), err }
+		defer func() {
+			for i := range res.VideoInit { res.VideoInit[i] = 0 }
+			for i := range res.AudioInit { res.AudioInit[i] = 0 }
+		}()
+		infoRaw, err := json.Marshal(res.Info)
+		if err != nil { return js.Undefined(), err }
+		obj := js.Global().Get("Object").New()
+		obj.Set("info", js.Global().Get("JSON").Call("parse", string(infoRaw)))
+		obj.Set("videoInit", bytesToJS(res.VideoInit))
+		obj.Set("audioInit", bytesToJS(res.AudioInit))
+		return obj, nil
 	})
 }
 
-func buildFMP4GopCENC(_ js.Value,args []js.Value) any {
-	if len(args)<3 { return promise(func()(any,error){return nil,errors.New("cenc.buildGopSegments needs layout id, GOP index and lease id")}) }
-	id:=args[0].String(); gopValue:=args[1].Float(); leaseID:=args[2].String()
-	if gopValue<0||gopValue>1000000||gopValue!=float64(int(gopValue)) { return promise(func()(any,error){return nil,errors.New("invalid CENC GOP index")}) }
-	return promise(func()(any,error){
-		layout,total,mu,err:=layoutWithLease(id,leaseID); if err!=nil{return nil,err}
-		mu.Lock(); defer mu.Unlock()
-		return layout.BuildFMP4GopSegments(int(gopValue),cencRangeFetcher(id,total))
+func buildFMP4GopCENC(_ js.Value, args []js.Value) any {
+	if len(args) < 3 {
+		return promise(func() (any, error) { return nil, errors.New("cenc.buildGopSegments needs layout id, GOP index and lease id") })
+	}
+	id := args[0].String()
+	gopValue := args[1].Float()
+	leaseID := args[2].String()
+	if gopValue < 0 || gopValue > 1000000 || gopValue != float64(int(gopValue)) {
+		return promise(func() (any, error) { return nil, errors.New("invalid CENC GOP index") })
+	}
+	return promiseJS(func() (js.Value, error) {
+		layout, total, mu, err := layoutWithLease(id, leaseID)
+		if err != nil { return js.Undefined(), err }
+		mu.Lock()
+		defer mu.Unlock()
+		res, err := layout.BuildFMP4GopSegments(int(gopValue), cencRangeFetcher(id, total))
+		if err != nil { return js.Undefined(), err }
+		defer func() {
+			for i := range res.VideoSegment { res.VideoSegment[i] = 0 }
+			for i := range res.AudioSegment { res.AudioSegment[i] = 0 }
+		}()
+		obj := js.Global().Get("Object").New()
+		obj.Set("videoSegment", bytesToJS(res.VideoSegment))
+		obj.Set("audioSegment", bytesToJS(res.AudioSegment))
+		obj.Set("startSec", res.StartSec)
+		obj.Set("endSec", res.EndSec)
+		obj.Set("videoSamples", res.VideoSamples)
+		obj.Set("audioSamples", res.AudioSamples)
+		obj.Set("rangeRequests", res.RangeRequests)
+		obj.Set("rangeBytes", float64(res.RangeBytes))
+		return obj, nil
 	})
 }
 

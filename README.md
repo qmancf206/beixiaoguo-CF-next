@@ -1,3 +1,9 @@
+## 当前版本：v0.1.60（2026-12-10）
+
+- Route B 连续双轨 MSE 处于可选择的实验状态；连续缓冲/seek 回补、AAC edit-list 与静音片尾、lease 恢复、按 layout 隔离 Range callback 已纳入实现。
+- CENC fMP4 track 索引缓存，WASM fMP4 二进制输出改为 Uint8Array；受保护媒体预热通过 waitUntil 后台串行执行，静态资源的版本参数及 HTML 缓存策略已同步。
+- 完整 CI 和 Pages/Workers smoke 不等价于目标浏览器上的真实有声播放验证；版本迭代不自动部署生产 CF，也不自动创建 Release。
+
 ## [0.1.53] - 2026-12-08
 
 ### openhongguo v1.0.8：HEVC VPS/DPB-aware level normalization
@@ -9,7 +15,7 @@
 - 完整 CI 需重新验证 Go vet/test、Node/WASM、CENC native/WASM、Pages Functions runtime、Workers dry-run/runtime 及 Windows npm test。
 - 这是 Next 实验线的 prerelease，仅发布源码快照与 build-info；不部署生产 CF，也不自动部署独立测试站。真实浏览器媒体、HEVC 解码、CENC/EME 和连续播放仍须单独验收。
 
-## 当前版本：v0.1.53（2026-12-03）
+## 历史基线：v0.1.53（2026-12-03)
 
 - 混合模式和 `/direct.html` 全直连模式均升级到自有 `openhongguo v1.0.8`。
 - 主站 DEBUG 的“更换当前会话匿名设备”仅作用于当前浏览器混合模式会话；`/direct.html` 有独立按钮，只更换当前浏览器 IndexedDB profile。

@@ -2,6 +2,14 @@
 
 本文件是项目执行规则，不是建议清单。以用户最新明确要求、仓库当前源码、真实日志和测试为准。
 
+## 当前实现基线：v0.1.60
+
+- 主页混合模式当前提供 Route B 连续双轨 MSE 选项。它仍是实验路线：自动化测试不代表目标浏览器/设备上已确认画面、声音、长暂停恢复和跨 GOP seek。
+- Route B 调度以 SourceBuffer 连续缓冲区为准，不把单调递增的 GOP 游标当作唯一真相；lease 以服务端提供的媒体 expiresAt 为上限并在恢复前台时主动续租。
+- CENC fMP4 的 track 索引缓存于 Layout；明文 sample payload 只在一次 GOP 构造期间存在，并在输出 fragment 后清零。WASM fMP4 二进制采用 Uint8Array 返回，避免 JSON/Base64 中间放大。
+- 受保护媒体预热通过 waitUntil 后台执行并发度 1；静态资源使用版本参数配合 HTML no-cache。修改源文件后必须同步 direct bundle 与 Route B 镜像并运行完整 npm test。
+- 每轮都应记录 Node/Go/WASM 测试、Pages/Workers smoke 与真实浏览器验收的不同证据；除用户明确要求外不发布 Release，也不部署生产 CF。
+
 ## 1. 产品目标与连接等级
 
 Next 是匿名浏览器客户端的直连分级实验线。必须保留完整 CF 版应用，并在同一测试站提供两种可切换模式：
