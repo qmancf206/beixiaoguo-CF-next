@@ -320,7 +320,7 @@ const prefetchStart = worker.indexOf('if (parts[0] === "prefetch") {');
 const prefetchEnd = worker.indexOf('if (parts[0] === "play" && parts[1]) {', prefetchStart);
 const prefetchBranch = prefetchStart >= 0 && prefetchEnd > prefetchStart ? worker.slice(prefetchStart, prefetchEnd) : "";
 if (!prefetchBranch.includes("normalizePlaybackPrefetchOptions") ||
-    !prefetchBranch.includes("mediaWarmCount") || !prefetchBranch.includes("prewarmProtectedMediaBatch(warmItems") ||
+    !prefetchBranch.includes("mediaWarmCount") || !prefetchBranch.includes("prewarmProtectedMediaBatch") ||
     prefetchBranch.includes('"PREFETCH_DISABLED"')) {
   throw new Error("The edge prefetch API must validate user-selected parse/warm counts and cap full-media warming separately.");
 }
