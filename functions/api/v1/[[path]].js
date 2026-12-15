@@ -255,41 +255,104 @@ async function getClient(session, trace = null) {
   trimMap(clients, MAX_CLIENTS, (key) => clientDebugContexts.delete(key));
   return client;
 }
-async function callClient(session, method, trace, ...args) {
-  // A cached SDK client carries one request-scoped trace context. Serialize
-  // calls for the same browser session so concurrent UI requests cannot
-  // overwrite each other's edge diagnostics.
-  const previous = sessionQueues.get(session) || Promise.resolve();
-  let release;
-  const gate = new Promise((resolve) => { release = resolve; });
-  const queued = previous.catch(() => {}).then(() => gate);
-  sessionQueues.set(session, queued);
-  await previous.catch(() => {});
+function createRequestAbortError() {
+  const error = new Error("request aborted");
+  error.name = "AbortError";
+  return error;
+}
+
+function releaseSessionSlot(session, queueState) {
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const next = queueState.high.shift() || queueState.low.shift();
+    if (next) next();
+    else {
+      queueState.running = false;
+      if (sessionQueues.get(session) === queueState) sessionQueues.delete(session);
+    }
+  };
+}
+
+function acquireSessionSlot(session, priority = "high", signal = null) {
+  let queueState = sessionQueues.get(session);
+  if (!queueState) {
+    queueState = {running:false,high:[],low:[]};
+    sessionQueues.set(session,queueState);
+  }
+  if (!queueState.running) {
+    queueState.running = true;
+    if (signal && signal.aborted) {
+      queueState.running = false;
+      if (sessionQueues.get(session) === queueState) sessionQueues.delete(session);
+      return Promise.reject(createRequestAbortError());
+    }
+    return Promise.resolve(releaseSessionSlot(session,queueState));
+  }
+  return new Promise((resolve,reject) => {
+    if (signal && signal.aborted) {
+      reject(createRequestAbortError());
+      return;
+    }
+    let settled = false;
+    const bucket = priority === "low" ? queueState.low : queueState.high;
+    const onAbort = () => {
+      if (settled) return;
+      const index = bucket.indexOf(grant);
+      if (index >= 0) bucket.splice(index,1);
+      settled = true;
+      if (signal) signal.removeEventListener("abort",onAbort);
+      reject(createRequestAbortError());
+    };
+    const grant = () => {
+      if (settled) return;
+      settled = true;
+      if (signal) signal.removeEventListener("abort",onAbort);
+      if (signal && signal.aborted) {
+        releaseSessionSlot(session,queueState)();
+        reject(createRequestAbortError());
+        return;
+      }
+      resolve(releaseSessionSlot(session,queueState));
+    };
+    if (signal) signal.addEventListener("abort",onAbort,{once:true});
+    bucket.push(grant);
+  });
+}
+
+async function callClientWithOptions(session, method, trace, callOptions, ...args) {
+  const priority = callOptions && callOptions.priority === "low" ? "low" : "high";
+  const signal = callOptions && callOptions.signal || null;
+  const release = await acquireSessionSlot(session,priority,signal);
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const client = await getClient(session, trace);
+      if (signal && signal.aborted) throw createRequestAbortError();
+      const client = await getClient(session,trace);
       try {
-        return await client[method](...args);
+        const result = await client[method](...args);
+        if (signal && signal.aborted) throw createRequestAbortError();
+        return result;
       } catch (error) {
+        if (signal && signal.aborted) throw createRequestAbortError();
         const message = String(error?.message || error);
         if (attempt === 0 && isGoRuntimeFailureMessage(message)) {
-          debugRecord(session, "error", "wasm.call.after-exit", {
-            method, failureClass: /exports/i.test(message) ? "wasm-instance-unavailable" : "go-program-exited",
-            message, runtime: runtimeDiagnostics()
-          }, trace);
-          // A syscall/js callback can outlive a failed Go/WASM instance. Mark
-          // the module-level runtime exited so createClient() makes one fresh
-          // instance before retrying only this explicitly classified SDK call.
+          debugRecord(session,"error","wasm.call.after-exit",{
+            method,
+            failureClass:/exports/i.test(message)?"wasm-instance-unavailable":"go-program-exited",
+            message,
+            runtime:runtimeDiagnostics()
+          },trace);
           const go = globalThis.__BXG_OPENHONGGUO_GO;
           if (go) go.exited = true;
           const previousState = globalThis.__BXG_OPENHONGGUO_STATE || {};
           globalThis.__BXG_OPENHONGGUO_STATE = {
             ...previousState,
-            generation: Number(previousState.generation || globalThis.__BXG_OPENHONGGUO_GENERATION) || 0,
-            exited: true,
-            runStatus: "callback-failed",
-            exitedAt: Date.now(),
-            error: sanitizeDebugMessage(message),
+            generation:Number(previousState.generation || globalThis.__BXG_OPENHONGGUO_GENERATION) || 0,
+            exited:true,
+            runStatus:"callback-failed",
+            exitedAt:Date.now(),
+            error:sanitizeDebugMessage(message)
           };
           delete globalThis.__openhongguo;
           clients.clear();
@@ -304,8 +367,11 @@ async function callClient(session, method, trace, ...args) {
     const context = clientDebugContexts.get(session);
     if (context) context.trace = null;
     release();
-    if (sessionQueues.get(session) === queued) sessionQueues.delete(session);
   }
+}
+
+async function callClient(session, method, trace, ...args) {
+  return callClientWithOptions(session,method,trace,{priority:"high"},...args);
 }
 
 async function proxyCoverImageUncached(target, method, session, trace, userAgent) {
@@ -876,8 +942,13 @@ export async function onRequest(context) {
       const secret = context.env?.BXG_MEDIA_SECRET;
       const items = [];
       for (const episodeId of episodeIds) {
+        if (request.signal?.aborted) break;
         try {
-          const result = await callClient(session, "resolvePlayback", requestTrace, episodeId);
+          const result = await callClientWithOptions(
+            session, "resolvePlayback", requestTrace,
+            {priority:"low",signal:request.signal},
+            episodeId
+          );
           const data = selectStream(result, quality);
           if (!data) {
             items.push({ episodeId, errorCode: "PLAYBACK_EMPTY", error: "上游没有返回可用的视频流。" });
