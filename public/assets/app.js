@@ -1753,6 +1753,12 @@
 
   function stopPlayback() {
     abortBackgroundPrefetch();
+    if (state.playback) {
+      state.playback.prefetched = Object.create(null);
+      state.playback.prefetchPending = new Set();
+      state.playback.prefetchFailed = Object.create(null);
+      state.playback.prefetchRetryRequested = false;
+    }
     state.playback.requestId = (Number(state.playback.requestId) || 0) + 1;
     if (playbackListenersController) {
       try { playbackListenersController.abort(); } catch {}
@@ -2346,7 +2352,7 @@
 
   async function syncRouteBMemoryPreloads(currentIndex) {
     const playback = state.playback;
-    if (!playback.seriesId || playbackSettings.mediaMode !== "route-b") return;
+    if (!playback.seriesId || playbackSettings.mediaMode !== "route-b" || !$("#detail-dialog")?.open) return;
     const targetCount = playbackDeviceClass() === "desktop"
       ? playbackSettings.browserPreloadCount
       : Math.min(3, playbackSettings.browserPreloadCount);
@@ -2509,7 +2515,7 @@
 
   async function ensureEdgePlaybackPrefetch(currentIndex) {
     const playback=state.playback, settings=playbackSettings;
-    if (!playback.seriesId || !Array.isArray(playback.episodes) || !playback.episodes.length) return;
+    if (!playback.seriesId || !Array.isArray(playback.episodes) || !playback.episodes.length || !$("#detail-dialog")?.open) return;
     if (settings.edgePrefetchCount <= 0) {
       if (!playback.edgePrefetchDisabledLogged) {
         playback.edgePrefetchDisabledLogged = true;
@@ -2569,7 +2575,7 @@
           mediaWarmCount:allowEdgeWarm?1:0,mediaMode:apiMediaMode,quality:requestedQuality
         })
       });
-      if(state.playback!==playback||playback.seriesId!==seriesId)return;
+      if(state.playback!==playback||playback.seriesId!==seriesId||controller.signal.aborted||!$("#detail-dialog")?.open)return;
       if(generation!==(Number(playback.prefetchGeneration)||0)){
         pending.delete(targetId);playback.prefetchRetryRequested=true;
         debugWrite("info","playback.edge.prefetch.stale",{reason:"settings-changed-during-request"});
@@ -2615,9 +2621,9 @@
       resolvePrefetchFlight();
       const retry=!!playback.prefetchRetryRequested||playback.index!==startIndex||missing.length>1;
       playback.prefetchRetryRequested=false;
-      if(state.playback===playback&&playback.seriesId===seriesId&&retry&&playback.livePlayInFlight===0){
+      if(state.playback===playback&&playback.seriesId===seriesId&&$("#detail-dialog")?.open&&retry&&playback.livePlayInFlight===0){
         const readyAheadCount=inspected-missing.length+(fetchedSuccessfully?1:0);
-        window.setTimeout(()=>{if(state.playback===playback&&playback.seriesId===seriesId&&playback.livePlayInFlight===0)void ensureEdgePlaybackPrefetch(playback.index);},readyAheadCount<5?80:250);
+        window.setTimeout(()=>{if(state.playback===playback&&playback.seriesId===seriesId&&$("#detail-dialog")?.open&&playback.livePlayInFlight===0)void ensureEdgePlaybackPrefetch(playback.index);},readyAheadCount<5?80:250);
       }
     }
   }
