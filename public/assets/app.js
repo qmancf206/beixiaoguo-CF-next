@@ -1754,6 +1754,7 @@
   function stopPlayback() {
     abortBackgroundPrefetch();
     if (state.playback) {
+      state.playback.backgroundDisabled = true;
       state.playback.prefetched = Object.create(null);
       state.playback.prefetchPending = new Set();
       state.playback.prefetchFailed = Object.create(null);
@@ -2038,7 +2039,7 @@
       const title = series.title || "贝小果短剧";
       const cover = safeImage(series.cover_url || series.coverUrl);
       const fav = state.favorites.some((entry) => entry.id === id);
-      state.playback = {seriesId:id,seriesTitle:title,seriesCover:cover,seriesArtworkDataURL:"",episodes:episodes,index:-1,quality:"best",preferredQuality:"best",speed:1,requestId:0,livePlayInFlight:0,temporaryBoost:false,prefetched:Object.create(null),prefetchPending:new Set(),prefetchFailed:Object.create(null),prefetchInFlight:false,prefetchCurrentId:"",prefetchFlightPromise:null,prefetchGeneration:0,prefetchRetryRequested:false,edgeMediaWarmCountUsed:0,preloadVideos:[]};
+      state.playback = {seriesId:id,seriesTitle:title,seriesCover:cover,seriesArtworkDataURL:"",episodes:episodes,index:-1,quality:"best",preferredQuality:"best",speed:1,requestId:0,livePlayInFlight:0,backgroundDisabled:false,temporaryBoost:false,prefetched:Object.create(null),prefetchPending:new Set(),prefetchFailed:Object.create(null),prefetchInFlight:false,prefetchCurrentId:"",prefetchFlightPromise:null,prefetchGeneration:0,prefetchRetryRequested:false,edgeMediaWarmCountUsed:0,preloadVideos:[]};
       body.innerHTML =
         '<div class="detail-hero">' +
         (cover ? '<img src="' + escapeHTML(cover) + '" alt="">' : '<div class="poster-placeholder detail-placeholder">贝</div>') +
@@ -2352,7 +2353,7 @@
 
   async function syncRouteBMemoryPreloads(currentIndex) {
     const playback = state.playback;
-    if (!playback.seriesId || playbackSettings.mediaMode !== "route-b" || !$("#detail-dialog")?.open) return;
+    if (!playback.seriesId || playback.backgroundDisabled || playbackSettings.mediaMode !== "route-b" || !$("#detail-dialog")?.open) return;
     const targetCount = playbackDeviceClass() === "desktop"
       ? playbackSettings.browserPreloadCount
       : Math.min(3, playbackSettings.browserPreloadCount);
@@ -2442,7 +2443,7 @@
       routeBPreloadInFlight = false;
       const retry = routeBPreloadRetryRequested;
       routeBPreloadRetryRequested = false;
-      if (retry && state.playback === playback && playback.seriesId === seriesId && playback.livePlayInFlight === 0) {
+      if (retry && state.playback === playback && !playback.backgroundDisabled && playback.seriesId === seriesId && $("#detail-dialog")?.open && playback.livePlayInFlight === 0) {
         window.setTimeout(() => syncRouteBMemoryPreloads(playback.index),50);
       }
     }
@@ -2519,7 +2520,7 @@
 
   async function ensureEdgePlaybackPrefetch(currentIndex) {
     const playback=state.playback, settings=playbackSettings;
-    if (!playback.seriesId || !Array.isArray(playback.episodes) || !playback.episodes.length || !$("#detail-dialog")?.open) return;
+    if (playback.backgroundDisabled || !playback.seriesId || !Array.isArray(playback.episodes) || !playback.episodes.length || !$("#detail-dialog")?.open) return;
     if (settings.edgePrefetchCount <= 0) {
       if (!playback.edgePrefetchDisabledLogged) {
         playback.edgePrefetchDisabledLogged = true;
@@ -2625,9 +2626,9 @@
       resolvePrefetchFlight();
       const retry=!!playback.prefetchRetryRequested||playback.index!==startIndex||missing.length>1;
       playback.prefetchRetryRequested=false;
-      if(state.playback===playback&&playback.seriesId===seriesId&&$("#detail-dialog")?.open&&retry&&playback.livePlayInFlight===0){
+      if(state.playback===playback&&!playback.backgroundDisabled&&playback.seriesId===seriesId&&$("#detail-dialog")?.open&&retry&&playback.livePlayInFlight===0){
         const readyAheadCount=inspected-missing.length+(fetchedSuccessfully?1:0);
-        window.setTimeout(()=>{if(state.playback===playback&&playback.seriesId===seriesId&&$("#detail-dialog")?.open&&playback.livePlayInFlight===0)void ensureEdgePlaybackPrefetch(playback.index);},readyAheadCount<5?80:250);
+        window.setTimeout(()=>{if(state.playback===playback&&!playback.backgroundDisabled&&playback.seriesId===seriesId&&$("#detail-dialog")?.open&&playback.livePlayInFlight===0)void ensureEdgePlaybackPrefetch(playback.index);},readyAheadCount<5?80:250);
       }
     }
   }
@@ -2646,6 +2647,7 @@
     const pendingEpisodePrefetch = playback.prefetchInFlight &&
       String(playback.prefetchCurrentId || "") === String(episode.id) && playback.prefetchFlightPromise
       ? playback.prefetchFlightPromise : null;
+    playback.backgroundDisabled = false;
     playback.index = index;
     updateMediaSessionMetadata();
     setMediaSessionPlaybackState("paused");
