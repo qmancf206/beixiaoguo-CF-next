@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ROUTE_B_LIMITS,
+  insertSpanChunk,
+  readSpanFromChunks,
   parseContentRange,
   parseTopLevelBoxHeader,
   summarizeMseSupport,
@@ -148,4 +150,26 @@ test("MSE capability reporting does not claim support when MediaSource is unavai
   assert.equal(result.videoSupported, null);
   assert.equal(result.audioSupported, null);
   assert.equal(result.combinedSupported, null);
+});
+
+
+test("Route B span chunk cache handles overlaps and cross-chunk reads", () => {
+  const truth = Uint8Array.from({length:1000},(_,i)=>i%251);
+  const chunks = [];
+  assert.equal(insertSpanChunk(chunks,0,truth.subarray(0,100)),100);
+  assert.equal(insertSpanChunk(chunks,50,truth.subarray(50,250)),150);
+  assert.equal(insertSpanChunk(chunks,400,truth.subarray(400,600)),200);
+  assert.equal(insertSpanChunk(chunks,10,truth.subarray(10,90)),0);
+  assert.deepEqual(readSpanFromChunks(chunks,0,250),truth.subarray(0,250));
+  assert.equal(readSpanFromChunks(chunks,200,100),null);
+  assert.equal(insertSpanChunk(chunks,250,truth.subarray(250,400)),150);
+  assert.deepEqual(readSpanFromChunks(chunks,0,600),truth.subarray(0,600));
+});
+
+test("Route B keeps seek lease helper in scope and starts with one GOP", async () => {
+  const {readFile} = await import("node:fs/promises");
+  const source = await readFile(new URL("../assets/route-b.js",import.meta.url),"utf8");
+  assert.ok(source.indexOf("const keepLeaseAlive = () =>") < source.indexOf("const onSeeking = () =>"),
+    "keepLeaseAlive must be declared before onSeeking");
+  assert.equal(ROUTE_B_LIMITS.startupGopCount,1);
 });
