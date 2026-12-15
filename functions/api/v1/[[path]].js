@@ -329,6 +329,7 @@ async function callClientWithOptions(session, method, trace, callOptions, ...arg
     for (let attempt = 0; attempt < 2; attempt++) {
       if (signal && signal.aborted) throw createRequestAbortError();
       const client = await getClient(session,trace);
+      if (signal && signal.aborted) throw createRequestAbortError();
       try {
         const result = await client[method](...args);
         if (signal && signal.aborted) throw createRequestAbortError();
