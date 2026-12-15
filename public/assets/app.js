@@ -2666,7 +2666,7 @@
       const info=Object.assign({},infoPayload||{});
       const clearKeyHex=String(info.clearKeyHex||"");delete info.clearKeyHex;
       if(cachedPlayback)debugWrite("info","playback.edge.prefetch.used",{episodeNumber,mediaMode:playbackSettings.mediaMode});
-      if(requestID!==playback.requestId){playback.livePlayInFlight=Math.max(0,(Number(playback.livePlayInFlight)||1)-1);return;}
+      if(requestID!==playback.requestId)return;
       if(activeRouteBContext){activeRouteBContext.protected=!!info.protected;activeRouteBContext.codec=String(info.codec||"");}
       if(info.protected&&(playbackSettings.mediaMode==="eme-direct"||playbackSettings.mediaMode==="route-b")&&(!info.src||!/^[a-fA-F0-9]{32}$/.test(clearKeyHex))){
         throw new Error(playbackSettings.mediaMode==="route-b"
@@ -2747,7 +2747,7 @@
         activeRouteBInput={url:mediaURL.href,keyHex:clearKeyHex,episodeNumber,mediaHost:mediaURL.hostname,codec:String(info.codec||"")};
         debugWrite("info","playback.cenc.eme-direct.start",{episodeNumber,mediaHost:mediaURL.hostname,codec:String(info.codec||""),contentKeyPresent:!!clearKeyHex,mediaBodyVia:"browser-to-upstream",cfMediaProxy:false,referrerPolicy:"document-no-referrer"});
         const clearKeyModule=await import("/assets/clear-key.js?v="+APP_VERSION);
-        if(requestID!==playback.requestId){playback.livePlayInFlight=Math.max(0,(Number(playback.livePlayInFlight)||1)-1);return;}
+        if(requestID!==playback.requestId)return;
         const cleanup=await clearKeyModule.startClearKeyPlayback(video,{
           stream:{url:mediaURL.href,codec:String(info.codec||"")},keyHex:clearKeyHex,playOnStart:false,
           onDiagnostic:event=>{
@@ -2894,7 +2894,7 @@
           mode:"dual-sourcebuffer-continuous-gop",startTime:target
         });
         const routeBModule = await loadRouteBModule();
-        if(requestID!==playback.requestId){playback.livePlayInFlight=Math.max(0,(Number(playback.livePlayInFlight)||1)-1);return;}
+        if(requestID!==playback.requestId)return;
         const startupController=new AbortController();
         routeBStartupAbortController=startupController;
         const startupPromise=routeBModule.runRouteBContinuous(video,{
