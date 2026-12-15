@@ -58,6 +58,7 @@
   const APP_VERSION = "0.1.66";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const PLAYBACK_MODE_DEFAULT_MIGRATION_KEY = "beixiaoguo.cf.route-b-default.v1";
+  const PLAYBACK_PRELOAD_DEFAULT_MIGRATION_KEY = "beixiaoguo.cf.route-b-preload-default.v1";
   const MAX_EDGE_PREFETCH_COUNT = 50, MAX_EDGE_MEDIA_WARM_COUNT = 3, MAX_BROWSER_PRELOAD_COUNT = 50;
   function playbackDeviceClass() {
     const ua = String(navigator.userAgent || "");
@@ -109,6 +110,19 @@
           window.localStorage.setItem(PLAYBACK_SETTINGS_STORAGE_KEY,JSON.stringify(settings));
           window.localStorage.setItem(PLAYBACK_MODE_DEFAULT_MIGRATION_KEY,"1");
         } catch (_) {}
+      }
+      let preloadDefaultsMigrated=false;
+      try { preloadDefaultsMigrated=window.localStorage.getItem(PLAYBACK_PRELOAD_DEFAULT_MIGRATION_KEY)==="1"; } catch (_) {}
+      if (!preloadDefaultsMigrated) {
+        const isPreviousDesktopDefault = playbackDeviceClass()==="desktop" &&
+          settings.edgePrefetchCount===3 && settings.edgeMediaWarmCount===1 &&
+          settings.browserPreloadCount===1 && settings.mediaMode==="route-b";
+        if (isPreviousDesktopDefault) {
+          settings.edgePrefetchCount=20;
+          settings.browserPreloadCount=20;
+          try { window.localStorage.setItem(PLAYBACK_SETTINGS_STORAGE_KEY,JSON.stringify(settings)); } catch (_) {}
+        }
+        try { window.localStorage.setItem(PLAYBACK_PRELOAD_DEFAULT_MIGRATION_KEY,"1"); } catch (_) {}
       }
       return settings;
     } catch(_){return fallback;}
