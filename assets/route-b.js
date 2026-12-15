@@ -1380,7 +1380,7 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
     const preloadEntry = isContinuous ? getOrCreatePreloadEntry(cacheKey,url.href,mediaHost,state.mediaExpiresAtMs) : null;
     if (isContinuous) routeBActiveCacheKey = cacheKey;
     const wasmPromise = ensureCencWasm();
-    const rangeTimeoutMs = isContinuous ? 15000 : 8000;
+    const rangeTimeoutMs = options && options.continuousVideo ? 15000 : 8000;
 
     const fetchRange = async (offsetValue,countValue) => {
       const offset=Number(offsetValue),count=Number(countValue);
