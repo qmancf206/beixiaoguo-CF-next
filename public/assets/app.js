@@ -2404,6 +2404,7 @@
           const task = wanted[nextPos++];
           const existing = routeBModule.getRouteBPreloadEntry(task.cacheKey);
           if (existing && existing.complete) continue;
+          protectedKeys.add(task.cacheKey);
           try {
             const result = await routeBModule.preloadRouteBMedia({
               url:task.info.src,
@@ -2429,6 +2430,9 @@
               episodeNumber:task.episode.number || task.index + 1,
               failureClass:String(error && error.routeBFailureClass || "preload-failed")
             });
+          } finally {
+            protectedKeys.delete(task.cacheKey);
+            routeBModule.evictRouteBPreloadCache(budgetBytes,protectedKeys);
           }
         }
       };
