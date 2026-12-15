@@ -1,5 +1,5 @@
-import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.65";
-import { watchGoRuntimeExit } from "./wasm-runtime-lifecycle.js?v=0.1.65";
+import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.66";
+import { watchGoRuntimeExit } from "./wasm-runtime-lifecycle.js?v=0.1.66";
 
 export const ROUTE_B_LIMITS = Object.freeze({
   maxRequests: 32,
@@ -10,9 +10,11 @@ export const ROUTE_B_LIMITS = Object.freeze({
   maxMediaWindows: 4,
   maxSessionRequests: 8192,
   maxSessionRangeBytes: 512 * 1024 * 1024,
-  startupGopCount: 3,
+  startupGopCount: 1,
   bufferAheadSeconds: 24,
-  backBufferSeconds: 45
+  backBufferSeconds: 45,
+  maxEpisodeMemoryBytes: 64 * 1024 * 1024,
+  defaultMemoryBudgetBytes: 512 * 1024 * 1024
 });
 
 let wasmRuntimePromise = null;
@@ -22,6 +24,206 @@ let diagnosticInFlight = false;
 let activeRouteBSessionStop = null;
 const routeBFetchers = new Map();
 let routeBFetchRouter = null;
+
+
+const routeBPreloadCache = new Map();
+let routeBPreloadTotalBytes = 0;
+let routeBActiveCacheKey = "";
+
+export function insertSpanChunk(chunks, start, data) {
+  if (!Array.isArray(chunks) || !(data instanceof Uint8Array) || !data.byteLength ||
+      !Number.isSafeInteger(start) || start < 0) return 0;
+  const end = start + data.byteLength;
+  if (!Number.isSafeInteger(end)) return 0;
+  let cursor = start, added = 0;
+  const pieces = [];
+  for (const chunk of chunks.slice().sort((a,b)=>a.start-b.start)) {
+    if (chunk.end <= cursor) continue;
+    if (chunk.start >= end) break;
+    if (chunk.start > cursor) {
+      const pieceEnd = Math.min(chunk.start,end);
+      pieces.push({start:cursor,end:pieceEnd,bytes:data.subarray(cursor-start,pieceEnd-start).slice()});
+      added += pieceEnd-cursor;
+    }
+    cursor = Math.max(cursor,chunk.end);
+    if (cursor >= end) break;
+  }
+  if (cursor < end) {
+    pieces.push({start:cursor,end,bytes:data.subarray(cursor-start,end-start).slice()});
+    added += end-cursor;
+  }
+  if (added) chunks.push(...pieces);
+  chunks.sort((a,b)=>a.start-b.start);
+  return added;
+}
+
+export function readSpanFromChunks(chunks, offset, count) {
+  if (!Array.isArray(chunks) || !chunks.length || !Number.isSafeInteger(offset) ||
+      !Number.isSafeInteger(count) || offset < 0 || count <= 0 || !Number.isSafeInteger(offset+count)) return null;
+  const targetEnd=offset+count;
+  let cursor=offset;
+  const parts=[];
+  for (const chunk of chunks.slice().sort((a,b)=>a.start-b.start)) {
+    if (chunk.end<=cursor) continue;
+    if (chunk.start>cursor) return null;
+    const end=Math.min(targetEnd,chunk.end);
+    parts.push(chunk.bytes.subarray(cursor-chunk.start,end-chunk.start));
+    cursor=end;
+    if(cursor===targetEnd) break;
+  }
+  if(cursor!==targetEnd)return null;
+  if(parts.length===1)return parts[0].slice();
+  const merged=new Uint8Array(count);
+  let at=0;
+  for(const part of parts){merged.set(part,at);at+=part.byteLength;}
+  return merged;
+}
+
+function findNextMissingSpan(chunks,totalBytes) {
+  let cursor=0;
+  for(const chunk of chunks.slice().sort((a,b)=>a.start-b.start)){
+    if(chunk.start>cursor)return {start:cursor,end:chunk.start};
+    cursor=Math.max(cursor,chunk.end);
+  }
+  return totalBytes>cursor?{start:cursor,end:totalBytes}:null;
+}
+
+function destroyPreloadEntry(key) {
+  const entry=routeBPreloadCache.get(key);
+  if(!entry)return;
+  routeBPreloadCache.delete(key);
+  routeBPreloadTotalBytes=Math.max(0,routeBPreloadTotalBytes-entry.cachedBytes);
+  for(const chunk of entry.chunks){try{chunk.bytes.fill(0);}catch{}}
+  entry.chunks=[];
+  entry.cachedBytes=0;
+  entry.complete=false;
+}
+
+export function evictRouteBPreloadCache(maxTotalBytes=ROUTE_B_LIMITS.defaultMemoryBudgetBytes,protectedKeys=null) {
+  const budget=Math.min(1024*1024*1024,Math.max(16*1024*1024,Number(maxTotalBytes)||ROUTE_B_LIMITS.defaultMemoryBudgetBytes));
+  const keep=protectedKeys instanceof Set?new Set(protectedKeys):new Set();
+  if(routeBActiveCacheKey)keep.add(routeBActiveCacheKey);
+  const now=Date.now();
+  for(const [key,entry] of routeBPreloadCache){
+    if(entry.expiresAtMs>0&&entry.expiresAtMs<=now+5000&&!keep.has(key))destroyPreloadEntry(key);
+  }
+  if(routeBPreloadTotalBytes<=budget)return;
+  const candidates=[...routeBPreloadCache.entries()].filter(([key])=>!keep.has(key))
+    .sort((a,b)=>(a[1].lastUsedAt||0)-(b[1].lastUsedAt||0));
+  for(const [key] of candidates){if(routeBPreloadTotalBytes<=budget)break;destroyPreloadEntry(key);}
+}
+
+export function clearRouteBPreloadCache(preserveKey="") {
+  for(const key of [...routeBPreloadCache.keys()])if(!preserveKey||key!==preserveKey)destroyPreloadEntry(key);
+}
+
+export function getRouteBPreloadEntry(cacheKey) {
+  const key=String(cacheKey||"");
+  if(!key)return null;
+  const entry=routeBPreloadCache.get(key);
+  if(!entry)return null;
+  if(entry.expiresAtMs>0&&entry.expiresAtMs<=Date.now()+5000){destroyPreloadEntry(key);return null;}
+  entry.lastUsedAt=Date.now();
+  return entry;
+}
+
+export function getRouteBPreloadStats() {
+  let completeEpisodes=0;
+  for(const entry of routeBPreloadCache.values())if(entry.complete)completeEpisodes++;
+  return {episodes:routeBPreloadCache.size,completeEpisodes,totalBytes:routeBPreloadTotalBytes};
+}
+
+export function warmCencWasm() {
+  return ensureCencWasm().catch(()=>null);
+}
+
+function getOrCreatePreloadEntry(cacheKey,urlHref,mediaHost,expiresAtMs) {
+  const key=String(cacheKey||urlHref||"");
+  let entry=getRouteBPreloadEntry(key);
+  if(entry&&entry.url!==urlHref){destroyPreloadEntry(key);entry=null;}
+  if(!entry){
+    entry={key,url:urlHref,mediaHost,totalBytes:0,chunks:[],cachedBytes:0,complete:false,expiresAtMs,lastUsedAt:Date.now()};
+    routeBPreloadCache.set(key,entry);
+  }else{
+    entry.expiresAtMs=Math.max(entry.expiresAtMs,expiresAtMs);
+    entry.lastUsedAt=Date.now();
+  }
+  return entry;
+}
+
+function storeChunkInPreloadEntry(entry,offset,bytes,maxTotalBytes,protectedKeys) {
+  if(!entry||!(bytes instanceof Uint8Array)||!bytes.byteLength||
+      entry.cachedBytes+bytes.byteLength>ROUTE_B_LIMITS.maxEpisodeMemoryBytes)return 0;
+  const added=insertSpanChunk(entry.chunks,offset,bytes);
+  if(added>0){
+    entry.cachedBytes+=added;
+    routeBPreloadTotalBytes+=added;
+    entry.lastUsedAt=Date.now();
+    if(entry.totalBytes>0&&!findNextMissingSpan(entry.chunks,entry.totalBytes))entry.complete=true;
+    const keep=protectedKeys instanceof Set?new Set(protectedKeys):new Set();
+    keep.add(entry.key);
+    evictRouteBPreloadCache(maxTotalBytes,keep);
+  }
+  return added;
+}
+
+/** Keep only encrypted CDN bytes in RAM; keys and clear media are never cached here. */
+export async function preloadRouteBMedia(input,options={}) {
+  const url=new URL(String(input&&input.url||""));
+  if(url.protocol!=="https:"||url.username||url.password)throw routeBError("unsafe-media-url","Media URL must be HTTPS without user information");
+  const now=Date.now();
+  const rawExpiry=Number(input&&input.expiresAt)||0;
+  const expiryMs=rawExpiry>1e12?rawExpiry:rawExpiry*1000;
+  if(expiryMs>0&&expiryMs<=now+10000)throw routeBError("media-url-expired","The upstream media URL has expired");
+  const expiresAtMs=expiryMs>now+10000?expiryMs:now+30*60*1000;
+  const cacheKey=String(input&&input.cacheKey||url.href);
+  const maxTotalBytes=Math.min(1024*1024*1024,Math.max(16*1024*1024,Number(options.maxTotalBytes)||ROUTE_B_LIMITS.defaultMemoryBudgetBytes));
+  const maxEpisodeBytes=Math.min(ROUTE_B_LIMITS.maxEpisodeMemoryBytes,Math.max(ROUTE_B_LIMITS.maxSingleRange,Number(options.maxEpisodeBytes)||ROUTE_B_LIMITS.maxEpisodeMemoryBytes));
+  const signal=options.signal||null;
+  const protectedKeys=options.protectedKeys instanceof Set?options.protectedKeys:null;
+  const entry=getOrCreatePreloadEntry(cacheKey,url.href,url.hostname,expiresAtMs);
+  if(entry.complete)return {ok:true,complete:true,cachedBytes:entry.cachedBytes,totalBytes:entry.totalBytes,rangeRequests:0};
+  let rangeRequests=0;
+  const chunkSize=ROUTE_B_LIMITS.maxSingleRange;
+  while(true){
+    if(signal&&signal.aborted)return {ok:false,aborted:true,complete:entry.complete,cachedBytes:entry.cachedBytes,totalBytes:entry.totalBytes,rangeRequests};
+    let offset=0,count=chunkSize;
+    if(entry.totalBytes>0){
+      if(entry.totalBytes>maxEpisodeBytes&&entry.cachedBytes>=chunkSize)return {ok:true,complete:false,headOnly:true,cachedBytes:entry.cachedBytes,totalBytes:entry.totalBytes,rangeRequests};
+      const missing=findNextMissingSpan(entry.chunks,entry.totalBytes);
+      if(!missing){entry.complete=true;return {ok:true,complete:true,cachedBytes:entry.cachedBytes,totalBytes:entry.totalBytes,rangeRequests};}
+      offset=missing.start;
+      count=Math.min(chunkSize,missing.end-missing.start);
+    }
+    const controller=new AbortController();
+    const onAbort=()=>controller.abort();
+    if(signal)signal.addEventListener("abort",onAbort,{once:true});
+    const timer=setTimeout(()=>controller.abort(),15000);
+    try{
+      rangeRequests++;
+      const response=await fetch(url.href,{
+        method:"GET",mode:"cors",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",
+        headers:{Range:"bytes="+offset+"-"+(offset+count-1)},signal:controller.signal
+      });
+      if(response.status!==206){try{await response.body?.cancel();}catch{};throw routeBError("upstream-http-error","Preload upstream did not return HTTP 206",response.status);}
+      const cr=parseContentRange(response.headers.get("content-range"));
+      if(!cr||cr.start!==offset){try{await response.body?.cancel();}catch{};throw routeBError("content-range-mismatch","Preload Content-Range invalid");}
+      const expectedEnd=Math.min(offset+count-1,cr.total-1);
+      if(cr.end!==expectedEnd){try{await response.body?.cancel();}catch{};throw routeBError("content-range-mismatch","Preload Content-Range end mismatch");}
+      if(entry.totalBytes>0&&entry.totalBytes!==cr.total){try{await response.body?.cancel();}catch{};throw routeBError("media-length-changed","Preload media length changed");}
+      entry.totalBytes=cr.total;
+      const bytes=await readBoundedResponseBody(response,cr.end-cr.start+1);
+      storeChunkInPreloadEntry(entry,offset,bytes,maxTotalBytes,protectedKeys);
+      bytes.fill(0);
+      if(entry.complete)return {ok:true,complete:true,cachedBytes:entry.cachedBytes,totalBytes:entry.totalBytes,rangeRequests};
+    }finally{
+      clearTimeout(timer);
+      if(signal)signal.removeEventListener("abort",onAbort);
+      controller.abort();
+    }
+  }
+}
+
 
 function installRouteBFetchRouter() {
   if (routeBFetchRouter && globalThis.__BXG_CENC_FETCH_RANGE === routeBFetchRouter) return;
@@ -139,7 +341,7 @@ async function ensureWasmScript() {
   if (!wasmScriptPromise) {
     wasmScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/assets/wasm_exec.js?v=0.1.65";
+      script.src = "/assets/wasm_exec.js?v=0.1.66";
       script.async = true;
       script.onload = () => typeof globalThis.Go === "function"
         ? resolve()
@@ -160,7 +362,7 @@ async function ensureCencWasm() {
     let generationPromise;
     const startupPromise = (async () => {
       await ensureWasmScript();
-      const response = await fetch("/assets/cenc-range.wasm?v=0.1.65", {
+      const response = await fetch("/assets/cenc-range.wasm?v=0.1.66", {
         method: "GET", mode: "same-origin", credentials: "same-origin", cache: "force-cache", referrerPolicy: "no-referrer"
       });
       if (!response.ok) throw routeBError("cenc-wasm-http-error", "CENC WASM asset request failed", response.status);
@@ -594,6 +796,7 @@ async function removeBeforeTime(buffer, seconds) {
 function cleanupRouteBState(state) {
   if (!state || state.disposed) return;
   state.disposed = true;
+  if (state.cacheKey && routeBActiveCacheKey === state.cacheKey) routeBActiveCacheKey = "";
   state.keyHex = "";
   for (const controller of state.abortControllers || []) {
     try { controller.abort(); } catch {}
@@ -890,6 +1093,14 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     return pumpPromise;
   };
 
+  const keepLeaseAlive = () => {
+    if (!active || stopped) return;
+    void withRouteBLayoutLease(state, () => state.api.touch(state.layoutId, state.leaseId)).catch((error) => {
+      emit("playback.cenc.route-b.continuous.lease-touch-failed", "warn", {
+        errorName: String(error && error.name || "Error")
+      });
+    });
+  };
   const onSeeking = () => {
     const targetIndex = findRouteBGopIndex(gops, currentTime());
     generation++;
@@ -936,6 +1147,12 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     videoBuffer = mediaSource.addSourceBuffer(videoType);
     audioBuffer = mediaSource.addSourceBuffer(audioType);
     try { mediaSource.duration = Number(info.durationSeconds) || gops[gops.length - 1].endSec; } catch {}
+    const metadataWait = video.readyState >= 1
+      ? Promise.resolve({ ok: true })
+      : waitRouteEvent(video, "loadedmetadata", 15000).then(() => ({ ok: true }), error => ({ ok: false, error }));
+    const frameWait = video.readyState >= 2
+      ? Promise.resolve({ ok: true })
+      : waitRouteEvent(video, "loadeddata", 20000).then(() => ({ ok: true }), error => ({ ok: false, error }));
     await awaitRouteBOperation(appendFMP4Buffer(videoBuffer, videoInit), signal, state);
     checkAbort();
     await awaitRouteBOperation(appendFMP4Buffer(audioBuffer, audioInit), signal, state);
@@ -947,8 +1164,6 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
       sourceBuffers: 2, timestampMode: "segments"
     });
 
-    const metadataWait = waitRouteEvent(video, "loadedmetadata", 15000).then(() => ({ ok: true }), error => ({ ok: false, error }));
-    const frameWait = waitRouteEvent(video, "loadeddata", 20000).then(() => ({ ok: true }), error => ({ ok: false, error }));
     const startupCount = Math.min(
       gops.length - firstGop,
       Math.max(1, Number(options.startupGopCount) || ROUTE_B_LIMITS.startupGopCount)
@@ -975,14 +1190,6 @@ async function startContinuousFMP4Playback(video, state, emit, options = {}) {
     const frameResult = await awaitRouteBOperation(frameWait, signal, state);
     if (!frameResult.ok) throw frameResult.error;
     checkAbort();
-    const keepLeaseAlive = () => {
-      if (!active || stopped) return;
-      void withRouteBLayoutLease(state, () => state.api.touch(state.layoutId, state.leaseId)).catch((error) => {
-        emit("playback.cenc.route-b.continuous.lease-touch-failed", "warn", {
-          errorName: String(error && error.name || "Error")
-        });
-      });
-    };
     const onVisibilityChange = () => {
       if (typeof document !== "undefined" && document.visibilityState === "visible") keepLeaseAlive();
     };
@@ -1123,6 +1330,7 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
   if (diagnosticInFlight) throw routeBError("preflight-busy", "A Route B preflight is already running");
   diagnosticInFlight = true;
   const state = {
+    cacheKey: String(input && input.cacheKey || ""),
     totalBytes: 0,
     rangeRequests: 0,
     rangeBytes: 0,
@@ -1161,88 +1369,103 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
     state.expiresAtMs = getRouteBLeaseExpiry(nowMs, state.mediaExpiresAtMs);
     state.keyHex = keyHex;
 
-    const rangeTimeoutMs = options && options.continuousVideo ? 15000 : 8000;
-    const fetchRange = async (offsetValue, countValue) => {
-      const offset = Number(offsetValue), count = Number(countValue);
-      if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(count) || offset < 0 || count <= 0 ||
-          count > ROUTE_B_LIMITS.maxSingleRange || offset > Number.MAX_SAFE_INTEGER - count) {
-        throw routeBError("range-request-out-of-bounds", "Range request is outside the diagnostic bounds");
+
+    const isContinuous = !!(options && options.continuousVideo);
+    const memoryBudgetBytes = Math.min(1024 * 1024 * 1024, Math.max(
+      16 * 1024 * 1024,
+      Number(options && options.continuousOptions && options.continuousOptions.memoryBudgetBytes) ||
+        ROUTE_B_LIMITS.defaultMemoryBudgetBytes
+    ));
+    const cacheKey = String(input && input.cacheKey || url.href);
+    const preloadEntry = isContinuous ? getOrCreatePreloadEntry(cacheKey,url.href,mediaHost,state.mediaExpiresAtMs) : null;
+    if (isContinuous) routeBActiveCacheKey = cacheKey;
+    const wasmPromise = ensureCencWasm();
+    const rangeTimeoutMs = isContinuous ? 15000 : 8000;
+
+    const fetchRange = async (offsetValue,countValue) => {
+      const offset=Number(offsetValue),count=Number(countValue);
+      if(!Number.isSafeInteger(offset)||!Number.isSafeInteger(count)||offset<0||count<=0||
+          count>ROUTE_B_LIMITS.maxSingleRange||offset>Number.MAX_SAFE_INTEGER-count){
+        throw routeBError("range-request-out-of-bounds","Range request is outside the diagnostic bounds");
       }
-      if (state.totalBytes && offset + count > state.totalBytes) {
-        throw routeBError("range-request-out-of-bounds", "Range request exceeds the reported media length");
+      if(state.totalBytes&&offset+count>state.totalBytes)throw routeBError("range-request-out-of-bounds","Range request exceeds the reported media length");
+      if(preloadEntry&&preloadEntry.chunks.length){
+        const hit=readSpanFromChunks(preloadEntry.chunks,offset,count);
+        if(hit){preloadEntry.lastUsedAt=Date.now();return hit;}
       }
-      const cacheKey = String(offset) + ":" + String(count);
-      if (state.rangeCache.has(cacheKey)) return state.rangeCache.get(cacheKey).slice();
-      const requestLimit = options && options.continuousVideo ? ROUTE_B_LIMITS.maxSessionRequests : ROUTE_B_LIMITS.maxRequests;
-      const byteLimit = options && options.continuousVideo ? ROUTE_B_LIMITS.maxSessionRangeBytes : ROUTE_B_LIMITS.maxRangeBytes;
-      if (state.rangeRequests >= requestLimit) {
-        throw routeBError("range-request-budget-exceeded", "Route B exceeded the Range request limit");
+      const exactKey=String(offset)+":"+String(count);
+      if(state.rangeCache.has(exactKey))return state.rangeCache.get(exactKey).slice();
+
+      let fetchCount=count;
+      if(isContinuous&&preloadEntry&&state.totalBytes>0&&preloadEntry.cachedBytes<ROUTE_B_LIMITS.maxEpisodeMemoryBytes){
+        const overlaps=preloadEntry.chunks.some(chunk=>chunk.start<offset+count&&chunk.end>offset);
+        if(!overlaps){
+          const nextChunk=preloadEntry.chunks.find(chunk=>chunk.start>offset);
+          const room=nextChunk?nextChunk.start-offset:state.totalBytes-offset;
+          const candidate=Math.min(ROUTE_B_LIMITS.maxSingleRange,state.totalBytes-offset,Math.max(count,room));
+          if(candidate>count)fetchCount=candidate;
+        }
       }
-      if (state.rangeBytes + count > byteLimit) {
-        throw routeBError("range-byte-budget-exceeded", "Route B exceeded the Range byte budget");
-      }
+      const requestLimit=isContinuous?ROUTE_B_LIMITS.maxSessionRequests:ROUTE_B_LIMITS.maxRequests;
+      const byteLimit=isContinuous?ROUTE_B_LIMITS.maxSessionRangeBytes:ROUTE_B_LIMITS.maxRangeBytes;
+      if(state.rangeRequests>=requestLimit)throw routeBError("range-request-budget-exceeded","Route B exceeded the Range request limit");
+      if(state.rangeBytes+fetchCount>byteLimit)throw routeBError("range-byte-budget-exceeded","Route B exceeded the Range byte budget");
       state.rangeRequests++;
-      const controller = new AbortController();
+      const controller=new AbortController();
       state.abortControllers.add(controller);
-      const timer = setTimeout(() => controller.abort(), rangeTimeoutMs);
-      try {
-        const response = await fetch(url.href, {
-          method: "GET", mode: "cors", credentials: "omit", cache: "no-store",
-          referrerPolicy: "no-referrer",
-          headers: { Range: "bytes=" + offset + "-" + (offset + count - 1) },
-          signal: controller.signal
+      const timer=setTimeout(()=>controller.abort(),rangeTimeoutMs);
+      try{
+        const response=await fetch(url.href,{
+          method:"GET",mode:"cors",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",
+          headers:{Range:"bytes="+offset+"-"+(offset+fetchCount-1)},signal:controller.signal
         });
-        if (response.status !== 206) {
-          try { await response.body?.cancel(); } catch {}
-          state.lastFailureClass = response.status === 403 ? "upstream-http-403" :
-            response.status === 416 ? "range-not-satisfiable" :
-            response.status === 200 ? "range-not-honored" : "upstream-http-error";
-          throw routeBError(state.lastFailureClass, "Upstream did not return HTTP 206 Partial Content", response.status);
+        if(response.status!==206){
+          try{await response.body?.cancel();}catch{}
+          state.lastFailureClass=response.status===403?"upstream-http-403":response.status===416?"range-not-satisfiable":response.status===200?"range-not-honored":"upstream-http-error";
+          throw routeBError(state.lastFailureClass,"Upstream did not return HTTP 206 Partial Content",response.status);
         }
-        const contentRange = parseContentRange(response.headers.get("content-range"));
-        if (!contentRange) {
-          try { await response.body?.cancel(); } catch {}
-          state.lastFailureClass = "content-range-not-exposed-or-invalid";
-          throw routeBError(state.lastFailureClass, "Content-Range was not exposed as a valid header");
-        }
-        if (contentRange.start !== offset || contentRange.end !== offset + count - 1) {
-          try { await response.body?.cancel(); } catch {}
-          state.lastFailureClass = "content-range-mismatch";
-          throw routeBError(state.lastFailureClass, "Content-Range does not match the requested byte range");
-        }
-        if (state.totalBytes && state.totalBytes !== contentRange.total) {
-          try { await response.body?.cancel(); } catch {}
-          state.lastFailureClass = "media-length-changed";
-          throw routeBError(state.lastFailureClass, "Upstream media length changed between Range requests");
-        }
-        state.totalBytes = contentRange.total;
-        const bytes = await readBoundedResponseBody(response, count);
-        state.rangeBytes += bytes.byteLength;
-        if (state.cacheBytes + bytes.byteLength <= ROUTE_B_LIMITS.maxRangeBytes) {
-          state.rangeCache.set(cacheKey, bytes.slice());
-          state.cacheBytes += bytes.byteLength;
-        }
-        return bytes;
-      } catch (error) {
-        if (error && error.routeBFailureClass) throw error;
-        state.lastFailureClass = error && error.name === "AbortError" ? "range-timeout" :
-          error && error.name === "TypeError" ? "cors-or-network-failure" : "range-fetch-failed";
-        throw routeBError(state.lastFailureClass, "Browser could not read the upstream Range response");
-      } finally {
+        const cr=parseContentRange(response.headers.get("content-range"));
+        if(!cr){try{await response.body?.cancel();}catch{};state.lastFailureClass="content-range-not-exposed-or-invalid";throw routeBError(state.lastFailureClass,"Content-Range was not exposed as a valid header");}
+        const expectedEnd=Math.min(offset+fetchCount-1,cr.total-1);
+        if(cr.start!==offset||cr.end!==expectedEnd){try{await response.body?.cancel();}catch{};state.lastFailureClass="content-range-mismatch";throw routeBError(state.lastFailureClass,"Content-Range does not match the requested byte range");}
+        if(state.totalBytes&&state.totalBytes!==cr.total){try{await response.body?.cancel();}catch{};state.lastFailureClass="media-length-changed";throw routeBError(state.lastFailureClass,"Upstream media length changed between Range requests");}
+        state.totalBytes=cr.total;
+        const bytes=await readBoundedResponseBody(response,cr.end-cr.start+1);
+        state.rangeBytes+=bytes.byteLength;
+        if(preloadEntry){preloadEntry.totalBytes=cr.total;storeChunkInPreloadEntry(preloadEntry,offset,bytes,memoryBudgetBytes,null);}
+        else if(state.cacheBytes+bytes.byteLength<=ROUTE_B_LIMITS.maxRangeBytes){state.rangeCache.set(exactKey,bytes.slice());state.cacheBytes+=bytes.byteLength;}
+        if(bytes.byteLength===count)return bytes;
+        const exact=bytes.subarray(0,Math.min(count,bytes.byteLength)).slice();
+        bytes.fill(0);
+        return exact;
+      }catch(error){
+        if(error&&error.routeBFailureClass)throw error;
+        state.lastFailureClass=error&&error.name==="AbortError"?"range-timeout":error&&error.name==="TypeError"?"cors-or-network-failure":"range-fetch-failed";
+        throw routeBError(state.lastFailureClass,"Browser could not read the upstream Range response");
+      }finally{
         clearTimeout(timer);
         state.abortControllers.delete(controller);
         controller.abort();
       }
     };
 
-    const oneByte = await fetchRange(0, 1);
-    oneByte.fill(0);
-    emit("playback.cenc.route-b.range-probe", "info", {
-      mediaHost, httpStatus: 206, rangeHonored: true, contentRangeReadable: true,
-      totalBytes: state.totalBytes, rangeRequests: state.rangeRequests, rangeBytes: state.rangeBytes,
-      maxRangeRequests: ROUTE_B_LIMITS.maxRequests, maxRangeBytes: ROUTE_B_LIMITS.maxRangeBytes
-    });
-
+    if(isContinuous&&preloadEntry&&preloadEntry.totalBytes>0){
+      state.totalBytes=preloadEntry.totalBytes;
+      emit("playback.cenc.route-b.range-probe","info",{
+        mediaHost,httpStatus:206,rangeHonored:true,contentRangeReadable:true,
+        cacheHit:true,cachedBytes:preloadEntry.cachedBytes,complete:preloadEntry.complete,
+        totalBytes:state.totalBytes,rangeRequests:state.rangeRequests,rangeBytes:state.rangeBytes,
+        maxRangeRequests:ROUTE_B_LIMITS.maxRequests,maxRangeBytes:ROUTE_B_LIMITS.maxRangeBytes
+      });
+    }else{
+      const probeBytes=await fetchRange(0,isContinuous?65536:1);
+      probeBytes.fill(0);
+      emit("playback.cenc.route-b.range-probe","info",{
+        mediaHost,httpStatus:206,rangeHonored:true,contentRangeReadable:true,
+        cacheHit:false,totalBytes:state.totalBytes,rangeRequests:state.rangeRequests,rangeBytes:state.rangeBytes,
+        maxRangeRequests:ROUTE_B_LIMITS.maxRequests,maxRangeBytes:ROUTE_B_LIMITS.maxRangeBytes
+      });
+    }
     let mseSupport = null;
     if (!(options && options.continuousVideo)) {
       let metadata = null;
@@ -1269,7 +1492,7 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
       emit("playback.cenc.route-b.mse-capability", "info", Object.assign({ mediaHost }, mseSupport));
     }
 
-    state.api = await ensureCencWasm();
+    state.api = await wasmPromise;
     state.layoutId = "route-b-" + (typeof crypto !== "undefined" && crypto.randomUUID
       ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
     state.leaseId = "lease-" + (typeof crypto !== "undefined" && crypto.randomUUID
