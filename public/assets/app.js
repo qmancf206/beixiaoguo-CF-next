@@ -2568,6 +2568,7 @@
     debugWrite("info","playback.edge.prefetch.start",{
       episodeCount:1,edgePrefetchCount:settings.edgePrefetchCount,
       edgeMediaWarmCount:settings.mediaMode!=="edge"?0:settings.edgeMediaWarmCount,
+      mediaWarmCount:settings.mediaMode!=="edge"?0:settings.edgeMediaWarmCount,
       browserPreloadCount:settings.browserPreloadCount,mediaMode:settings.mediaMode,
       requestedQuality,fromEpisode:currentIndex+1,remainingInWindow:missing.length
     });
