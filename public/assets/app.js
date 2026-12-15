@@ -610,7 +610,11 @@
       playback.prefetchPending=new Set();playback.prefetchFailed=Object.create(null);clearBrowserPreloads();
       debugWrite("info","playback.settings.requeue",{edgePrefetchCount:next.edgePrefetchCount,mediaWarmCount:next.edgeMediaWarmCount,mediaMode:next.mediaMode});
       ensureEdgePlaybackPrefetch(playback.index);
-    }else if(browserChanged){abortBackgroundPrefetch();syncBrowserPreloads(playback.index);}
+    }else if(browserChanged){
+      abortBackgroundPrefetch();
+      syncBrowserPreloads(playback.index);
+      void ensureEdgePlaybackPrefetch(playback.index);
+    }
   }
 
   function savePlaybackSettings() {
