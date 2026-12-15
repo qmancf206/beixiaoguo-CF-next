@@ -213,6 +213,10 @@ export async function preloadRouteBMedia(input,options={}) {
       if(entry.totalBytes>0&&entry.totalBytes!==cr.total){try{await response.body?.cancel();}catch{};throw routeBError("media-length-changed","Preload media length changed");}
       entry.totalBytes=cr.total;
       const bytes=await readBoundedResponseBody(response,cr.end-cr.start+1);
+      if(signal&&signal.aborted){
+        bytes.fill(0);
+        return {ok:false,aborted:true,complete:entry.complete,cachedBytes:entry.cachedBytes,totalBytes:entry.totalBytes,rangeRequests};
+      }
       storeChunkInPreloadEntry(entry,offset,bytes,maxTotalBytes,protectedKeys);
       bytes.fill(0);
       if(entry.complete)return {ok:true,complete:true,cachedBytes:entry.cachedBytes,totalBytes:entry.totalBytes,rangeRequests};
