@@ -13,8 +13,8 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <title>贝小果 Lite · 短剧时间</title>
-  <link rel="stylesheet" href="/assets/app.css?v=0.1.65">
-  <script defer src="/assets/app.js?v=0.1.65"></script>
+  <link rel="stylesheet" href="/assets/app.css?v=0.1.66">
+  <script defer src="/assets/app.js?v=0.1.66"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -80,7 +80,7 @@
     </main>
 
     <footer class="footer">
-      <span>贝小果 <b>0.1.65</b></span>
+      <span>贝小果 <b>0.1.66</b></span>
       <span>通过 Cloudflare 边缘网络提供服务 · 收藏与会话标识保存在当前浏览器</span>
     </footer>
   </div>
@@ -120,16 +120,16 @@
           </select>
         </section>
         <section class="playback-setting-row">
-          <div><label for="playback-settings-edge-count">CF 后台预解析集数</label><p>提前解析后续分集的播放地址，不下载完整视频。减少切集时等待；0 表示关闭。</p></div>
-          <select id="playback-settings-edge-count"><option value="0">0 集 · 关闭</option><option value="1">1 集</option><option value="2">2 集</option><option value="3">3 集</option><option value="4">4 集</option><option value="5">5 集</option><option value="6">6 集</option></select>
+          <div><label for="playback-settings-edge-count">CF 后台预解析集数</label><p>逐集流式预解析后续分集地址；前台播放优先，切集时后台会主动让路。可设 10/20/50 集，0 表示关闭。</p></div>
+          <select id="playback-settings-edge-count"><option value="0">0 集 · 关闭</option><option value="1">1 集</option><option value="2">2 集</option><option value="3">3 集</option><option value="6">6 集</option><option value="10">10 集</option><option value="20">20 集</option><option value="50">50 集</option></select>
         </section>
         <section class="playback-setting-row">
           <div><label for="playback-settings-media-warm">CF 后台整段媒体预热</label><p>对后续受保护 CENC 视频提前下载并解密到 CF 边缘缓存。额外流量和边缘负载较大；最多 3 集，超过 32 MiB 的媒体会跳过。</p></div>
           <select id="playback-settings-media-warm"><option value="0">0 集 · 关闭</option><option value="1">1 集</option><option value="2">2 集</option><option value="3">3 集</option></select>
         </section>
         <section class="playback-setting-row">
-          <div><label for="playback-settings-browser-count">浏览器后台预加载</label><p>通过隐藏 video 提示浏览器缓冲后续媒体。可能占用设备内存和网络；Safari/iOS 可以自行忽略预加载提示，不能保证完整缓存。</p></div>
-          <select id="playback-settings-browser-count"><option value="0">0 集 · 关闭</option><option value="1">1 集</option><option value="2">2 集</option></select>
+          <div><label for="playback-settings-browser-count">浏览器本地正文预热</label><p>路线 B 直接从 CDN 按 2 MiB Range 将加密正文预热到浏览器 RAM，不走 CF 媒体代理或磁盘。桌面预算最高 1 GiB、单集最多 64 MiB 并自动 LRU 淘汰；移动端最高 64 MiB。关闭详情页后会清零释放。兼容模式仍最多使用 2 个隐藏 video。</p></div>
+          <select id="playback-settings-browser-count"><option value="0">0 集 · 关闭</option><option value="1">1 集</option><option value="2">2 集</option><option value="3">3 集</option><option value="5">5 集</option><option value="10">10 集</option><option value="20">20 集</option><option value="50">50 集</option></select>
         </section>
         <section class="playback-setting-row debug-setting-row">
           <div><label for="playback-settings-debug-mode">DEBUG 诊断模式</label><p>默认关闭。关闭时不写入新的诊断日志，也不显示 DEBUG 入口；遇到播放问题时再手动开启。</p></div>
