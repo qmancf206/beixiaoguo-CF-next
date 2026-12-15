@@ -2352,7 +2352,6 @@
       const entry = validPrefetchedPlayback(playback, episode.id, requestedQuality);
       if (!entry || !entry.info || !entry.info.protected || !entry.info.src) continue;
       const cacheKey = routeBCacheKeyFor(episode.id, requestedQuality);
-      protectedKeys.add(cacheKey);
       wanted.push({index:nextIndex,episode,info:entry.info,cacheKey});
     }
     if (!wanted.length) return;
@@ -2583,7 +2582,7 @@
     }finally{
       if(prefetchAbortController===controller)prefetchAbortController=null;
       playback.prefetchInFlight=false;
-      const retry=!!playback.prefetchRetryRequested||playback.index!==startIndex||(fetchedSuccessfully&&missing.length>1);
+      const retry=!!playback.prefetchRetryRequested||playback.index!==startIndex||missing.length>1;
       playback.prefetchRetryRequested=false;
       if(state.playback===playback&&playback.seriesId===seriesId&&retry&&playback.livePlayInFlight===0){
         const readyAheadCount=inspected-missing.length+(fetchedSuccessfully?1:0);
