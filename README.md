@@ -1,4 +1,4 @@
-## 当前版本：v0.1.65（2026-12-15）
+## 当前版本：v0.1.66（2026-12-15）
 
 ### OpenHongGuo v1.1.3：明文视频 DRM 误判修复
 - 固定 Go/WASM 与浏览器直连桥接使用自有 OpenHongGuo v1.1.3（commit `1709879da9a20c520e66fc12aeaacadd3419011f`），并验证 SDK/CENC 能力门禁。
