@@ -42,15 +42,19 @@
     return routeBModulePromise;
   }
 
+  function abortRouteBMemoryPreload() {
+    if (routeBPreloadAbortController) {
+      try { routeBPreloadAbortController.abort(); } catch {}
+      routeBPreloadAbortController = null;
+    }
+  }
+
   function abortBackgroundPrefetch() {
     if (prefetchAbortController) {
       try { prefetchAbortController.abort(); } catch {}
       prefetchAbortController = null;
     }
-    if (routeBPreloadAbortController) {
-      try { routeBPreloadAbortController.abort(); } catch {}
-      routeBPreloadAbortController = null;
-    }
+    abortRouteBMemoryPreload();
   }
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
@@ -2028,7 +2032,7 @@
       const title = series.title || "贝小果短剧";
       const cover = safeImage(series.cover_url || series.coverUrl);
       const fav = state.favorites.some((entry) => entry.id === id);
-      state.playback = {seriesId:id,seriesTitle:title,seriesCover:cover,seriesArtworkDataURL:"",episodes:episodes,index:-1,quality:"best",preferredQuality:"best",speed:1,requestId:0,livePlayInFlight:0,temporaryBoost:false,prefetched:Object.create(null),prefetchPending:new Set(),prefetchFailed:Object.create(null),prefetchInFlight:false,prefetchGeneration:0,prefetchRetryRequested:false,edgeMediaWarmCountUsed:0,preloadVideos:[]};
+      state.playback = {seriesId:id,seriesTitle:title,seriesCover:cover,seriesArtworkDataURL:"",episodes:episodes,index:-1,quality:"best",preferredQuality:"best",speed:1,requestId:0,livePlayInFlight:0,temporaryBoost:false,prefetched:Object.create(null),prefetchPending:new Set(),prefetchFailed:Object.create(null),prefetchInFlight:false,prefetchCurrentId:"",prefetchFlightPromise:null,prefetchGeneration:0,prefetchRetryRequested:false,edgeMediaWarmCountUsed:0,preloadVideos:[]};
       body.innerHTML =
         '<div class="detail-hero">' +
         (cover ? '<img src="' + escapeHTML(cover) + '" alt="">' : '<div class="poster-placeholder detail-placeholder">贝</div>') +
@@ -2543,6 +2547,10 @@
     const seriesId=playback.seriesId,startIndex=currentIndex;
     const controller=new AbortController();
     prefetchAbortController=controller;
+    let resolvePrefetchFlight;
+    const prefetchFlightPromise=new Promise(resolve=>{resolvePrefetchFlight=resolve;});
+    playback.prefetchCurrentId=targetId;
+    playback.prefetchFlightPromise=prefetchFlightPromise;
     const warmUsed=Number(playback.edgeMediaWarmCountUsed)||0;
     const allowEdgeWarm=settings.mediaMode==="edge"&&warmUsed<settings.edgeMediaWarmCount;
     if(allowEdgeWarm)playback.edgeMediaWarmCountUsed=warmUsed+1;
@@ -2600,6 +2608,11 @@
     }finally{
       if(prefetchAbortController===controller)prefetchAbortController=null;
       playback.prefetchInFlight=false;
+      if(playback.prefetchFlightPromise===prefetchFlightPromise){
+        playback.prefetchFlightPromise=null;
+        playback.prefetchCurrentId="";
+      }
+      resolvePrefetchFlight();
       const retry=!!playback.prefetchRetryRequested||playback.index!==startIndex||missing.length>1;
       playback.prefetchRetryRequested=false;
       if(state.playback===playback&&playback.seriesId===seriesId&&retry&&playback.livePlayInFlight===0){
@@ -2620,12 +2633,16 @@
     const playback = state.playback;
     const episode = playback.episodes[index];
     if (!episode || !episode.id) return;
+    const pendingEpisodePrefetch = playback.prefetchInFlight &&
+      String(playback.prefetchCurrentId || "") === String(episode.id) && playback.prefetchFlightPromise
+      ? playback.prefetchFlightPromise : null;
     playback.index = index;
     updateMediaSessionMetadata();
     setMediaSessionPlaybackState("paused");
     const requestID = ++playback.requestId;
     playback.livePlayInFlight = (Number(playback.livePlayInFlight) || 0) + 1;
-    abortBackgroundPrefetch();
+    if (pendingEpisodePrefetch) abortRouteBMemoryPreload();
+    else abortBackgroundPrefetch();
     if (playbackListenersController) {
       try { playbackListenersController.abort(); } catch {}
     }
@@ -2655,6 +2672,13 @@
     if(previousClearKeyDisposer){
       try{await previousClearKeyDisposer();}catch(error){debugWrite("warn","player.cenc.eme.cleanup.failed",{message:String(error&&error.message||error).slice(0,180)});}
       if(requestID!==playback.requestId){playback.livePlayInFlight=Math.max(0,(Number(playback.livePlayInFlight)||1)-1);return;}
+    }
+    if (pendingEpisodePrefetch) {
+      try { await pendingEpisodePrefetch; } catch (_) {}
+      if (requestID !== playback.requestId) {
+        playback.livePlayInFlight = Math.max(0, (Number(playback.livePlayInFlight) || 1) - 1);
+        return;
+      }
     }
     const episodeNumber = episode.number || index + 1;
     const chosenQuality = String(quality || playback.preferredQuality || playback.quality || "best");
