@@ -1,4 +1,9 @@
-## 当前版本：v0.1.63（2026-12-11）
+## 当前版本：v0.1.65（2026-12-15）
+
+### OpenHongGuo v1.1.3：明文视频 DRM 误判修复
+- 固定 Go/WASM 与浏览器直连桥接使用自有 OpenHongGuo v1.1.3（commit `1709879da9a20c520e66fc12aeaacadd3419011f`），并验证 SDK/CENC 能力门禁。
+- 修复明文 `video_tab` 视频因遗留 DRM 元数据被误判的问题；真正加密媒体仍保留 CENC/Range 与 EME-direct 实验路径。
+- 本项目 Release 保持实验版，CI/Pages/Workers smoke 不代表浏览器真实有声播放，且不会自动部署生产 CF。
 
 - 受保护 CENC 视频默认使用 Route B 连续双轨 MSE，CF 兼容模式作为手动备选；旧设置会迁移到 Route B 一次，其他预取/预加载数值保留。
 - DEBUG 诊断总开关默认关闭：不加载/新增诊断日志、不显示 DEBUG 入口，也不发送服务端 DEBUG 请求头；需要排障时在播放设置里开启。
