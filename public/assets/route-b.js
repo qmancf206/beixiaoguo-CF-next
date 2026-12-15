@@ -1379,7 +1379,10 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
     const cacheKey = String(input && input.cacheKey || url.href);
     const preloadEntry = isContinuous ? getOrCreatePreloadEntry(cacheKey,url.href,mediaHost,state.mediaExpiresAtMs) : null;
     if (isContinuous) routeBActiveCacheKey = cacheKey;
-    const wasmPromise = ensureCencWasm();
+    const wasmPromise = ensureCencWasm().then(
+      value => ({ok:true,value}),
+      error => ({ok:false,error})
+    );
     const rangeTimeoutMs = options && options.continuousVideo ? 15000 : 8000;
 
     const fetchRange = async (offsetValue,countValue) => {
@@ -1492,7 +1495,9 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
       emit("playback.cenc.route-b.mse-capability", "info", Object.assign({ mediaHost }, mseSupport));
     }
 
-    state.api = await wasmPromise;
+    const wasmResult = await wasmPromise;
+    if (!wasmResult.ok) throw wasmResult.error;
+    state.api = wasmResult.value;
     state.layoutId = "route-b-" + (typeof crypto !== "undefined" && crypto.randomUUID
       ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
     state.leaseId = "lease-" + (typeof crypto !== "undefined" && crypto.randomUUID
