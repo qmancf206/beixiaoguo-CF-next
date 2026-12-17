@@ -508,7 +508,7 @@ if (!js.includes('id="player-settings"') || !js.includes('id="player-debug"') ||
   throw new Error("In-player Settings/DEBUG controls must remain reachable while the detail modal is open.");
 }
 // Shared handoff-v1 field contract. Cloudflare must declare rather than fake LAN capability.
-if (!worker.includes('"type": "device_list"') ||
+if (!worker.includes('type: "device_list"') ||
     !worker.includes('localNetworkDiscovery: false') ||
     !worker.includes('directTcp: false') ||
     !worker.includes('localBridgeRequired: true') ||
