@@ -507,4 +507,30 @@ if (!js.includes('id="player-settings"') || !js.includes('id="player-debug"') ||
     !js.includes('$("#player-debug").addEventListener("click", openDebugPanel)')) {
   throw new Error("In-player Settings/DEBUG controls must remain reachable while the detail modal is open.");
 }
+// Shared handoff-v1 field contract. The public edge must state that LAN discovery/TCP
+// is unavailable rather than inventing discovered TVs or reporting a fake playback success.
+const handoffSection = worker.slice(worker.indexOf('if (parts[0] === "tv" && parts[1] === "devices")'),
+  worker.indexOf('const session = getSession(request)', worker.indexOf('if (parts[0] === "tv" && parts[1] === "devices")')));
+if (!handoffSection.includes('"protocol": 1') ||
+    !handoffSection.includes('"type": "device_list"') ||
+    !handoffSection.includes('localNetworkDiscovery: false') ||
+    !handoffSection.includes('directTcp: false') ||
+    !handoffSection.includes('localBridgeRequired: true') ||
+    !handoffSection.includes('LOCAL_NETWORK_REQUIRED')) {
+  throw new Error("Cloudflare handoff must expose protocol-v1 capabilities and explicitly require a local bridge.");
+}
+if (!js.includes("function getHandoffSenderIdentity()") ||
+    !js.includes("sender_device_id") ||
+    !js.includes("sender_device_type") ||
+    !js.includes("sender_platform") ||
+    !js.includes("series_title") ||
+    !js.includes('reply.message || ("接力成功："')) {
+  throw new Error("Browser handoff must send shared identity metadata and prefer the receiver's actual acknowledgement.");
+}
+if (canonicalDirectSource !== directJs ||
+    !directJs.includes('const DIRECT_APP_VERSION = "' + version + '";') ||
+    !html.includes("/assets/direct-app.js?v=" + version)) {
+  throw new Error("Full-direct handoff project must keep canonical/browser assets and cache versions aligned.");
+}
+
 console.log("贝小果 Cloudflare 静态检查通过。版本：" + version);

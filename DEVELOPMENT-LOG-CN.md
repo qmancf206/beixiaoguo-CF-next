@@ -1,3 +1,8 @@
+## [0.1.67] - 2026-12-18
+- 统一公共 Cloudflare 接力 API 的协议 v1 能力声明与 browser-to-local-bridge 请求字段。
+- 明确 public edge 无家庭 LAN mDNS/TCP；实际投屏需要同一 LAN 的 N1/本地助手。主站与全直连页及运行时缓存键同步至 0.1.67。
+- 需通过 npm test、静态版本门禁、Pages/Workers smoke；不宣称已部署或实机互通。
+
 ## [0.1.63] - 2026-12-11
 
 - 受保护 CENC 视频默认路线改为 Route B，兼容模式变为手动备选；新增一次性迁移标记，把旧的 edge 默认偏好迁到 Route B，同时保留用户的预取/预加载数量。

@@ -1,3 +1,12 @@
+### 2026-12-18 · v0.1.67 通用接力协议 v1 字段对齐
+
+- 主站 API 设备列表返回协议 v1 能力元数据并明确 `localNetworkDiscovery:false` / `directTcp:false` / `localBridgeRequired:true`；播放接力在公共 Worker 中继续返回 `LOCAL_NETWORK_REQUIRED`。
+- 主站浏览器负载加入 `series_title` 与发送方名称/设备 ID/设备类型/平台字段，并优先显示真实回执消息。此字段契约为未来通过 N1/本地助手互通做准备，当前没有伪造远程 TV 发现。
+- 全直连资源 `assets/app.js` 与 `public/assets/direct-app.js`、运行时/Route B/CENC 源码和镜像一并升版本；主站、全直连页、API 和包版本统一到 0.1.67。
+- 待 npm test、Pages/Workers smoke 与真实设备验证确认后才能标记完成；本次提交不会自动部署生产 CF。
+
+---
+
 ### 2026-12-11 · v0.1.63 Route B 默认与 DEBUG opt-in
 
 - 主页受保护 CENC 视频默认选 Route B，兼容模式作为手动备选；通过迁移标记将旧版 edge 默认值迁到 Route B 一次，保留其他缓存/预取数值。

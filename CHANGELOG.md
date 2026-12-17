@@ -1,3 +1,10 @@
+## [0.1.67] - 2026-12-18 — 通用接力协议 v1 字段对齐
+
+- Cloudflare Functions 的 `tv/devices` 明确返回统一协议版本与能力声明；`tv/handoff` 保留 `LOCAL_NETWORK_REQUIRED`，避免把公共边缘节点误报成可以直接访问家庭 LAN。
+- 主站浏览器接力请求增加协议版本、剧名、集数、毫秒进度和发送端浏览器 ID/平台/设备类型；成功回显优先显示接收端实际回执消息。
+- 全直连页、API、主页、Route B、CENC 与运行时模块资源缓存键同步至 0.1.67，规范协议字段与资源版本。
+- 此版本统一 CF API 契约和浏览器负载，不代表 Cloudflare Worker 能执行家庭局域网 mDNS/TCP。真实发现与播放交接仍需要 N1 或用户本地助手；不会自动部署生产 Pages/Workers。
+
 ## [0.1.65] - 2026-12-15 — OpenHongGuo v1.1.3 明文视频 DRM 误判修复
 
 - Go/WASM 与浏览器直连桥接固定升级到自有正式 SDK v1.1.3（commit `1709879da9a20c520e66fc12aeaacadd3419011f`），CI 核验源码和 CENC 能力门禁。

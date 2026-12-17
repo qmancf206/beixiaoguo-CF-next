@@ -9,7 +9,7 @@ import { resolveMediaSourceForDiagnostic } from "../../media-source-diagnostic.j
 import { normalizePlaybackPrefetchOptions } from "../../playback-prefetch-options.js";
 import { buildEmeDirectPlaybackInfo, EME_DIRECT_NO_STORE_HEADERS, normalizePlaybackMediaMode } from "../../playback-mode.js";
 
-const VERSION = "0.1.66";
+const VERSION = "0.1.67";
 const MAX_CLIENTS = 128;
 const MAX_PROFILES = 256;
 const clients = new Map();
@@ -872,10 +872,22 @@ export async function onRequest(context) {
     }
     if (parts[0] === "playback" && parts[1] === "activity") return sendJson({ ok: true });
     if (parts[0] === "tv" && parts[1] === "devices") {
-      return sendJson({ devices: [], message: "公共边缘函数不能直接执行家庭局域网 mDNS 发现。" });
+      return sendJson({
+        protocol: 1,
+        type: "device_list",
+        devices: [],
+        capabilities: {
+          deviceInfo: "device_info/device_info_ack",
+          playbackAck: "play_ack",
+          localNetworkDiscovery: false,
+          directTcp: false,
+          localBridgeRequired: true
+        },
+        message: "公共 Cloudflare 边缘函数无法访问你的家庭局域网 mDNS/TCP。请使用同一局域网内的贝小果 N1 或本地助手发现并连接设备。"
+      });
     }
     if (parts[0] === "tv" && parts[1] === "handoff") {
-      return sendError(501, "LOCAL_NETWORK_REQUIRED", "电视接力需要家庭局域网内的 N1 或配套助手。");
+      return sendError(501, "LOCAL_NETWORK_REQUIRED", "协议 v1 已定义统一设备身份与播放回执，但公共 Cloudflare 边缘函数不能直接连接家庭局域网 TCP。请通过同一局域网的 N1 或本地助手完成实际接力。");
     }
     const session = getSession(request);
     requestSession = session;
