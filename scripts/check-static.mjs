@@ -521,9 +521,10 @@ if (!worker.includes('type: "device_list"') ||
     !js.includes('reply.message || ("接力成功："')) {
   throw new Error("Cloudflare handoff must expose protocol-v1 fields and accurately require a local bridge.");
 }
+const directPage = await readFile("public/direct.html", "utf8");
 if (canonicalDirectSource !== directJs ||
     !directJs.includes('const DIRECT_APP_VERSION = "' + version + '";') ||
-    !html.includes("/assets/direct-app.js?v=" + version)) {
+    !directPage.includes("/assets/direct-app.js?v=" + version)) {
   throw new Error("Full-direct page cache versions must stay aligned with the canonical client.");
 }
 console.log("贝小果 Cloudflare 静态检查通过。版本：" + version);
