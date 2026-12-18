@@ -1,5 +1,5 @@
-import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.67";
-import { watchGoRuntimeExit } from "./wasm-runtime-lifecycle.js?v=0.1.67";
+import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.68";
+import { watchGoRuntimeExit } from "./wasm-runtime-lifecycle.js?v=0.1.68";
 
 export const ROUTE_B_LIMITS = Object.freeze({
   maxRequests: 32,
@@ -345,7 +345,7 @@ async function ensureWasmScript() {
   if (!wasmScriptPromise) {
     wasmScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/assets/wasm_exec.js?v=0.1.67";
+      script.src = "/assets/wasm_exec.js?v=0.1.68";
       script.async = true;
       script.onload = () => typeof globalThis.Go === "function"
         ? resolve()
@@ -366,7 +366,7 @@ async function ensureCencWasm() {
     let generationPromise;
     const startupPromise = (async () => {
       await ensureWasmScript();
-      const response = await fetch("/assets/cenc-range.wasm?v=0.1.67", {
+      const response = await fetch("/assets/cenc-range.wasm?v=0.1.68", {
         method: "GET", mode: "same-origin", credentials: "same-origin", cache: "force-cache", referrerPolicy: "no-referrer"
       });
       if (!response.ok) throw routeBError("cenc-wasm-http-error", "CENC WASM asset request failed", response.status);
