@@ -873,21 +873,17 @@ export async function onRequest(context) {
     if (parts[0] === "playback" && parts[1] === "activity") return sendJson({ ok: true });
     if (parts[0] === "tv" && parts[1] === "devices") {
       return sendJson({
-        protocol: 1,
-        type: "device_list",
-        devices: [],
+        protocol: 1, type: "device_list", devices: [],
         capabilities: {
-          deviceInfo: "device_info/device_info_ack",
-          playbackAck: "play_ack",
-          localNetworkDiscovery: false,
-          directTcp: false,
-          localBridgeRequired: true
+          deviceInfo: "device_info/device_info_ack", playbackAck: "play_ack",
+          localNetworkDiscovery: false, directTcp: false,
+          directHttpForm: true, manualAddressEntry: true, localBridgeRequired: false
         },
-        message: "公共 Cloudflare 边缘函数无法访问你的家庭局域网 mDNS/TCP。请使用同一局域网内的贝小果 N1 或本地助手发现并连接设备。"
+        message: "网页不能自动发现局域网 mDNS 设备。请在电视「设备接力」页查看 IP、端口和设备编号；浏览器会把剧集信息直接发送给电视，视频不经 N1 或 Cloudflare 中转。"
       });
     }
     if (parts[0] === "tv" && parts[1] === "handoff") {
-      return sendError(501, "LOCAL_NETWORK_REQUIRED", "协议 v1 已定义统一设备身份与播放回执，但公共 Cloudflare 边缘函数不能直接连接家庭局域网 TCP。请通过同一局域网的 N1 或本地助手完成实际接力。");
+      return sendError(400, "DIRECT_TV_CONNECTION_REQUIRED", "网页端接力必须直接提交到电视的局域网 HTTP 接收端；Cloudflare 不代转播放指令或视频。请使用网页中的电视 IP / 接力码表单。");
     }
     const session = getSession(request);
     requestSession = session;

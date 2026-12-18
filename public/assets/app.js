@@ -3052,71 +3052,99 @@
     return {sender_name:senderName,sender_device_id:senderDeviceId,sender_device_type:senderDeviceType,sender_platform:senderPlatform};
   }
 
-  async function openCastPicker() {
-    const playback = state.playback;
-    const episode = playback.episodes[playback.index];
-    if (!episode || !playback.seriesId) {
-      showToast("请先播放一集，再投屏到电视");
-      return;
-    }
-    const dialog = $("#cast-dialog");
-    const content = $("#cast-dialog-content");
-    content.innerHTML = '<div class="empty-state">正在检查投屏支持…</div>';
-    if (!dialog.open) dialog.showModal();
-    try {
-      const result = await request("/api/v1/tv/devices");
-      const devices = result.devices || [];
-      if (!devices.length) {
-        content.innerHTML = '<div class="cast-empty">' + escapeHTML(result.message || "公共 Cloudflare 边缘函数无法访问家庭局域网。请使用同一局域网的 N1 或本地助手。") + '</div>';
-        return;
-      }
-      content.innerHTML = devices.map((device) =>
-        '<button type="button" class="cast-device" data-device-id="' + escapeHTML(device.device_id) + '">' +
-        '<span class="cast-tv-icon">▣</span><span><strong>' + escapeHTML(device.name || "hongguoTV") + '</strong>' +
-        '<small>' + escapeHTML([device.manufacturer,device.model,device.code ? "编号 " + device.code : ""].filter(Boolean).join(" · ")) + '</small></span><span class="cast-chevron">›</span></button>'
-      ).join("");
-      content.querySelectorAll(".cast-device").forEach((button) => {
-        button.addEventListener("click", async () => {
-          content.querySelectorAll("button").forEach((item) => { item.disabled = true; });
-          button.classList.add("sending");
-          const position = Math.max(0, Number($("#web-player").currentTime) || 0);
-          try {
-            const reply = await request("/api/v1/tv/handoff", {
-              method:"POST",
-              headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({
-                protocol:1,
-                device_id:button.dataset.deviceId,
-                series_id:playback.seriesId,
-                series_title:String(playback.seriesTitle || "").slice(0, 120),
-                episode:Number(episode.number) || playback.index + 1,
-                position_ms:Math.round(position * 1000),
-                ...getHandoffSenderIdentity()
-              })
-            });
-            if (reply.accepted) {
-              $("#web-player").pause();
-              const peerName = reply.device_name || "目标设备";
-              const title = reply.series_title ? "《" + reply.series_title + "》" : "";
-              const episodeText = reply.episode ? "第 " + reply.episode + " 集" : "";
-              showToast(reply.message || ("接力成功：" + peerName + " 已确认开始播放 " + title + episodeText));
-              dialog.close();
-            } else {
-              button.disabled = false;
-              showToast(reply.message || "电视没有接受播放任务");
-            }
-          } catch (error) {
-            button.disabled = false;
-            showToast(error.message || "投屏失败");
-          }
-        });
-      });
-    } catch (error) {
-      content.innerHTML = '<div class="cast-empty">' + escapeHTML(error.message || "电视搜索失败") + '</div>';
-    }
+  const pendingWebTvRequests = new Map();
+window.addEventListener("message", function (event) {
+  const message = event.data;
+  if (!message || (message.type !== "beixiaoguo-device-info" && message.type !== "beixiaoguo-handoff-ack")) return;
+  const pending = pendingWebTvRequests.get(message.transferId);
+  if (!pending || pending.popup !== event.source) return;
+  if (message.type !== (pending.kind === "device-info" ? "beixiaoguo-device-info" : "beixiaoguo-handoff-ack")) return;
+  pendingWebTvRequests.delete(message.transferId);
+  clearTimeout(pending.timer);
+  pending.resolve(message.ack || null);
+});
+function beginWebTvPopup(transferId, kind, timeoutMs) {
+  const name = "bxg_tv_" + transferId.replace(/[^a-zA-Z0-9]/g, "");
+  const popup = window.open("about:blank", name);
+  if (!popup) throw new Error("浏览器阻止了接力回执窗口，请允许此网站打开新窗口后重试。");
+  let resolvePromise, rejectPromise;
+  const promise = new Promise((resolve, reject) => { resolvePromise = resolve; rejectPromise = reject; });
+  const pending = {popup,name,kind,resolve:resolvePromise,reject:rejectPromise,timer:setTimeout(() => {
+    pendingWebTvRequests.delete(transferId);
+    try { popup.close(); } catch (_) {}
+    rejectPromise(new Error(kind === "device-info" ? "未收到电视设备信息；请核对电视 IP、端口和同一局域网连接。" : "未收到电视播放回执；电视可能没有收到请求或播放未能启动。"));
+  },timeoutMs)};
+  pendingWebTvRequests.set(transferId,pending);
+  return {popup,name,promise};
+}
+function normalizeWebTvBase(raw) {
+  let value=String(raw||"").trim();
+  if(!value) throw new Error("请先填写电视页面显示的局域网 IP 地址。");
+  if(!/^https?:\/\//i.test(value)) value="http://"+value;
+  let url;
+  try { url=new URL(value); } catch (_) { throw new Error("电视地址格式无效，请填写例如 192.168.1.20:38764。"); }
+  if(url.protocol!=="http:"||url.username||url.password||url.pathname!=="/"||url.search||url.hash) throw new Error("电视地址必须是局域网 HTTP 地址，不要填写路径、账号或参数。");
+  const host=url.hostname.toLowerCase().replace(/^\[|\]$/g,"");
+  let privateHost=host.endsWith(".local");
+  const octets=host.split(".");
+  if(octets.length===4&&octets.every(part=>/^\d{1,3}$/.test(part)&&Number(part)<=255)){
+    const a=Number(octets[0]),b=Number(octets[1]);
+    privateHost=privateHost||a===10||(a===192&&b===168)||(a===172&&b>=16&&b<=31)||(a===169&&b===254);
   }
-
-  function toggleFavorite(item) {
+  if(host.includes(":")&&/^(fc|fd|fe80)/i.test(host))privateHost=true;
+  if(!privateHost)throw new Error("为避免把接力指令发往公网，请填写电视屏幕显示的局域网 IPv4 地址或 .local 地址。");
+  const port=url.port?Number(url.port):38764;
+  if(!Number.isInteger(port)||port<1||port>65535)throw new Error("电视端口无效。");
+  return "http://"+url.host+(url.port?"":":"+port);
+}
+async function openCastPicker() {
+  const playback=state.playback, episode=playback.episodes[playback.index];
+  if(!episode||!playback.seriesId){showToast("请先播放一集，再投屏到电视");return;}
+  const dialog=$("#cast-dialog"),content=$("#cast-dialog-content");
+  let savedAddress="";try{savedAddress=localStorage.getItem("beixiaoguo.direct-tv-address")||"";}catch(_){}
+  content.innerHTML='<style>.cast-direct-form{display:grid;gap:10px;padding:4px 0}.cast-direct-form p{margin:0;color:var(--muted);font-size:13px;line-height:1.65}.cast-direct-form label{margin-top:5px;font-size:12px;font-weight:700}.cast-direct-form input{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid var(--line);border-radius:9px;color:var(--text);background:rgba(0,0,0,.22);font:inherit}.cast-direct-actions{display:flex;gap:8px;flex-wrap:wrap}.cast-direct-actions button{padding:10px 13px;border:1px solid var(--line);border-radius:9px;color:var(--text);background:rgba(255,255,255,.05);cursor:pointer}.cast-direct-actions button:disabled{opacity:.45;cursor:not-allowed}.cast-direct-status{margin:0;color:var(--muted);font-size:12px;line-height:1.6;overflow-wrap:anywhere}</style><div class="cast-direct-form"><p>网页不能自动浏览电视的 mDNS 列表。请在电视「设备接力」页面查看局域网 IP、网页端口（默认 38764）和设备编号。播放指令由浏览器直接发给电视，视频不经 N1 或 Cloudflare 中转。</p><label for="cast-tv-address">电视 IP / 地址</label><input id="cast-tv-address" type="text" inputmode="url" autocomplete="off" placeholder="192.168.1.20:38764" value="'+escapeHTML(savedAddress)+'"><label for="cast-tv-code">电视设备编号 / 接力码</label><input id="cast-tv-code" type="text" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="填写电视屏幕显示的编号"><div class="cast-direct-actions"><button id="cast-tv-probe" type="button">检查电视</button><button id="cast-tv-send" type="button" disabled>发送当前播放位置</button></div><p id="cast-tv-status" class="cast-direct-status" role="status" aria-live="polite">先检查电视连接，再发送接力指令。</p></div>';
+  if(!dialog.open)dialog.showModal();
+  const addressInput=$("#cast-tv-address"),codeInput=$("#cast-tv-code"),probe=$("#cast-tv-probe"),send=$("#cast-tv-send"),status=$("#cast-tv-status");
+  let connectedTv=null,busy=false;
+  probe.addEventListener("click",async()=>{
+    if(busy)return;busy=true;probe.disabled=true;send.disabled=true;status.textContent="正在直接询问电视设备信息…";
+    try{
+      const base=normalizeWebTvBase(addressInput.value);try{localStorage.setItem("beixiaoguo.direct-tv-address",base);}catch(_){}
+      const transferId=window.crypto&&window.crypto.randomUUID?window.crypto.randomUUID():"probe-"+Date.now().toString(36)+Math.random().toString(36).slice(2);
+      const request=beginWebTvPopup(transferId,"device-info",12000);
+      request.popup.location.href=base+"/api/v1/tv/device-info?transferId="+encodeURIComponent(transferId);
+      const info=await request.promise;
+      if(!info||info.protocol!==1||info.type!=="device_info_ack"||info.transferId!==transferId||!info.deviceId)throw new Error("电视返回的设备信息无效或协议不兼容。");
+      if(!info.accepted){connectedTv=null;status.textContent=(info.displayName||"电视")+" 已响应，但尚未就绪。请在电视打开「设备接力」页面并保持前台运行。";return;}
+      connectedTv={base,deviceId:info.deviceId,displayName:info.displayName||"hongguoTV",model:info.model||""};
+      status.textContent="已连接 "+connectedTv.displayName+(connectedTv.model?" · "+connectedTv.model:"")+"。请输入电视页面显示的设备编号后发送.";
+      send.disabled=false;
+    }catch(error){connectedTv=null;status.textContent=error.message||"检查电视连接失败。";send.disabled=true;}
+    finally{busy=false;probe.disabled=false;}
+  });
+  send.addEventListener("click",async()=>{
+    if(busy)return;if(!connectedTv){showToast("请先检查电视连接");return;}
+    const pairingCode=codeInput.value.trim();
+    if(!/^[A-Za-z0-9-]{4,8}$/.test(pairingCode)){showToast("请填写电视页面显示的设备编号 / 接力码");codeInput.focus();return;}
+    busy=true;probe.disabled=true;send.disabled=true;status.textContent="正在向电视直接发送剧集信息，等待真实播放回执…";
+    const transferId=window.crypto&&window.crypto.randomUUID?window.crypto.randomUUID():"play-"+Date.now().toString(36)+Math.random().toString(36).slice(2);
+    let form=null;
+    try{
+      const request=beginWebTvPopup(transferId,"play-ack",45000);
+      form=document.createElement("form");form.method="POST";form.enctype="application/x-www-form-urlencoded";form.action=connectedTv.base+"/api/v1/tv/handoff";form.target=request.name;form.hidden=true;
+      const sender=getHandoffSenderIdentity();
+      const payload={protocol:1,type:"play",transferId,targetDeviceId:connectedTv.deviceId,seriesId:String(playback.seriesId),seriesTitle:String(playback.seriesTitle||"").slice(0,120),episode:Number(episode.number)||playback.index+1,positionMs:Math.min(604800000,Math.max(0,Math.round((Number($("#web-player").currentTime)||0)*1000))),senderName:sender.sender_name||"浏览器",senderDeviceId:sender.sender_device_id||"",senderDeviceType:sender.sender_device_type||"phone",senderPlatform:sender.sender_platform||"web",pairingCode};
+      Object.entries(payload).forEach(([key,value])=>{const input=document.createElement("input");input.type="hidden";input.name=key;input.value=String(value==null?"":value);form.appendChild(input);});
+      document.body.appendChild(form);form.submit();form.remove();
+      const reply=await request.promise;
+      if(!reply||reply.protocol!==1||reply.type!=="play_ack"||reply.transferId!==transferId||reply.deviceId!==connectedTv.deviceId||reply.state!=="playing"||reply.accepted!==true)throw new Error(reply&&reply.message||"电视没有确认开始播放。");
+      $("#web-player").pause();const title=reply.seriesTitle?"《"+reply.seriesTitle+"》":"";const ep=reply.episode?"第 "+reply.episode+" 集":"";
+      showToast(reply.message||(connectedTv.displayName+" 已开始播放 "+title+ep));dialog.close();
+    }catch(error){status.textContent=error.message||"网页接力失败。";showToast(error.message||"网页接力失败");send.disabled=false;}
+    finally{if(form&&form.isConnected)form.remove();busy=false;probe.disabled=false;}
+  });
+}
+function toggleFavorite(item) {
     const index = state.favorites.findIndex((entry) => entry.id === item.id);
     if (index >= 0) {
       state.favorites.splice(index, 1);

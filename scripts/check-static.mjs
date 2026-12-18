@@ -511,12 +511,16 @@ if (!js.includes('id="player-settings"') || !js.includes('id="player-debug"') ||
 if (!worker.includes('type: "device_list"') ||
     !worker.includes('localNetworkDiscovery: false') ||
     !worker.includes('directTcp: false') ||
-    !worker.includes('localBridgeRequired: true') ||
-    !worker.includes('LOCAL_NETWORK_REQUIRED') ||
+    !worker.includes('localBridgeRequired: false') ||
+    !worker.includes('directHttpForm: true') ||
+    !worker.includes('DIRECT_TV_CONNECTION_REQUIRED') ||
     !js.includes("function getHandoffSenderIdentity()") ||
     !js.includes("sender_device_id") ||
     !js.includes("sender_device_type") ||
     !js.includes("sender_platform") ||
+    !js.includes("function normalizeWebTvBase(raw)") ||
+    !js.includes("beixiaoguo-device-info") ||
+    !js.includes("application/x-www-form-urlencoded") ||
     !js.includes("series_title") ||
     !js.includes('reply.message || ("接力成功："')) {
   throw new Error("Cloudflare handoff must expose protocol-v1 fields and accurately require a local bridge.");
