@@ -59,7 +59,7 @@
   let deferredInstallPrompt = null;
   const DEBUG_STORAGE_KEY = "beixiaoguo.cf.debug-log";
   const DEBUG_ENABLED_STORAGE_KEY = "beixiaoguo.cf.debug-enabled.v1";
-  const APP_VERSION = "0.1.67";
+  const APP_VERSION = "0.1.68";
   const PLAYBACK_SETTINGS_STORAGE_KEY = "beixiaoguo.cf.playback-settings.v1";
   const PLAYBACK_MODE_DEFAULT_MIGRATION_KEY = "beixiaoguo.cf.route-b-default.v1";
   const PLAYBACK_PRELOAD_DEFAULT_MIGRATION_KEY = "beixiaoguo.cf.route-b-preload-default.v1";

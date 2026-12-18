@@ -1,3 +1,9 @@
+## 0.1.68 — 网页直连电视接力
+
+- 网页加入电视地址、端口与接力码输入；支持无副作用 device_info_ack 核验、浏览器表单直传、transferId/设备 ID/state 校验及真实 play_ack。
+- 电视自己解析播放，不强制 N1，不经 CF 中转视频；边缘函数拒绝作为接力代理。
+- 更新主页/全直连页面资源版本和回归静态门禁。仍需在同一 Wi-Fi 实机验证 Chrome/Safari 本地访问、弹窗回执与电视播放。
+
 ## [0.1.67] - 2026-12-18 — 通用接力协议 v1 字段对齐
 
 - Cloudflare Functions 的 `tv/devices` 明确返回统一协议版本与能力声明；`tv/handoff` 保留 `LOCAL_NETWORK_REQUIRED`，避免把公共边缘节点误报成可以直接访问家庭 LAN。

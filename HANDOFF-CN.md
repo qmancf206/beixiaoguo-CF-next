@@ -1,3 +1,12 @@
+### 2026-12-18 · v0.1.68 网页直连接力修复（不再要求 N1）
+
+- 纠正上一个候选版本仅补字段却固定返回 `LOCAL_NETWORK_REQUIRED` 的问题。主网页改为填写电视局域网 IP/端口/编号，先做无副作用 `device_info_ack` 查询，再直发播放表单并校验真实 `play_ack`。
+- 电视自主解析剧集并播放；不传视频流/媒体直链/解密密钥，不把 N1 设为 CF 接力强制中转。Cloudflare API 不充当控制或媒体代理。
+- 更新主页、全直连页和静态资源的统一版本/缓存键与静态门禁。
+- CI 和真实浏览器到电视的同 Wi-Fi 联调必须分别记录；当前不声称已部署生产 Pages/Workers，也不声称已完成实机验收。
+
+---
+
 ### 2026-12-18 · v0.1.67 通用接力协议 v1 字段对齐
 
 - 主站 API 设备列表返回协议 v1 能力元数据并明确 `localNetworkDiscovery:false` / `directTcp:false` / `localBridgeRequired:true`；播放接力在公共 Worker 中继续返回 `LOCAL_NETWORK_REQUIRED`。
