@@ -13,8 +13,8 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <title>贝小果 Lite · 短剧时间</title>
-  <link rel="stylesheet" href="/assets/app.css?v=0.1.68">
-  <script defer src="/assets/app.js?v=0.1.68"></script>
+  <link rel="stylesheet" href="/assets/app.css?v=0.1.69">
+  <script defer src="/assets/app.js?v=0.1.69"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -80,7 +80,7 @@
     </main>
 
     <footer class="footer">
-      <span>贝小果 <b>0.1.68</b></span>
+      <span>贝小果 <b>0.1.69</b></span>
       <span>通过 Cloudflare 边缘网络提供服务 · 收藏与会话标识保存在当前浏览器</span>
     </footer>
   </div>
@@ -131,6 +131,10 @@
           <div><label for="playback-settings-browser-count">浏览器本地正文预热</label><p>路线 B 直接从 CDN 按 2 MiB Range 将加密正文预热到浏览器 RAM，不走 CF 媒体代理或磁盘。桌面预算最高 1 GiB、单集最多 64 MiB 并自动 LRU 淘汰；移动端最高 64 MiB。关闭详情页后会清零释放。兼容模式仍最多使用 2 个隐藏 video。</p></div>
           <select id="playback-settings-browser-count"><option value="0">0 集 · 关闭</option><option value="1">1 集</option><option value="2">2 集</option><option value="3">3 集</option><option value="5">5 集</option><option value="10">10 集</option><option value="20">20 集</option><option value="50">50 集</option></select>
         </section>
+        <section class="playback-setting-row">
+          <div><label for="playback-settings-autoplay-next">播完自动连播下一集</label><p>默认开启；关闭后每集播完暂停。默认画质与倍速会在播放器切换时记住。</p></div>
+          <label class="debug-mode-toggle"><input id="playback-settings-autoplay-next" type="checkbox" checked> 自动连播</label>
+        </section>
         <section class="playback-setting-row debug-setting-row">
           <div><label for="playback-settings-debug-mode">DEBUG 诊断模式</label><p>默认关闭。关闭时不写入新的诊断日志，也不显示 DEBUG 入口；遇到播放问题时再手动开启。</p></div>
           <label class="debug-mode-toggle"><input id="playback-settings-debug-mode" type="checkbox"> 开启诊断</label>
@@ -154,6 +158,7 @@
       </div>
       <div id="debug-summary" class="debug-summary"></div>
       <div class="debug-actions">
+        <button id="debug-verbosity-toggle" class="settings-secondary" type="button">导出模式：精简</button>
         <button id="debug-refresh" class="settings-secondary" type="button">↻ 刷新日志</button>
         <button id="debug-copy" class="settings-primary" type="button">复制完整诊断包</button>
         <button id="debug-reset-anonymous" class="settings-secondary" type="button">更换当前会话匿名设备</button>
@@ -167,6 +172,6 @@
     </div>
   </dialog>
   <button id="pip-hold-speed" class="pip-hold-speed hold-speed-button" type="button" aria-label="按住临时 2 倍速，松开恢复已设置倍速" hidden>按住 2×</button>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="toast" class="toast" popover="manual" role="status" aria-live="polite"></div>
 </body>
 </html>

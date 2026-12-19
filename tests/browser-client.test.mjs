@@ -10,6 +10,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const mainHTML = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
 const appVersion = (await readFile(new URL("../VERSION", import.meta.url), "utf8")).trim();
 const mainApp = await readFile(new URL("../public/assets/app.js", import.meta.url), "utf8");
+const routeBSource = await readFile(new URL("../assets/route-b.js", import.meta.url), "utf8");
 const directHTML = await readFile(new URL("../public/direct.html", import.meta.url), "utf8");
 const clearKeySource = await readFile(new URL("../assets/clear-key.js", import.meta.url), "utf8");
 const directApp = await readFile(new URL("../assets/app.js", import.meta.url), "utf8");
@@ -66,6 +67,24 @@ test("playback settings are persisted per browser and wired to all three prefetc
   assert.match(mainHTML, /id="playback-settings-media-warm"/);
   assert.match(mainHTML, /id="playback-settings-browser-count"/);
   assert.ok(mainApp.includes(`const APP_VERSION = "${appVersion}";`));
+});
+
+test("v0.1.69 modal toast, resume, episode paging, settings persistence and handoff guards are wired", () => {
+  assert.equal(appVersion, "0.1.69");
+  assert.match(mainHTML, /id="toast" class="toast" popover="manual"/);
+  assert.match(mainHTML, /id="debug-verbosity-toggle"/);
+  assert.match(mainHTML, /id="playback-settings-autoplay-next"/);
+  assert.ok(mainApp.includes("=== BEIXIAOGUO DIAGNOSTIC REPORT v1 ==="));
+  assert.match(mainApp, /function saveCurrentProgress\(force\)/);
+  assert.match(mainApp, /function renderDetailEpisodeGrid\(episodes, activeIndex\)/);
+  assert.match(mainApp, /resume-play-button/);
+  assert.match(mainApp, /playbackSettings\.autoplayNext !== false/);
+  assert.match(mainApp, /event\.origin !== pending\.origin/);
+  assert.match(mainApp, /cancelAllPendingWebTvRequests/);
+  assert.match(mainApp, /playback\.cenc\.route-b\.continuous\.backup-source/);
+  assert.match(routeBSource, /if\(added===0\)return/);
+  assert.match(routeBSource, /playback\.cenc\.route-b\.aborted/);
+  assert.match(routeBSource, /const outerSignal/);
 });
 
 test("Route B is the default route; compatibility mode remains selectable and Route A is absent", async () => {

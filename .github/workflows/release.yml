@@ -14,7 +14,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  windows-test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: 1.27.4
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Windows npm test
+        run: npm test
+
   validate-and-release:
+    needs: windows-test
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -73,13 +90,12 @@ jobs:
           generate_release_notes: false
           fail_on_unmatched_files: true
           body: |
-            ## v0.1.66 播放调度与内存预热
-            - 修复 Route B seek 时 `keepLeaseAlive` 作用域错误，并修复 `loadedmetadata` / `loadeddata` 等待事件的竞态。
-            - Route B 起播改为先准备 1 个 GOP，后续 GOP 在后台继续追加；CENC WASM 初始化与媒体探测并行启动。
-            - 新增浏览器 RAM 加密媒体分块缓存：2 MiB Range、单集最多 64 MiB、桌面总预算最高 1 GiB、LRU 淘汰并在淘汰/关闭详情时将缓存字节清零。仅缓存上游加密字节，不缓存 ClearKey 或明文媒体。
-            - Route B 下启用逐集后台播放地址预解析，前台播放优先；取消过期后台任务，服务端队列优先处理正常播放请求。保留单次 API 预解析最多 6 集的服务端硬上限，前端以单集请求逐步填充 20/50 集窗口。
-            - 桌面默认预解析与 RAM 预热各 20 集，可在播放设置中调整到 0–50 集；实际预热受内存预算、单集大小、媒体 URL 过期时间与浏览器 CORS/Range 支持限制。
-            - 固定使用自有 openhongguo v1.1.3 Release（commit `1709879da9a20c520e66fc12aeaacadd3419011f`）。
-            - 执行 Node 测试、SDK/WASM smoke、Pages Functions 构建和运行时 smoke，以及 Workers dry-run 与运行时 smoke 后，才视为构建通过。
-            - 本 Release 只交付实验代码快照和构建元数据，不会自动部署到生产 Cloudflare Pages/Worker；CI 通过不等于已在真实浏览器环境完成有声播放验收。
+            ## v0.1.69：播放断点记忆、Route B 取消与 CENC 边界修复
+            - 观看进度/集数本地记忆、继续观看入口、每 30 集分页、画质/倍速持久化和可关闭自动连播。
+            - Route B 内存预热遇到缓存上限无进展立即停止；切集取消覆盖 Range、WASM ready 与 CENC layout open，主动取消不再作为播放失败。
+            - CENC/MP4/WASM 加固顶层 box、IV/常量 IV、senc/saiz、stsc、sample/subsample 边界与 JavaScript 安全整数；fMP4 HEVC level 在独立 moov 副本中归一化。
+            - 修复 dialog Top Layer Toast 与剪贴板 fallback；DEBUG 诊断头统一且支持精简/详尽；电视接力校验回执 origin、清理 pending 并在失败时恢复本机播放。
+            - 固定使用自有 openhongguo v1.1.3（commit 1709879da9a20c520e66fc12aeaacadd3419011f）。
+            - CI 验证包括 npm test、Pages Functions 构建/runtime smoke、Workers dry-run/runtime smoke，以及 CENC WASM 等价性门禁；不自动部署生产 Cloudflare。
+            - CI 与真实浏览器的画面/音频、seek、跨设备接力实机验收分开判断。
           files: dist/*

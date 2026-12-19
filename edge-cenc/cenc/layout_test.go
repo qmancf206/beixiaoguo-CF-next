@@ -353,3 +353,31 @@ func TestDecodeUtilities(t *testing.T) {
 	binary.BigEndian.PutUint64(v[:],0x0102030405060708)
 	if binary.BigEndian.Uint64(v[:])!=0x0102030405060708 {t.Fatal("binary helper mismatch")}
 }
+
+
+func TestRejectsMalformedSaizAndSubsampleBounds(t *testing.T) {
+	saioFix := makeFixture(infoSAIO, false, 4)
+	malformedSaiz := append([]byte(nil), saioFix.file...)
+	idx := bytes.Index(malformedSaiz, []byte("saiz"))
+	if idx < 4 || idx+13 > len(malformedSaiz) { t.Fatal("saiz box not found or truncated") }
+	// saiz: type offset + 5 is the 32-bit sample_count.
+	copy(malformedSaiz[idx+9:idx+13], []byte{0x00, 0x0f, 0x42, 0x41}) // 1,000,001
+	if _, err := Open(int64(len(malformedSaiz)), saioFix.key, func(off, n int64) ([]byte, error) {
+		return append([]byte(nil), malformedSaiz[off:off+n]...), nil
+	}); err == nil {
+		t.Fatal("expected oversized saiz sample count to be rejected")
+	}
+
+	subFix := makeFixture(infoSENCSubsamples, false, 4)
+	malformedSub := append([]byte(nil), subFix.file...)
+	sencIdx := bytes.Index(malformedSub, []byte("senc"))
+	if sencIdx < 0 || sencIdx+24 > len(malformedSub) { t.Fatal("senc box not found or truncated") }
+	// First sample entry is IV(8), subsample_count(2), clear_bytes(2).
+	clearPos := sencIdx + 22
+	malformedSub[clearPos], malformedSub[clearPos+1] = 0xff, 0xff
+	if _, err := Open(int64(len(malformedSub)), subFix.key, func(off, n int64) ([]byte, error) {
+		return append([]byte(nil), malformedSub[off:off+n]...), nil
+	}); err == nil {
+		t.Fatal("expected oversized subsample lengths to be rejected")
+	}
+}

@@ -6,6 +6,7 @@ import (
   "fmt"
   "math"
   "strings"
+  "sync"
   "testing"
 )
 
@@ -131,7 +132,10 @@ func TestFMP4MetadataAndDualTrackInitSegments(t *testing.T) {
     stbl:=moov.find("trak","mdia","minf","stbl"); if stbl==nil { t.Fatalf("%s init missing stbl",name) }
     stsz:=stbl.find("stsz"); if stsz==nil||be32(stsz.buf,stsz.bodyAt+8)!=0 { t.Fatalf("%s init sample table is not empty",name) }
   }
-  hvcc:=moovBoxEntryHVCC(fixture.layout.moov); if hvcc==nil { t.Fatal("missing hvcC in normalized moov") }; if hvcc.bodyCount()<13 || hvcc.buf[hvcc.bodyAt+12]>=186 { t.Fatalf("HEVC level was not normalized: %d",hvcc.buf[hvcc.bodyAt+12]) }
+  hvcc:=moovBoxEntryHVCC(fixture.layout.fmp4Moov); if hvcc==nil { t.Fatal("missing hvcC in normalized moov") }; if hvcc.bodyCount()<13 || hvcc.buf[hvcc.bodyAt+12]>=186 { t.Fatalf("HEVC level was not normalized: %d",hvcc.buf[hvcc.bodyAt+12]) }
+  if original:=moovBoxEntryHVCC(fixture.layout.moov); original==nil || original.buf[original.bodyAt+12]!=186 {
+    t.Fatal("shared source moov must remain unchanged after fMP4 normalization")
+  }
 }
 
 func TestFMP4GopEndUsesOwnSamplesNotNextIDRCTTS(t *testing.T) {
@@ -326,4 +330,34 @@ func TestFMP4InitSegmentDurationsAreZeroed(t *testing.T) {
 			}
 		}
 	}
+}
+
+
+func TestConcurrentFMP4MetadataAndDecryptKeepMoovImmutable(t *testing.T) {
+	fixture, err := makeFMP4TestFixture()
+	if err != nil { t.Fatal(err) }
+	layout := fixture.layout
+	original := append([]byte(nil), layout.moov...)
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for i := 0; i < 4; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			for n := 0; n < 20; n++ {
+				if _, err := layout.parseFMP4Tracks(); err != nil { errs <- err; return }
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			for n := 0; n < 20; n++ {
+				buf := make([]byte, len(original))
+				layout.Decrypt(buf, layout.moovOffset)
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs { t.Fatal(err) }
+	if !bytes.Equal(layout.moov, original) { t.Fatal("fMP4 normalization mutated shared Layout.moov") }
 }

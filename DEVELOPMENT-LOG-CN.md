@@ -1,3 +1,11 @@
+## [0.1.69] - 2026-12-19 — 断点续播、Route B 取消与 CENC 防御性解析
+
+- 新增本地保存观看集数/播放秒数、继续观看按钮、每 30 集选集分页、默认画质/倍速持久化及自动连播开关；不把播放进度上传服务端。
+- 修复 Route B 预热无进展 Range 循环；取消传入 Range/WASM/layout 阶段，并以 aborted 事件区分主动切集与真实故障。
+- CENC/MP4 加固顶层 box 数量、IV/常量 IV、senc 与 saiz 计数/条目、stsc 单调性、subsample 长度边界和 WASM JS 安全整数。fMP4 归一化在独立 moov 副本操作，新增并发不可变性/畸形辅助数据测试。
+- 网页 Toast/剪贴板 Top Layer 回退、统一诊断报告头、精简/详尽导出；电视接力对 message origin 严格比对、关弹窗清理 pending、失败尝试恢复本机播放并记录诊断。
+- 同步 API、版本文件、主站与全直连资源。待完整 GitHub Linux/Windows npm test、Pages/Workers smoke；不自动部署生产 CF，不宣称完成真实有声播放或电视实机联调。
+
 ## [0.1.67] - 2026-12-18
 - 统一公共 Cloudflare 接力 API 的协议 v1 能力声明与 browser-to-local-bridge 请求字段。
 - 明确 public edge 无家庭 LAN mDNS/TCP；实际投屏需要同一 LAN 的 N1/本地助手。主站与全直连页及运行时缓存键同步至 0.1.67。

@@ -1,6 +1,6 @@
-import { createOpenHongguoClient } from "./openhongguo-runtime.js?v=0.1.68";
-import { listFavorites, isFavorite, toggleFavorite, listHistory, recordHistory, clearHistory } from "./local-data.js?v=0.1.68";
-import { startClearKeyPlayback, startDirectPlayback } from "./clear-key.js?v=0.1.68";
+import { createOpenHongguoClient } from "./openhongguo-runtime.js?v=0.1.69";
+import { listFavorites, isFavorite, toggleFavorite, listHistory, recordHistory, clearHistory } from "./local-data.js?v=0.1.69";
+import { startClearKeyPlayback, startDirectPlayback } from "./clear-key.js?v=0.1.69";
 
 const $ = (selector) => document.querySelector(selector);
 const statusNode = $("#app-status");
@@ -24,7 +24,7 @@ try {
   const saved = JSON.parse(sessionStorage.getItem(DIRECT_DEBUG_KEY) || "[]");
   if (Array.isArray(saved)) directDebugEvents = saved.slice(-DIRECT_DEBUG_LIMIT);
 } catch {}
-const DIRECT_APP_VERSION = "0.1.68";
+const DIRECT_APP_VERSION = "0.1.69";
 const DIRECT_PAGE_STARTED_AT = performance.now();
 const DIRECT_PAGE_RUN_ID = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
   ? crypto.randomUUID()
@@ -221,12 +221,17 @@ async function copyDirectDebugBundle() {
     await navigator.clipboard.writeText(text);
     showStatus("全直连 DEBUG 诊断包已复制到剪贴板。", "success");
   } catch {
+    const dialog = $("#direct-debug-dialog");
+    const host = dialog && dialog.open ? dialog : document.body;
     const field = document.createElement("textarea");
     field.value = text;
+    field.setAttribute("readonly", "");
     field.style.position = "fixed";
-    field.style.opacity = "0";
-    document.body.appendChild(field);
+    field.style.opacity = "0.01";
+    host.appendChild(field);
+    field.focus({preventScroll:true});
     field.select();
+    field.setSelectionRange(0, text.length);
     try {
       if (document.execCommand("copy")) showStatus("全直连 DEBUG 诊断包已复制到剪贴板。", "success");
       else showStatus("复制失败；请打开 DEBUG 并手动复制日志。", "error");

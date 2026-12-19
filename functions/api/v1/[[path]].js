@@ -9,7 +9,7 @@ import { resolveMediaSourceForDiagnostic } from "../../media-source-diagnostic.j
 import { normalizePlaybackPrefetchOptions } from "../../playback-prefetch-options.js";
 import { buildEmeDirectPlaybackInfo, EME_DIRECT_NO_STORE_HEADERS, normalizePlaybackMediaMode } from "../../playback-mode.js";
 
-const VERSION = "0.1.68";
+const VERSION = "0.1.69";
 const MAX_CLIENTS = 128;
 const MAX_PROFILES = 256;
 const clients = new Map();
@@ -695,24 +695,54 @@ function mapSearchType(value) {
     default: return [];
   }
 }
+function streamShortEdge(stream) {
+  const width = Number(stream && stream.width) || 0;
+  const height = Number(stream && stream.height) || 0;
+  if (width > 0 && height > 0) return Math.min(width, height);
+  const label = String(stream && (stream.definition || stream.quality) || "").trim();
+  const match = label.match(/^(\d+)/);
+  if (match) return Number(match[1]) || 0;
+  return Math.max(width, height);
+}
+function parseRequestedEdge(requested) {
+  const clean = String(requested || "").trim().toLowerCase().replace(/p$/, "");
+  return /^\d+$/.test(clean) ? Number(clean) : 0;
+}
 function selectStream(result, requestedQuality) {
   const playback = result && result.playback;
   const streams = playback && Array.isArray(playback.streams) ? playback.streams : [];
-  const list = streams.map((stream) => {
+  const usable = streams.filter((stream) =>
+    stream && typeof stream.url === "string" && stream.url.trim() &&
+    !stream.hls && !stream.dash
+  );
+  const list = usable.map((stream) => {
     const label = stream.definition || stream.quality || (stream.height ? String(stream.height) + "p" : "自动");
-    return { stream, label, codec: stream.codec || "" };
-  });
-  let selected = list.find((entry) => entry.label === requestedQuality || entry.stream.quality === requestedQuality);
-  if (!selected) {
-    selected = [...list].sort((a, b) =>
-      (Number(b.stream.height) || 0) - (Number(a.stream.height) || 0) ||
-      (Number(b.stream.bitrate) || 0) - (Number(a.stream.bitrate) || 0)
-    )[0];
+    return { stream, label, codec: stream.codec || "", edge: streamShortEdge(stream) };
+  }).sort((a, b) =>
+    b.edge - a.edge || (Number(b.stream.bitrate) || 0) - (Number(a.stream.bitrate) || 0)
+  );
+  if (!list.length) return null;
+  const requested = String(requestedQuality || "").trim().toLowerCase();
+  let selected = null;
+  if (!requested || requested === "best") {
+    selected = list[0];
+  } else if (requested === "worst") {
+    selected = list[list.length - 1];
+  } else {
+    selected = list.find((entry) =>
+      String(entry.label).toLowerCase() === requested ||
+      String(entry.stream.quality || "").toLowerCase() === requested
+    );
+    if (!selected) {
+      const targetEdge = parseRequestedEdge(requested);
+      if (targetEdge > 0) selected = list.find((entry) => entry.edge <= targetEdge) || list[list.length - 1];
+    }
   }
-  if (!selected) return null;
+  if (!selected) selected = list[0];
   const protectedStream = !!(playback.protected || selected.stream.protected);
   const mediaSources = [selected.stream.url, selected.stream.backup_url]
-    .filter((value, index, items) => typeof value === "string" && value.trim() && items.indexOf(value) === index);
+    .map((value) => typeof value === "string" ? value.trim() : "")
+    .filter((value, index, items) => value && items.indexOf(value) === index);
   return {
     quality: selected.label,
     codec: selected.codec || "",

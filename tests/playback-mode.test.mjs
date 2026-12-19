@@ -18,6 +18,13 @@ test("EME-direct response returns direct HTTPS source and ClearKey contract with
   assert.equal(info.expires_at,Math.floor(expiry/1000));
   assert.equal(EME_DIRECT_NO_STORE_HEADERS["Cache-Control"],"no-store, max-age=0");
   assert.equal(EME_DIRECT_NO_STORE_HEADERS["Referrer-Policy"],"no-referrer");
+  const withBackup = buildEmeDirectPlaybackInfo(
+    {protected:true,quality:"720p",src:""},
+    ["https://primary.example.test/e.mp4","https://backup.example.test/e.mp4","http://insecure.example.test/e.mp4","https://user:pass@bad.example.test/e.mp4"],
+    "00112233445566778899aabbccddeeff",
+    expiry
+  );
+  assert.deepEqual(withBackup.backupSources,["https://backup.example.test/e.mp4"]);
 });
 
 test("EME-direct rejects insecure URLs, user info, malformed keys and expired streams", () => {

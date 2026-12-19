@@ -1,3 +1,14 @@
+## 0.1.69 — 播放断点记忆、Route B 取消与 CENC 边界修复
+
+- Route B 内存预热在单集缓存达到上限、无法再加入 Range 分块时立即停止，不再重复请求同一缺失区间。
+- Route B 预检把外部 AbortSignal 传递到 Range 请求、WASM ready 和 layout open 等阶段；主动切集产生单独的 aborted 诊断，不记成播放故障。Route B 仍只在自身内部尝试安全的备用 CDN 源，不静默切回 CF 兼容模式。
+- CENC/MP4 解析增加顶层 box 数量上限、IV/常量 IV、senc/saiz/saio 样本计数、辅助数据分项边界、stsc 单调性、样本与 subsample 长度检查，以及 WASM JS 数值安全验证。
+- fMP4 HEVC level 归一化改为作用于独立的 moov 副本，避免污染共享元数据；新增并发不可变性和畸形输入回归测试。
+- 主站保存当前集数与播放秒数，详情页提供继续观看入口；长剧按每 30 集分页，默认画质/倍速可记忆，自动连播可关闭。
+- 修复原生 dialog Top Layer 中 Toast 被遮挡的问题和弹窗内剪贴板回退；诊断包支持统一头部与精简/详尽切换。
+- 网页直连电视接力校验回执来源 origin，在弹窗关闭时清理待完成请求；发送前暂停本机，失败时尝试恢复，并写入 DEBUG 事件。
+- 统一主站/API/全直连页面与其镜像资源版本。实验 Release 需要完整 Linux/Windows、Pages/Workers CI；不自动部署生产 Cloudflare，也不宣称已完成真实浏览器/电视/音画实机验收。
+
 ## 0.1.68 — 网页直连电视接力
 
 - 网页加入电视地址、端口与接力码输入；支持无副作用 device_info_ack 核验、浏览器表单直传、transferId/设备 ID/state 校验及真实 play_ack。

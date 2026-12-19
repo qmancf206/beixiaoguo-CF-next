@@ -107,12 +107,18 @@ func (l *Layout) BuildFMP4InitSegments() (FMP4InitSegments, error) {
 	if video == nil || audio == nil {
 		return FMP4InitSegments{}, fmt.Errorf("%w: Route B B1 requires both video and audio tracks", ErrBadMP4)
 	}
+	l.fmp4Mu.Lock()
+	normalizedMoov := append([]byte(nil), l.fmp4Moov...)
+	l.fmp4Mu.Unlock()
+	if len(normalizedMoov) == 0 {
+		return FMP4InitSegments{}, fmt.Errorf("%w: normalized fMP4 moov is unavailable", ErrBadMP4)
+	}
 	info := buildFMP4Info(tracks)
-	videoInit, err := buildFMP4Init(l.moov, video)
+	videoInit, err := buildFMP4Init(normalizedMoov, video)
 	if err != nil {
 		return FMP4InitSegments{}, err
 	}
-	audioInit, err := buildFMP4Init(l.moov, audio)
+	audioInit, err := buildFMP4Init(normalizedMoov, audio)
 	if err != nil {
 		return FMP4InitSegments{}, err
 	}
@@ -291,21 +297,42 @@ func selectAudioSamples(track *fmp4Track, startSec, endSec float64, gopIndex int
 }
 
 func (l *Layout) parseFMP4Tracks() ([]*fmp4Track, error) {
-	if l == nil || len(l.moov) < 8 { return nil, fmt.Errorf("%w: missing moov", ErrBadMP4) }
+	if l == nil {
+		return nil, fmt.Errorf("%w: missing moov", ErrBadMP4)
+	}
 	l.fmp4Mu.Lock()
 	defer l.fmp4Mu.Unlock()
-	if len(l.fmp4Tracks) > 0 { return l.fmp4Tracks, nil }
-	root, ok := parseBox(l.moov, 0, len(l.moov))
-	if !ok || root.typ != "moov" { return nil, fmt.Errorf("%w: malformed moov", ErrBadMP4) }
-	normalizeHEVCLevels(l.moov)
+	if len(l.fmp4Tracks) > 0 {
+		return l.fmp4Tracks, nil
+	}
+	l.moovMu.RLock()
+	moov := append([]byte(nil), l.moov...)
+	l.moovMu.RUnlock()
+	if len(moov) < 8 {
+		return nil, fmt.Errorf("%w: missing moov", ErrBadMP4)
+	}
+	normalizeHEVCLevels(moov)
+	l.fmp4Moov = moov
+	root, ok := parseBox(moov, 0, len(moov))
+	if !ok || root.typ != "moov" {
+		return nil, fmt.Errorf("%w: malformed moov", ErrBadMP4)
+	}
 	out := make([]*fmp4Track, 0, 2)
 	for _, trak := range root.children(0) {
-		if trak.typ != "trak" { continue }
+		if trak.typ != "trak" {
+			continue
+		}
 		track, err := parseFMP4Track(trak)
-		if err != nil { return nil, err }
-		if track != nil { out = append(out, track) }
+		if err != nil {
+			return nil, err
+		}
+		if track != nil {
+			out = append(out, track)
+		}
 	}
-	if len(out) == 0 { return nil, fmt.Errorf("%w: no supported audio/video tracks in moov", ErrBadMP4) }
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%w: no supported audio/video tracks in moov", ErrBadMP4)
+	}
 	l.fmp4Tracks = out
 	return out, nil
 }

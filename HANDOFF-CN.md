@@ -1,3 +1,14 @@
+### 2026-12-19 · v0.1.69 播放状态、Route B 与 CENC 边界收口
+
+- 主站新增本地断点进度/集数恢复入口、30 集分页、默认画质/倍速持久化与自动连播开关。进度不上传服务端。
+- Route B 预热无法继续缓存时不再无限重复同一区间；Range、WASM ready、CENC layout open 支持外部取消。预期取消单独记为 debug 事件，保留“Route B 失败不静默切回 CF 兼容模式”的边界。
+- CENC native/WASM 校验包含畸形 IV、saiz/senc 辅助数据计数、stsc 单调性、sample/subsample 范围与 JS 数值精度；fMP4 HEVC 归一化不原地修改共享源 moov。
+- 主页 Toast 在 dialog Top Layer 可见；DEBUG 导出统一报告头并可切换精简/详尽。网页电视接力校验 message origin，关闭弹窗时取消待处理回执，发送失败会尝试恢复本机播放。
+- 版本 VERSION/package.json/API/HTML/JS 资源键同步为 0.1.69；assets 修改后需运行 node scripts/build-direct-client.mjs，并保证 direct-client 静态镜像逐字节一致。
+- 本版必须由 GitHub Actions 的 Linux/Windows npm test、Pages Functions runtime smoke、Workers dry-run/runtime smoke 和 CENC WASM 等价性门禁验收。CI 通过不等于已在真实浏览器/电视上确认画面、声音、seek 或跨设备接力；不部署生产 Pages/Workers，不修改 beixiaoguo-CF。
+
+---
+
 ### 2026-12-18 · v0.1.68 网页直连接力修复（不再要求 N1）
 
 - 纠正上一个候选版本仅补字段却固定返回 `LOCAL_NETWORK_REQUIRED` 的问题。主网页改为填写电视局域网 IP/端口/编号，先做无副作用 `device_info_ack` 查询，再直发播放表单并校验真实 `play_ack`。

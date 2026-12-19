@@ -1,5 +1,5 @@
-import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.68";
-import { watchGoRuntimeExit } from "./wasm-runtime-lifecycle.js?v=0.1.68";
+import { probeDirectMediaMetadata } from "./cenc-probe.js?v=0.1.69";
+import { watchGoRuntimeExit } from "./wasm-runtime-lifecycle.js?v=0.1.69";
 
 export const ROUTE_B_LIMITS = Object.freeze({
   maxRequests: 32,
@@ -217,8 +217,9 @@ export async function preloadRouteBMedia(input,options={}) {
         bytes.fill(0);
         return {ok:false,aborted:true,complete:entry.complete,cachedBytes:entry.cachedBytes,totalBytes:entry.totalBytes,rangeRequests};
       }
-      storeChunkInPreloadEntry(entry,offset,bytes,maxTotalBytes,protectedKeys);
+      const added=storeChunkInPreloadEntry(entry,offset,bytes,maxTotalBytes,protectedKeys);
       bytes.fill(0);
+      if(added===0)return {ok:true,complete:entry.complete,capped:true,cachedBytes:entry.cachedBytes,totalBytes:entry.totalBytes,rangeRequests};
       if(entry.complete)return {ok:true,complete:true,cachedBytes:entry.cachedBytes,totalBytes:entry.totalBytes,rangeRequests};
     }finally{
       clearTimeout(timer);
@@ -345,7 +346,7 @@ async function ensureWasmScript() {
   if (!wasmScriptPromise) {
     wasmScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/assets/wasm_exec.js?v=0.1.68";
+      script.src = "/assets/wasm_exec.js?v=0.1.69";
       script.async = true;
       script.onload = () => typeof globalThis.Go === "function"
         ? resolve()
@@ -366,7 +367,7 @@ async function ensureCencWasm() {
     let generationPromise;
     const startupPromise = (async () => {
       await ensureWasmScript();
-      const response = await fetch("/assets/cenc-range.wasm?v=0.1.68", {
+      const response = await fetch("/assets/cenc-range.wasm?v=0.1.69", {
         method: "GET", mode: "same-origin", credentials: "same-origin", cache: "force-cache", referrerPolicy: "no-referrer"
       });
       if (!response.ok) throw routeBError("cenc-wasm-http-error", "CENC WASM asset request failed", response.status);
@@ -1326,9 +1327,16 @@ export async function runRouteBFirstGop(video, input, onDiagnostic = () => {}, o
   return runRouteBPreflight(input, onDiagnostic, { firstGopVideo: video, firstGopOptions: options });
 }
 export async function runRouteBPreflight(input, onDiagnostic = () => {}, options = {}) {
+  const outerSignal = (options && ((options.continuousOptions && options.continuousOptions.signal) ||
+    (options.firstGopOptions && options.firstGopOptions.signal) || options.signal)) || null;
+  if (outerSignal && outerSignal.aborted) throw routeBAbortError();
   if (activeRouteBSessionStop) {
     const previousStop = activeRouteBSessionStop;
-    try { await previousStop({ restoreOriginal: false }); } catch {}
+    try {
+      await awaitRouteBOperation(previousStop({ restoreOriginal: false }), outerSignal, { abortControllers: new Set() });
+    } catch {
+      if (outerSignal && outerSignal.aborted) throw routeBAbortError();
+    }
     if (activeRouteBSessionStop === previousStop) activeRouteBSessionStop = null;
   }
   if (diagnosticInFlight) throw routeBError("preflight-busy", "A Route B preflight is already running");
@@ -1417,9 +1425,12 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
       const byteLimit=isContinuous?ROUTE_B_LIMITS.maxSessionRangeBytes:ROUTE_B_LIMITS.maxRangeBytes;
       if(state.rangeRequests>=requestLimit)throw routeBError("range-request-budget-exceeded","Route B exceeded the Range request limit");
       if(state.rangeBytes+fetchCount>byteLimit)throw routeBError("range-byte-budget-exceeded","Route B exceeded the Range byte budget");
+      if(outerSignal&&outerSignal.aborted)throw routeBAbortError();
       state.rangeRequests++;
       const controller=new AbortController();
       state.abortControllers.add(controller);
+      const onOuterAbort=()=>controller.abort();
+      if(outerSignal)outerSignal.addEventListener("abort",onOuterAbort,{once:true});
       const timer=setTimeout(()=>controller.abort(),rangeTimeoutMs);
       try{
         const response=await fetch(url.href,{
@@ -1446,11 +1457,13 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
         bytes.fill(0);
         return exact;
       }catch(error){
+        if(outerSignal&&outerSignal.aborted)throw routeBAbortError();
         if(error&&error.routeBFailureClass)throw error;
         state.lastFailureClass=error&&error.name==="AbortError"?"range-timeout":error&&error.name==="TypeError"?"cors-or-network-failure":"range-fetch-failed";
         throw routeBError(state.lastFailureClass,"Browser could not read the upstream Range response");
       }finally{
         clearTimeout(timer);
+        if(outerSignal)outerSignal.removeEventListener("abort",onOuterAbort);
         state.abortControllers.delete(controller);
         controller.abort();
       }
@@ -1465,7 +1478,7 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
         maxRangeRequests:ROUTE_B_LIMITS.maxRequests,maxRangeBytes:ROUTE_B_LIMITS.maxRangeBytes
       });
     }else{
-      const probeBytes=await fetchRange(0,isContinuous?65536:1);
+      const probeBytes=await awaitRouteBOperation(fetchRange(0,isContinuous?65536:1),outerSignal,state);
       probeBytes.fill(0);
       emit("playback.cenc.route-b.range-probe","info",{
         mediaHost,httpStatus:206,rangeHonored:true,contentRangeReadable:true,
@@ -1499,7 +1512,7 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
       emit("playback.cenc.route-b.mse-capability", "info", Object.assign({ mediaHost }, mseSupport));
     }
 
-    const wasmResult = await wasmPromise;
+    const wasmResult = await awaitRouteBOperation(wasmPromise, outerSignal, state);
     if (!wasmResult.ok) throw wasmResult.error;
     state.api = wasmResult.value;
     state.layoutId = "route-b-" + (typeof crypto !== "undefined" && crypto.randomUUID
@@ -1512,9 +1525,20 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
       mediaHost, cencWasmReady: true, cencRangeApiReady: true,
       maxSingleRangeBytes: ROUTE_B_LIMITS.maxSingleRange
     });
-    const openedRaw = await state.api.open(
+    const openPromise = Promise.resolve(state.api.open(
       state.layoutId, state.totalBytes, keyHex, state.expiresAtMs, state.leaseId
-    );
+    ));
+    let openedRaw;
+    try {
+      openedRaw = await awaitRouteBOperation(openPromise, outerSignal, state);
+    } catch (error) {
+      if (outerSignal && outerSignal.aborted) {
+        void openPromise.then(() => {
+          if (state.api && typeof state.api.release === "function") state.api.release(state.layoutId, state.leaseId);
+        }).catch(() => {});
+      }
+      throw error;
+    }
 
     const opened = typeof openedRaw === "string" ? JSON.parse(openedRaw) : openedRaw;
     if (!opened || opened.protected !== true) {
@@ -1578,16 +1602,17 @@ export async function runRouteBPreflight(input, onDiagnostic = () => {}, options
       totalBytes: state.totalBytes, playbackProven: false
     };
   } catch (error) {
-    const failureClass = String(error && error.routeBFailureClass || state.lastFailureClass || "route-b-preflight-failed");
+    const aborted = !!(outerSignal && outerSignal.aborted);
+    const failureClass = aborted ? "aborted" : String(error && error.routeBFailureClass || state.lastFailureClass || "route-b-preflight-failed");
     const httpStatus = Number(error && error.routeBHttpStatus || 0) || null;
-    emit("playback.cenc.route-b.failed", "error", {
+    emit(aborted ? "playback.cenc.route-b.aborted" : "playback.cenc.route-b.failed", aborted ? "debug" : "error", {
       mediaHost, failureClass, errorName: String(error && error.name || "Error"),
       httpStatus, rangeRequests: state.rangeRequests, rangeBytes: state.rangeBytes,
       totalBytes: state.totalBytes || null, playbackProven: false
     });
     return {
       ok: false,
-      verdictCode: failureClass === "cors-or-network-failure" || failureClass === "content-range-not-exposed-or-invalid"
+      verdictCode: aborted ? "ROUTE_B_ABORTED" : failureClass === "cors-or-network-failure" || failureClass === "content-range-not-exposed-or-invalid"
         ? "BLOCKED_DIRECT_RANGE_READ" : failureClass.indexOf("range-") === 0 || failureClass.indexOf("upstream-") === 0
           ? "BLOCKED_DIRECT_RANGE_READ" : "ROUTE_B_PREFLIGHT_FAILED",
       failureClass, httpStatus,
