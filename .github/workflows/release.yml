@@ -3,7 +3,7 @@ name: Experimental Release
 on:
   push:
     branches: [main]
-    paths: [VERSION, edge-cenc/cenc/layout_test.go]
+    paths: [VERSION]
   workflow_dispatch:
 
 permissions:
