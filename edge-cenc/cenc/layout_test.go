@@ -378,6 +378,9 @@ func TestRejectsMalformedSaizAndSubsampleBounds(t *testing.T) {
 	entryPos := sencIdx + 32
 	malformedSub[entryPos], malformedSub[entryPos+1] = 0, 0
 	copy(malformedSub[entryPos+2:entryPos+6], []byte{0xff, 0xff, 0xff, 0xff})
+	if got := binary.BigEndian.Uint32(malformedSub[entryPos+2:entryPos+6]); got != ^uint32(0) {
+		t.Fatalf("test fixture encrypted-byte length = %d, want max uint32", got)
+	}
 	if _, err := Open(int64(len(malformedSub)), subFix.key, func(off, n int64) ([]byte, error) {
 		return append([]byte(nil), malformedSub[off:off+n]...), nil
 	}); err == nil {
