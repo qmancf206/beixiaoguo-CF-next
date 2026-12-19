@@ -371,10 +371,13 @@ func TestRejectsMalformedSaizAndSubsampleBounds(t *testing.T) {
 	subFix := makeFixture(infoSENCSubsamples, false, 4)
 	malformedSub := append([]byte(nil), subFix.file...)
 	sencIdx := bytes.Index(malformedSub, []byte("senc"))
-	if sencIdx < 0 || sencIdx+24 > len(malformedSub) { t.Fatal("senc box not found or truncated") }
-	// First sample entry is IV(8), subsample_count(2), clear_bytes(2).
-	clearPos := sencIdx + 22
-	malformedSub[clearPos], malformedSub[clearPos+1] = 0xff, 0xff
+	if sencIdx < 0 || sencIdx+38 > len(malformedSub) { t.Fatal("senc box not found or truncated") }
+	// Sample 0 deliberately has zero subsample entries. Sample 1 starts at
+	// type offset + 22; its first entry starts at +32 (IV + count included).
+	// Make encrypted_bytes exceed the owning sample size, which must be rejected.
+	entryPos := sencIdx + 32
+	malformedSub[entryPos], malformedSub[entryPos+1] = 0, 0
+	copy(malformedSub[entryPos+2:entryPos+6], []byte{0xff, 0xff, 0xff, 0xff})
 	if _, err := Open(int64(len(malformedSub)), subFix.key, func(off, n int64) ([]byte, error) {
 		return append([]byte(nil), malformedSub[off:off+n]...), nil
 	}); err == nil {
